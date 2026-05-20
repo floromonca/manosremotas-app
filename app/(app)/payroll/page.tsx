@@ -356,11 +356,11 @@ export default function PayrollPage() {
             "Employee",
             "Role",
             "Scheduled Hours",
-            "Worked Hours",
+            "Recorded Hours",
             "Difference Hours",
             "Hourly Rate",
             "Currency",
-            "Estimated Pay",
+            "Estimated Labor Cost",
             "Flags",
             "Status",
         ];
@@ -409,8 +409,7 @@ export default function PayrollPage() {
                 <LockedFeatureCard
                     eyebrow="Payroll"
                     title="Track labor cost and payroll with confidence."
-                    description="Payroll is available on the Business plan. Upgrade to review worked hours, scheduled hours, pay rates, estimated labor cost, and payroll exceptions in one place."
-                    planLabel="Available on Business"
+                    description="Payroll is available on the Business plan. Upgrade to review recorded hours, scheduled hours, pay rates, estimated labor cost, and time exceptions in one place."
                     ctaLabel="View current plan"
                     ctaHref="/settings/billing"
                 />
@@ -425,7 +424,7 @@ export default function PayrollPage() {
                     <div style={eyebrowStyle}>Operations / Payroll</div>
                     <h1 style={titleStyle}>Payroll</h1>
                     <p style={subtitleStyle}>
-                        {`Review scheduled hours, worked hours, and estimated pay for ${companyName || "your company"}.`}
+                        {`Review recorded technician time, pay rates, and estimated labor cost for ${companyName || "your company"}.`}
                     </p>
                 </div>
 
@@ -495,19 +494,35 @@ export default function PayrollPage() {
                 <strong>Period:</strong> {rangeLabel(startDate, endDate)}
             </div>
 
+            <div
+                style={{
+                    marginBottom: 14,
+                    padding: "12px 14px",
+                    borderRadius: MR_THEME.radius.control,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    background: MR_THEME.colors.cardBgSoft,
+                    color: MR_THEME.colors.textSecondary,
+                    fontSize: 13,
+                    fontWeight: 700,
+                    lineHeight: 1.45,
+                }}
+            >
+                Recorded shift time is used for labor cost estimates. Final payable hours should be reviewed before preparing payroll.
+            </div>
+
             <section style={statsGridStyle}>
-                <StatCard label="Estimated payroll" value={formatMoney(totals.pay, "CAD")} detail="Based on worked hours" />
-                <StatCard label="Worked hours" value={formatHours(totals.worked)} detail={`Scheduled: ${formatHours(totals.scheduled)}`} />
-                <StatCard label="Needs review" value={String(totals.needsReview)} detail={`${totals.missingRates} missing rates`} />
+                <StatCard label="Estimated labor cost" value={formatMoney(totals.pay, "CAD")} detail="Based on recorded hours" />
+                <StatCard label="Recorded hours" value={formatHours(totals.worked)} detail={`Scheduled: ${formatHours(totals.scheduled)}`} />
+                <StatCard label="Needs attention" value={String(totals.needsReview)} detail={`${totals.missingRates} missing rates`} />
                 <StatCard label="Open shifts" value={String(totals.openShifts)} detail="May affect totals" />
             </section>
 
             <section style={cardStyle}>
                 <div style={sectionHeaderStyle}>
                     <div>
-                        <h2 style={sectionTitleStyle}>Team Payroll</h2>
+                        <h2 style={sectionTitleStyle}>Technician time & labor cost</h2>
                         <p style={sectionTextStyle}>
-                            Review scheduled hours, worked shift hours, estimated pay, and items that need attention.
+                            Review scheduled hours, recorded shift hours, estimated labor cost, and items that need attention before preparing payroll.
                         </p>
                     </div>
 
@@ -528,10 +543,10 @@ export default function PayrollPage() {
                                     <th style={thStyle}>Employee</th>
                                     <th style={thStyle}>Role</th>
                                     <th style={thStyleRight}>Scheduled</th>
-                                    <th style={thStyleRight}>Worked</th>
-                                    <th style={thStyleRight}>Over / Under</th>
+                                    <th style={thStyleRight}>Recorded</th>
+                                    <th style={thStyleRight}>Variance</th>
                                     <th style={thStyleRight}>Rate</th>
-                                    <th style={thStyleRight}>Estimated Pay</th>
+                                    <th style={thStyleRight}>Est. Labor Cost</th>
                                     <th style={thStyle}>Flags</th>
                                     <th style={thStyle}>Status</th>
                                 </tr>
@@ -628,14 +643,14 @@ export default function PayrollPage() {
 
                                     <div style={mobileMetricGridStyle}>
                                         <MobileMetric label="Scheduled Hours" value={formatHours(row.scheduled_hours)} />
-                                        <MobileMetric label="Worked Hours" value={formatHours(row.worked_hours)} />
-                                        <MobileMetric label="Over / Under" value={formatHours(row.difference_hours)} />
+                                        <MobileMetric label="Recorded Hours" value={formatHours(row.worked_hours)} />
+                                        <MobileMetric label="Variance" value={formatHours(row.difference_hours)} />
                                         <MobileMetric
                                             label="Rate"
                                             value={row.hourly_rate == null ? "Not set" : formatMoney(row.hourly_rate, row.currency_code)}
                                         />
                                         <MobileMetric
-                                            label="Estimated Pay"
+                                            label="Est. Labor Cost"
                                             value={row.estimated_pay == null ? "Not set" : formatMoney(row.estimated_pay, row.currency_code)}
                                             emphasis
                                         />
