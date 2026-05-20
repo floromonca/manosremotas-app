@@ -329,16 +329,16 @@ export default function PayrollMemberProfilePage() {
             />
             <InfoCard
               label="This Period"
-              value="Not calculated yet"
-              detail="Worked hours and scheduled hours are not wired in this skeleton."
-              status="Planned"
+              value="Pending time review"
+              detail="Recorded hours and payable hours will be reviewed by period before preparing payroll."
+              status="Coming next"
               tone="neutral"
             />
             <InfoCard
-              label="Flags"
-              value="No review data yet"
-              detail="Open shifts, missing rate, and schedule flags come next."
-              status="Planned"
+              label="Time Exceptions"
+              value="Coming soon"
+              detail="Open shifts, missing rates, missing schedules, and overtime exceptions will appear here."
+              status="Coming next"
               tone="neutral"
             />
           </section>

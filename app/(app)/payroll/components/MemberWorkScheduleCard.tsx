@@ -214,7 +214,7 @@ export default function MemberWorkScheduleCard({
           <p style={styles.eyebrow}>Weekly Schedule</p>
           <h2 style={styles.title}>Weekly Schedule</h2>
           <p style={styles.subtitle}>
-            Used to calculate scheduled hours for payroll estimates.
+            Used to compare expected hours against recorded shift time.
           </p>
         </div>
         <div style={styles.actions}>

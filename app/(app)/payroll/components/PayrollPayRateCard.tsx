@@ -158,7 +158,7 @@ export default function PayrollPayRateCard({
         <div>
           <p style={styles.eyebrow}>Hourly Rate</p>
           <h2 style={styles.title}>Hourly Rate</h2>
-          <p style={styles.subtitle}>Used to estimate payroll from worked hours.</p>
+          <p style={styles.subtitle}>Used to estimate labor cost from recorded hours.</p>
           {activePayRate?.hourly_rate != null ? (
             <p style={styles.contextLine}>
               Current active rate:{" "}
@@ -231,7 +231,7 @@ export default function PayrollPayRateCard({
 
       <div style={styles.footer}>
         <p style={styles.helperText}>
-          Saving a new rate preserves payroll history by creating a new effective record.
+          Saving a new rate preserves rate history by creating a new effective record.
         </p>
         <button
           type="button"
