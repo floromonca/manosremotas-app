@@ -96,6 +96,17 @@ export default function PayrollPayRateCard({
       return;
     }
 
+    if (activePayRate?.effective_from) {
+      const currentEffectiveDate = activePayRate.effective_from.slice(0, 10);
+
+      if (effectiveFromInput <= currentEffectiveDate) {
+        setErrorMessage(
+          `Choose a date after ${formatDate(currentEffectiveDate)} to create a new hourly rate.`
+        );
+        return;
+      }
+    }
+
     setSaving(true);
 
     try {
