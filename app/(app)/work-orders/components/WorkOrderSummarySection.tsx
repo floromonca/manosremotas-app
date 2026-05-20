@@ -79,7 +79,6 @@ export default function WorkOrderSummarySection({
     const hasAnyCheckIn = latestCheckIn != null;
     const hasCheckedIn = latestCheckIn != null && !latestCheckIn.check_out_at;
     const hasCheckedOut = latestCheckIn?.check_out_at != null;
-    const [showActions, setShowActions] = useState(false);
     const [showShiftRequiredModal, setShowShiftRequiredModal] = useState(false);
 
     function formatCheckInLabel(value: string | null | undefined) {
@@ -346,172 +345,317 @@ export default function WorkOrderSummarySection({
                 </div>
                 <div
                     style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                        gap: MR_THEME.spacing.sm,
+                        paddingTop: 0,
+                    }}
+                >
+                    <div
+                        style={{
+                            padding: 14,
+                            borderRadius: MR_THEME.radius.card,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            background: MR_THEME.colors.cardBgSoft,
+                            display: "grid",
+                            gap: 6,
+                        }}
+                    >
+                        <div
+                            style={{
+                                fontSize: 12,
+                                fontWeight: 900,
+                                letterSpacing: "0.04em",
+                                textTransform: "uppercase",
+                                color: MR_THEME.colors.textSecondary,
+                            }}
+                        >
+                            Priority
+                        </div>
+
+                        <div
+                            style={{
+                                fontSize: 18,
+                                fontWeight: 900,
+                                color: MR_THEME.colors.textPrimary,
+                                textTransform: "capitalize",
+                            }}
+                        >
+                            {niceLabel(wo.priority)}
+                        </div>
+                    </div>
+
+                    <div
+                        style={{
+                            padding: 14,
+                            borderRadius: MR_THEME.radius.card,
+                            border: assignedTechName
+                                ? `1px solid ${MR_THEME.colors.success}`
+                                : `1px solid ${MR_THEME.colors.border}`,
+                            background: assignedTechName
+                                ? "rgba(22, 163, 74, 0.08)"
+                                : MR_THEME.colors.cardBgSoft,
+                            display: "grid",
+                            gap: 6,
+                        }}
+                    >
+                        <div
+                            style={{
+                                fontSize: 12,
+                                fontWeight: 900,
+                                letterSpacing: "0.04em",
+                                textTransform: "uppercase",
+                                color: MR_THEME.colors.textSecondary,
+                            }}
+                        >
+                            Assigned technician
+                        </div>
+
+                        <div
+                            style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: 10,
+                                flexWrap: "wrap",
+                            }}
+                        >
+                            <div
+                                style={{
+                                    fontSize: 18,
+                                    fontWeight: 900,
+                                    color: assignedTechName
+                                        ? MR_THEME.colors.success
+                                        : MR_THEME.colors.textPrimary,
+                                }}
+                            >
+                                {assignedTechName ?? "Unassigned"}
+                            </div>
+
+                            {isAdmin && !invoiceIsLocked && wo.status !== "cancelled" ? (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowAssign((current) => !current);
+                                    }}
+                                    style={{
+                                        minHeight: 34,
+                                        padding: "7px 12px",
+                                        borderRadius: MR_THEME.radius.pill,
+                                        border: assignedTechName
+                                            ? `1px solid ${MR_THEME.colors.success}`
+                                            : `1px solid ${MR_THEME.colors.primary}`,
+                                        background: assignedTechName
+                                            ? "rgba(22, 163, 74, 0.10)"
+                                            : MR_THEME.colors.primarySoft,
+                                        color: assignedTechName
+                                            ? MR_THEME.colors.success
+                                            : MR_THEME.colors.primary,
+                                        fontSize: 13,
+                                        fontWeight: 900,
+                                        cursor: "pointer",
+                                        whiteSpace: "nowrap",
+                                    }}
+                                >
+                                    {assignedTechName ? "Change tech" : "Assign tech"}
+                                </button>
+                            ) : null}
+                        </div>
+
+                        {showAssign ? (
+                            <select
+                                defaultValue=""
+                                onChange={async (e) => {
+                                    const techId = e.target.value;
+
+                                    if (!techId) return;
+
+                                    await onAssignTech(techId);
+                                    setShowAssign(false);
+                                }}
+                                style={{
+                                    marginTop: 4,
+                                    width: "100%",
+                                    height: 42,
+                                    padding: `0 ${MR_THEME.components.input.paddingX}px`,
+                                    borderRadius: MR_THEME.radius.control,
+                                    border: `1px solid ${MR_THEME.colors.border}`,
+                                    background: MR_THEME.colors.cardBg,
+                                    fontSize: 14,
+                                    fontWeight: 800,
+                                    color: MR_THEME.colors.textPrimary,
+                                    cursor: "pointer",
+                                    outline: "none",
+                                }}
+                            >
+                                <option value="">Choose technician</option>
+                                {techMembers.map((t) => (
+                                    <option key={t.user_id} value={t.user_id}>
+                                        {t.full_name || t.user_id.slice(0, 8)}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : null}
+                    </div>
+                </div>
+                <div
+                    style={{
                         padding: "6px 0",
                     }}
                 >
                     <div
                         style={{
-                            display: "flex",
-                            gap: 8,
-                            flexWrap: "wrap",
-                            alignItems: "center",
-                            marginBottom: MR_THEME.spacing.sm,
-                        }}
-                    >
-                        <span style={labelStyle}>Status:</span>
-
-                        <span
-                            style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                padding: "5px 10px",
-                                borderRadius: MR_THEME.radius.pill,
-                                background: MR_THEME.colors.primarySoft,
-                                color: MR_THEME.colors.primary,
-                                fontSize: 12,
-                                fontWeight: 900,
-                                textTransform: "capitalize",
-                                whiteSpace: "nowrap",
-                            }}
-                        >
-                            {niceLabel(wo.status)}
-                        </span>
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            if (!canChangeStatus && statusChangeReason === "no_shift") {
-                                setShowShiftRequiredModal(true);
-                                return;
-                            }
-
-                            setShowAssign(false);
-                            setShowActions((current) => !current);
-                        }}
-                        style={{
-                            width: "100%",
-                            minHeight: 42,
-                            padding: `0 ${MR_THEME.components.input.paddingX}px`,
-                            borderRadius: MR_THEME.radius.control,
+                            display: "grid",
+                            gap: MR_THEME.spacing.sm,
+                            padding: 14,
+                            borderRadius: MR_THEME.radius.card,
                             border: `1px solid ${MR_THEME.colors.border}`,
-                            background: MR_THEME.colors.cardBg,
-                            fontSize: 14,
-                            fontWeight: 800,
-                            color: MR_THEME.colors.textPrimary,
-                            cursor: "pointer",
-                            outline: "none",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
+                            background: MR_THEME.colors.cardBgSoft,
                         }}
                     >
-                        <span>Actions</span>
-                        <span style={{ color: MR_THEME.colors.textSecondary }}>
-                            {showActions ? "▲" : "▼"}
-                        </span>
-                    </button>
-
-                    {showActions ? (
                         <div
                             style={{
-                                marginTop: MR_THEME.spacing.sm,
-                                display: "grid",
-                                gap: MR_THEME.spacing.xs,
-                                padding: MR_THEME.spacing.sm,
-                                borderRadius: MR_THEME.radius.control,
-                                border: `1px solid ${MR_THEME.colors.border}`,
-                                background: MR_THEME.colors.cardBgSoft,
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: 12,
+                                flexWrap: "wrap",
                             }}
                         >
-                            {canChangeStatus
-                                ? allowedStatuses.map((status) => (
-                                    <button
-                                        key={status}
-                                        type="button"
-                                        onClick={async () => {
-                                            setShowAssign(false);
-                                            setShowActions(false);
-                                            await onChangeStatus(status);
-                                        }}
-                                        style={{
-                                            width: "100%",
-                                            minHeight: 40,
-                                            padding: "8px 10px",
-                                            borderRadius: MR_THEME.radius.control,
-                                            border: `1px solid ${MR_THEME.colors.border}`,
-                                            background: MR_THEME.colors.cardBg,
-                                            color: MR_THEME.colors.textPrimary,
-                                            fontSize: 13,
-                                            fontWeight: 700,
-                                            textAlign: "left",
-                                            cursor: "pointer",
-                                        }}
-                                    >
-                                        {niceLabel(status)}
-                                    </button>
-                                ))
-                                : null}
+                            <div>
+                                <div
+                                    style={{
+                                        fontSize: 12,
+                                        fontWeight: 900,
+                                        letterSpacing: "0.04em",
+                                        textTransform: "uppercase",
+                                        color: MR_THEME.colors.textSecondary,
+                                    }}
+                                >
+                                    Workflow status
+                                </div>
 
-                            {isAdmin && !invoiceIsLocked && wo.status !== "cancelled" ? (
-                                <>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setShowAssign((current) => !current);
-                                            setShowActions(false);
-                                        }}
-                                        style={{
-                                            width: "100%",
-                                            minHeight: 40,
-                                            padding: "8px 10px",
-                                            borderRadius: MR_THEME.radius.control,
-                                            border: `1px solid ${MR_THEME.colors.border}`,
-                                            background: MR_THEME.colors.cardBg,
-                                            color: MR_THEME.colors.textPrimary,
-                                            fontSize: 13,
-                                            fontWeight: 700,
-                                            textAlign: "left",
-                                            cursor: "pointer",
-                                        }}
-                                    >
-                                        Assign technician
-                                    </button>
+                            </div>
 
-                                    <button
-                                        type="button"
-                                        onClick={async () => {
-                                            const confirmed = window.confirm(
-                                                "Cancel this work order? This will keep the record but remove it from active operation."
-                                            );
-
-                                            if (!confirmed) return;
-
-                                            setShowAssign(false);
-                                            setShowActions(false);
-                                            await onChangeStatus("cancelled");
-                                        }}
-                                        style={{
-                                            width: "100%",
-                                            minHeight: 40,
-                                            padding: "8px 10px",
-                                            borderRadius: MR_THEME.radius.control,
-                                            border: `1px solid ${MR_THEME.colors.border}`,
-                                            background: MR_THEME.colors.cardBg,
-                                            color: MR_THEME.colors.danger,
-                                            fontSize: 13,
-                                            fontWeight: 800,
-                                            textAlign: "left",
-                                            cursor: "pointer",
-                                        }}
-                                    >
-                                        Cancel work order
-                                    </button>
-                                </>
-                            ) : null}
+                            <span
+                                style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    minHeight: 32,
+                                    padding: "6px 12px",
+                                    borderRadius: MR_THEME.radius.pill,
+                                    background: MR_THEME.colors.primarySoft,
+                                    color: MR_THEME.colors.primary,
+                                    fontSize: 13,
+                                    fontWeight: 900,
+                                    textTransform: "capitalize",
+                                    whiteSpace: "nowrap",
+                                }}
+                            >
+                                Current: {niceLabel(wo.status)}
+                            </span>
                         </div>
-                    ) : null}
+
+                        {canChangeStatus ? (
+                            <div
+                                style={{
+                                    display: "grid",
+                                    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+                                    gap: MR_THEME.spacing.xs,
+                                }}
+                            >
+                                {allowedStatuses.map((status) => {
+                                    const isCurrent = status === wo.status;
+
+                                    return (
+                                        <button
+                                            key={status}
+                                            type="button"
+                                            disabled={isCurrent}
+                                            onClick={async () => {
+                                                setShowAssign(false);
+                                                await onChangeStatus(status);
+                                            }}
+                                            style={{
+                                                width: "100%",
+                                                minHeight: 40,
+                                                padding: "8px 10px",
+                                                borderRadius: MR_THEME.radius.control,
+                                                border: isCurrent
+                                                    ? `1px solid ${MR_THEME.colors.primary}`
+                                                    : `1px solid ${MR_THEME.colors.border}`,
+                                                background: isCurrent
+                                                    ? MR_THEME.colors.primarySoft
+                                                    : MR_THEME.colors.cardBg,
+                                                color: isCurrent
+                                                    ? MR_THEME.colors.primary
+                                                    : MR_THEME.colors.textPrimary,
+                                                fontSize: 13,
+                                                fontWeight: 800,
+                                                textAlign: "center",
+                                                cursor: isCurrent ? "default" : "pointer",
+                                                opacity: isCurrent ? 0.85 : 1,
+                                                textTransform: "capitalize",
+                                            }}
+                                        >
+                                            {niceLabel(status)}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        ) : statusChangeReason === "no_shift" ? (
+                            <button
+                                type="button"
+                                onClick={() => setShowShiftRequiredModal(true)}
+                                style={{
+                                    width: "100%",
+                                    minHeight: 42,
+                                    padding: "8px 12px",
+                                    borderRadius: MR_THEME.radius.control,
+                                    border: `1px solid ${MR_THEME.colors.border}`,
+                                    background: MR_THEME.colors.cardBg,
+                                    color: MR_THEME.colors.textPrimary,
+                                    fontSize: 13,
+                                    fontWeight: 800,
+                                    cursor: "pointer",
+                                    textAlign: "left",
+                                }}
+                            >
+                                Start your shift in My Day to change this status.
+                            </button>
+                        ) : null}
+
+                        {isAdmin && !invoiceIsLocked && wo.status !== "cancelled" ? (
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    const confirmed = window.confirm(
+                                        "Cancel this work order? This will keep the record but remove it from active operation."
+                                    );
+
+                                    if (!confirmed) return;
+
+                                    setShowAssign(false);
+                                    await onChangeStatus("cancelled");
+                                }}
+                                style={{
+                                    justifySelf: "start",
+                                    minHeight: 36,
+                                    padding: "7px 12px",
+                                    borderRadius: MR_THEME.radius.pill,
+                                    border: `1px solid ${MR_THEME.colors.danger}`,
+                                    background: MR_THEME.colors.cardBg,
+                                    color: MR_THEME.colors.danger,
+                                    fontSize: 13,
+                                    fontWeight: 900,
+                                    cursor: "pointer",
+                                }}
+                            >
+                                Cancel work order
+                            </button>
+                        ) : null}
+                    </div>
                     {showShiftRequiredModal ? (
                         <div
                             style={{
@@ -625,75 +769,8 @@ export default function WorkOrderSummarySection({
                         </div>
                     ) : null}
 
-                    {showAssign ? (
-                        <select
-                            defaultValue=""
-                            onChange={async (e) => {
-                                const techId = e.target.value;
-
-                                if (!techId) return;
-
-                                await onAssignTech(techId);
-                                setShowAssign(false);
-                            }}
-                            style={{
-                                marginTop: MR_THEME.spacing.sm,
-                                width: "100%",
-                                height: 42,
-                                padding: `0 ${MR_THEME.components.input.paddingX}px`,
-                                borderRadius: MR_THEME.radius.control,
-                                border: `1px solid ${MR_THEME.colors.border}`,
-                                background: MR_THEME.colors.cardBg,
-                                fontSize: 14,
-                                fontWeight: 800,
-                                color: MR_THEME.colors.textPrimary,
-                                cursor: "pointer",
-                                outline: "none",
-                            }}
-                        >
-                            <option value="">Choose technician</option>
-                            {techMembers.map((t) => (
-                                <option key={t.user_id} value={t.user_id}>
-                                    {t.full_name || t.user_id.slice(0, 8)}
-                                </option>
-                            ))}
-                        </select>
-                    ) : null}
                 </div>
-                <div
-                    style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        flexWrap: "wrap",
-                        gap: 8,
-                        paddingTop: 6,
-                    }}
-                >
-                    <div>
-                        <span style={labelStyle}>Priority:</span>{" "}
-                        <span
-                            style={{
-                                fontWeight: 800,
-                                color: MR_THEME.colors.textPrimary,
-                                textTransform: "capitalize",
-                            }}
-                        >
-                            {niceLabel(wo.priority)}
-                        </span>
-                    </div>
 
-                    <div>
-                        <span style={labelStyle}>Assigned:</span>{" "}
-                        <span
-                            style={{
-                                fontWeight: 800,
-                                color: MR_THEME.colors.textPrimary,
-                            }}
-                        >
-                            {assignedTechName ?? "—"}
-                        </span>
-                    </div>
-                </div>
             </div>
 
 
