@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MR_THEME } from "@/lib/theme";
+import { getPlanConfig } from "@/lib/features/entitlements";
 import { supabase } from "../../../../lib/supabaseClient";
 import { useAuthState } from "../../../../hooks/useAuthState";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
@@ -47,7 +48,7 @@ export default function ControlCenterCompanyPage() {
     const router = useRouter();
 
     const { user, authLoading } = useAuthState();
-    const { companyId, companyName, myRole, isLoadingCompany, refreshCompany } = useActiveCompany();
+    const { companyId, companyName, companyPlan, myRole, isLoadingCompany, refreshCompany } = useActiveCompany();
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -57,6 +58,9 @@ export default function ControlCenterCompanyPage() {
     const [role, setRole] = useState<string | null>(null);
     const [form, setForm] = useState<CompanyForm>(EMPTY_FORM);
     const [lastSavedForm, setLastSavedForm] = useState<CompanyForm>(EMPTY_FORM);
+    const [showPlanComparison, setShowPlanComparison] = useState(false);
+
+    const currentPlan = getPlanConfig(companyPlan);
 
     useEffect(() => {
         if (authLoading) return;
@@ -551,6 +555,350 @@ export default function ControlCenterCompanyPage() {
                     <LoadingCard>Access denied.</LoadingCard>
                 ) : (
                     <div className="mr-company-form-stack">
+                        <SectionCard
+                            title="Plan & Subscription"
+                            description="See your current plan, included limits, and upgrade options in one place."
+                        >
+                            <div
+                                style={{
+                                    display: "grid",
+                                    gap: 16,
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "flex-start",
+                                        gap: 16,
+                                        flexWrap: "wrap",
+                                    }}
+                                >
+                                    <div>
+                                        <div
+                                            style={{
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                                minHeight: 28,
+                                                padding: "0 10px",
+                                                borderRadius: MR_THEME.radius.pill,
+                                                background: MR_THEME.colors.primarySoft,
+                                                color: MR_THEME.colors.primary,
+                                                fontSize: 12,
+                                                fontWeight: 900,
+                                                marginBottom: 10,
+                                            }}
+                                        >
+                                            Current plan
+                                        </div>
+
+                                        <div
+                                            style={{
+                                                fontSize: 30,
+                                                fontWeight: 900,
+                                                color: MR_THEME.colors.textPrimary,
+                                                letterSpacing: "-0.03em",
+                                                lineHeight: 1.1,
+                                            }}
+                                        >
+                                            {currentPlan.name}
+                                        </div>
+
+                                        <div
+                                            style={{
+                                                marginTop: 8,
+                                                fontSize: 14,
+                                                color: MR_THEME.colors.textSecondary,
+                                                lineHeight: 1.5,
+                                                maxWidth: 680,
+                                                fontWeight: 600,
+                                            }}
+                                        >
+                                            Your plan defines what your company can use today and what can be unlocked as your team grows.
+                                        </div>
+                                    </div>
+
+                                    <a
+                                        href="mailto:info@manosremotas.com?subject=ManosRemotas%20plan%20upgrade%20request"
+                                        style={{
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            minHeight: 42,
+                                            padding: "0 16px",
+                                            borderRadius: MR_THEME.radius.control,
+                                            background: MR_THEME.colors.primary,
+                                            color: "#ffffff",
+                                            fontSize: 13,
+                                            fontWeight: 900,
+                                            textDecoration: "none",
+                                            whiteSpace: "nowrap",
+                                            boxShadow: "0 8px 18px rgba(37, 99, 235, 0.18)",
+                                        }}
+                                    >
+                                        Request upgrade
+                                    </a>
+                                </div>
+
+                                <div
+                                    style={{
+                                        display: "grid",
+                                        gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+                                        gap: 12,
+                                    }}
+                                >
+                                    {[
+                                        ["Users included", currentPlan.usersIncluded],
+                                        ["Photos per Work Order", currentPlan.maxPhotosPerWorkOrder],
+                                        ["Storage included", `${currentPlan.storageGb} GB`],
+                                        ["Monthly price", `$${currentPlan.monthlyPrice} USD`],
+                                    ].map(([label, value]) => (
+                                        <div
+                                            key={label}
+                                            style={{
+                                                border: `1px solid ${MR_THEME.colors.border}`,
+                                                borderRadius: MR_THEME.radius.card,
+                                                background: MR_THEME.colors.cardBgSoft,
+                                                padding: 14,
+                                            }}
+                                        >
+                                            <div
+                                                style={{
+                                                    fontSize: 12,
+                                                    fontWeight: 900,
+                                                    letterSpacing: "0.05em",
+                                                    textTransform: "uppercase",
+                                                    color: MR_THEME.colors.textSecondary,
+                                                    marginBottom: 8,
+                                                }}
+                                            >
+                                                {label}
+                                            </div>
+
+                                            <div
+                                                style={{
+                                                    fontSize: 20,
+                                                    fontWeight: 900,
+                                                    color: MR_THEME.colors.textPrimary,
+                                                }}
+                                            >
+                                                {value}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div
+                                    style={{
+                                        borderTop: `1px solid ${MR_THEME.colors.border}`,
+                                        paddingTop: 14,
+                                        display: "grid",
+                                        gap: 14,
+                                    }}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPlanComparison((current) => !current)}
+                                        style={{
+                                            justifySelf: "start",
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            minHeight: 38,
+                                            padding: "0 12px",
+                                            borderRadius: MR_THEME.radius.control,
+                                            border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                            background: MR_THEME.colors.cardBg,
+                                            color: MR_THEME.colors.textPrimary,
+                                            fontSize: 13,
+                                            fontWeight: 900,
+                                            cursor: "pointer",
+                                        }}
+                                    >
+                                        {showPlanComparison ? "Hide plan comparison ▲" : "View plan comparison ▼"}
+                                    </button>
+
+                                    {showPlanComparison ? (
+                                        <div
+                                            style={{
+                                                display: "grid",
+                                                gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+                                                gap: 12,
+                                            }}
+                                        >
+                                            {[
+                                                {
+                                                    key: "starter",
+                                                    name: "Starter Trial",
+                                                    price: "$0 USD / month",
+                                                    summary: "Test the basic workflow before choosing a paid plan.",
+                                                    features: [
+                                                        "Work Orders",
+                                                        "Customers",
+                                                        "My Day",
+                                                        "Team basics",
+                                                        "Invoicing during trial",
+                                                        "3 photos per Work Order",
+                                                        "1 GB storage included",
+                                                    ],
+                                                },
+                                                {
+                                                    key: "pro",
+                                                    name: "Pro",
+                                                    price: "$49 USD / month",
+                                                    summary: "Run daily field operations with service pricing, invoices, and more evidence.",
+                                                    features: [
+                                                        "Everything in Starter",
+                                                        "Service Catalog",
+                                                        "CSV service import",
+                                                        "Reusable service pricing",
+                                                        "6 photos per Work Order",
+                                                        "5 GB storage included",
+                                                    ],
+                                                },
+                                                {
+                                                    key: "business",
+                                                    name: "Business",
+                                                    price: "$129 USD / month",
+                                                    summary: "Add professional reports, payroll visibility, and stronger operational control.",
+                                                    features: [
+                                                        "Everything in Pro",
+                                                        "Professional Work Reports™",
+                                                        "PDF work completion reports",
+                                                        "Payroll visibility",
+                                                        "20 photos per Work Order",
+                                                        "15 GB storage included",
+                                                        "Advanced operational reporting",
+                                                    ],
+                                                },
+                                            ].map((plan) => {
+                                                const isCurrent = plan.key === currentPlan.key;
+
+                                                return (
+                                                    <article
+                                                        key={plan.key}
+                                                        style={{
+                                                            border: isCurrent
+                                                                ? `1px solid ${MR_THEME.colors.primary}`
+                                                                : `1px solid ${MR_THEME.colors.border}`,
+                                                            borderRadius: MR_THEME.radius.card,
+                                                            background: isCurrent
+                                                                ? "linear-gradient(180deg, #eff6ff 0%, #ffffff 100%)"
+                                                                : MR_THEME.colors.cardBg,
+                                                            padding: 14,
+                                                            boxShadow: isCurrent
+                                                                ? "0 10px 24px rgba(37, 99, 235, 0.12)"
+                                                                : MR_THEME.shadows.cardSoft,
+                                                        }}
+                                                    >
+                                                        <div
+                                                            style={{
+                                                                display: "flex",
+                                                                justifyContent: "space-between",
+                                                                alignItems: "flex-start",
+                                                                gap: 10,
+                                                                marginBottom: 8,
+                                                            }}
+                                                        >
+                                                            <div>
+                                                                <div
+                                                                    style={{
+                                                                        fontSize: 17,
+                                                                        fontWeight: 900,
+                                                                        color: MR_THEME.colors.textPrimary,
+                                                                        letterSpacing: "-0.02em",
+                                                                    }}
+                                                                >
+                                                                    {plan.name}
+                                                                </div>
+
+                                                                <div
+                                                                    style={{
+                                                                        marginTop: 4,
+                                                                        fontSize: 13,
+                                                                        fontWeight: 900,
+                                                                        color: MR_THEME.colors.primary,
+                                                                    }}
+                                                                >
+                                                                    {plan.price}
+                                                                </div>
+                                                            </div>
+
+                                                            {isCurrent ? (
+                                                                <span
+                                                                    style={{
+                                                                        display: "inline-flex",
+                                                                        alignItems: "center",
+                                                                        justifyContent: "center",
+                                                                        minHeight: 26,
+                                                                        padding: "0 9px",
+                                                                        borderRadius: MR_THEME.radius.pill,
+                                                                        background: MR_THEME.colors.primary,
+                                                                        color: "#ffffff",
+                                                                        fontSize: 11,
+                                                                        fontWeight: 900,
+                                                                        whiteSpace: "nowrap",
+                                                                    }}
+                                                                >
+                                                                    Current
+                                                                </span>
+                                                            ) : null}
+                                                        </div>
+
+                                                        <div
+                                                            style={{
+                                                                fontSize: 13,
+                                                                lineHeight: 1.45,
+                                                                color: MR_THEME.colors.textSecondary,
+                                                                fontWeight: 500,
+                                                                marginBottom: 12,
+                                                            }}
+                                                        >
+                                                            {plan.summary}
+                                                        </div>
+
+                                                        <ul
+                                                            style={{
+                                                                margin: 0,
+                                                                padding: 0,
+                                                                listStyle: "none",
+                                                                display: "grid",
+                                                                gap: 7,
+                                                            }}
+                                                        >
+                                                            {plan.features.map((feature) => (
+                                                                <li
+                                                                    key={feature}
+                                                                    style={{
+                                                                        display: "flex",
+                                                                        gap: 8,
+                                                                        alignItems: "flex-start",
+                                                                        color: MR_THEME.colors.textSecondary,
+                                                                        fontSize: 13,
+                                                                        lineHeight: 1.4,
+                                                                    }}
+                                                                >
+                                                                    <span
+                                                                        style={{
+                                                                            color: MR_THEME.colors.success,
+                                                                            fontWeight: 900,
+                                                                        }}
+                                                                    >
+                                                                        ✓
+                                                                    </span>
+                                                                    <span>{feature}</span>
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    </article>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : null}
+                                </div>
+                            </div>
+                        </SectionCard>
                         <SectionCard
                             title="Company Information"
                             description="Basic business identity and public contact details."
