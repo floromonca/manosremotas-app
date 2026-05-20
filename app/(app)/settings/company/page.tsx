@@ -705,15 +705,24 @@ export default function ControlCenterCompanyPage() {
                                             display: "inline-flex",
                                             alignItems: "center",
                                             justifyContent: "center",
-                                            minHeight: 38,
-                                            padding: "0 12px",
+                                            minHeight: 42,
+                                            padding: "0 14px",
                                             borderRadius: MR_THEME.radius.control,
-                                            border: `1px solid ${MR_THEME.colors.borderStrong}`,
-                                            background: MR_THEME.colors.cardBg,
-                                            color: MR_THEME.colors.textPrimary,
+                                            border: `1px solid ${showPlanComparison ? MR_THEME.colors.primary : MR_THEME.colors.borderStrong
+                                                }`,
+                                            background: showPlanComparison
+                                                ? "linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%)"
+                                                : "linear-gradient(180deg, #f8fbff 0%, #eef4ff 100%)",
+                                            color: showPlanComparison
+                                                ? MR_THEME.colors.primary
+                                                : MR_THEME.colors.textPrimary,
                                             fontSize: 13,
                                             fontWeight: 900,
                                             cursor: "pointer",
+                                            boxShadow: showPlanComparison
+                                                ? "0 8px 20px rgba(37, 99, 235, 0.12)"
+                                                : "0 4px 14px rgba(37, 99, 235, 0.08)",
+                                            transition: "all 160ms ease",
                                         }}
                                     >
                                         {showPlanComparison ? "Hide plan comparison ▲" : "View plan comparison ▼"}
