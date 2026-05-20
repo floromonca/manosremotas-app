@@ -492,7 +492,7 @@ export default function BillingSettingsPage() {
                         </div>
 
                         <a
-                            href="mailto:flormonc@gmail.com?subject=ManosRemotas%20plan%20upgrade%20request"
+                            href="mailto:info@manosremotas.com?subject=ManosRemotas%20plan%20upgrade%20request"
                             style={{
                                 display: "inline-flex",
                                 alignItems: "center",
