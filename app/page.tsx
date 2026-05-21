@@ -21,9 +21,9 @@ const landingContent = {
         "Your team is doing the work. The problem is everything getting scattered.",
       problemCopy:
         "When job details live in WhatsApp, texts, paper notes, photos, and spreadsheets, it becomes harder to track what was done, what is missing, and what is ready to invoice.",
-      workflowTitle: "From customer request to paid invoice.",
+      workflowTitle: "One clear workflow from customer request to invoice.",
       workflowCopy:
-        "ManosRemotas keeps the office, technician, evidence, reports, invoices, and payments connected around every job.",
+        "ManosRemotas connects the customer request, work order, technician updates, photo evidence, report, invoice, and payment status around every job.",
       rolesTitle: "Built for the people who run the work and the people who do it.",
       ownersTitle: "For owners and admins",
       ownersCopy:
@@ -82,16 +82,16 @@ const landingContent = {
       {
         icon: "users",
         title: "Customer Request",
-        text: "Capture the customer, job details, address, service needs, and important notes before the work begins.",
+        text: "Capture the customer, job details, address, service needs, and notes before anything gets lost.",
       },
       {
         icon: "clipboard",
         title: "Work Order",
-        text: "Build the job, add services, assign the technician, and keep the office and field aligned.",
+        text: "Create the job, add services, assign the technician, and keep the office and field aligned.",
       },
       {
         icon: "phone",
-        title: "Field Execution",
+        title: "Field Work",
         text: "Technicians see the job, update progress, add notes, and capture photo evidence from the job site.",
       },
       {
@@ -165,9 +165,9 @@ const landingContent = {
         "Tu equipo hace el trabajo. El problema es que la información queda dispersa.",
       problemCopy:
         "Cuando los detalles del trabajo quedan entre WhatsApp, mensajes, notas en papel, fotos y hojas de cálculo, es más difícil saber qué se hizo, qué falta y qué está listo para facturar.",
-      workflowTitle: "Un solo flujo. Control total.",
+      workflowTitle: "Un solo flujo desde la solicitud hasta la factura.",
       workflowCopy:
-        "Todo, desde la primera llamada hasta el pago final, conectado en un solo flujo operativo.",
+        "ManosRemotas conecta la solicitud del cliente, la orden de trabajo, las actualizaciones del técnico, la evidencia fotográfica, el reporte, la factura y el estado de pago en cada trabajo.",
       rolesTitle: "Diseñado para la oficina y para el campo.",
       ownersTitle: "Para dueños y administradores",
       ownersItems: [
@@ -220,24 +220,24 @@ const landingContent = {
     ],
     workflowSteps: [
       {
+        icon: "users",
+        title: "Solicitud del cliente",
+        text: "Registra el cliente, dirección, detalles del trabajo, necesidades del servicio y notas antes de que algo se pierda.",
+      },
+      {
         icon: "clipboard",
-        title: "Oficina",
-        text: "Crea el cliente, arma la orden de trabajo, agrega servicios y asigna el trabajo al técnico.",
+        title: "Orden de trabajo",
+        text: "Crea el trabajo, agrega servicios, asigna el técnico y mantiene alineados la oficina y el campo.",
       },
       {
         icon: "phone",
-        title: "Campo",
-        text: "Los técnicos ven sus trabajos asignados, actualizan el progreso, agregan notas y capturan evidencia antes y después.",
+        title: "Trabajo en campo",
+        text: "Los técnicos ven el trabajo, actualizan el progreso, agregan notas y capturan evidencia fotográfica desde el sitio.",
       },
       {
         icon: "receipt",
-        title: "Facturación",
-        text: "Convierte el trabajo completado en facturas claras con detalles, impuestos, PDF, envío por email y seguimiento de pagos.",
-      },
-      {
-        icon: "chart",
-        title: "Crecimiento",
-        text: "Ve qué necesita atención, qué está listo para facturar y dónde tu operación puede ser más rentable.",
+        title: "Reporte y factura",
+        text: "Convierte el trabajo terminado en un reporte profesional, envía la factura y sigue el pago desde un solo lugar.",
       },
     ],
     features: [
