@@ -1514,6 +1514,7 @@ function WorkOrdersPageInner() {
                                     }}
                                     compactDesktop={isCompactDesktop}
                                     layout={isCompactDesktop ? "inline" : "stacked"}
+                                    canCreateWorkOrders={canCreateWorkOrders}
                                 />
                             </div>
                         ) : null}

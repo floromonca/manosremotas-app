@@ -6,6 +6,7 @@ type WorkOrdersAdminActionsProps = {
     onRefresh: () => void;
     compactDesktop?: boolean;
     layout?: "stacked" | "inline";
+    canCreateWorkOrders?: boolean;
 };
 
 export default function WorkOrdersAdminActions({
@@ -14,6 +15,7 @@ export default function WorkOrdersAdminActions({
     onRefresh,
     compactDesktop = false,
     layout = "stacked",
+    canCreateWorkOrders = true,
 }: WorkOrdersAdminActionsProps) {
     const inline = layout === "inline";
 
@@ -30,24 +32,27 @@ export default function WorkOrdersAdminActions({
         >
             <button
                 type="button"
-                onClick={onToggleNewWO}
+                onClick={canCreateWorkOrders ? onToggleNewWO : undefined}
+                disabled={!canCreateWorkOrders}
                 style={{
                     width: inline ? "auto" : "100%",
                     minHeight: compactDesktop ? 36 : 42,
                     padding: compactDesktop ? "8px 12px" : "10px 14px",
                     borderRadius: MR_THEME.radius.control,
-                    border: `1px solid ${MR_THEME.colors.primary}`,
-                    background: MR_THEME.colors.primary,
-                    color: "#ffffff",
-                    cursor: "pointer",
+                    border: `1px solid ${canCreateWorkOrders ? MR_THEME.colors.primary : "#cbd5e1"
+                        }`,
+                    background: canCreateWorkOrders ? MR_THEME.colors.primary : "#e5e7eb",
+                    color: canCreateWorkOrders ? "#ffffff" : "#64748b",
+                    cursor: canCreateWorkOrders ? "pointer" : "not-allowed",
                     fontWeight: 800,
                     fontSize: compactDesktop ? 13 : 14,
                     lineHeight: 1.2,
                     boxShadow: "none",
                     whiteSpace: "nowrap",
+                    opacity: canCreateWorkOrders ? 1 : 0.9,
                 }}
             >
-                {showNewWO ? "Close form" : "New Work Order"}
+                {canCreateWorkOrders ? (showNewWO ? "Close form" : "New Work Order") : "Upgrade required"}
             </button>
 
             <div
