@@ -4,6 +4,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MR_THEME } from "@/lib/theme";
 import { getPlanConfig } from "@/lib/features/entitlements";
+import type { PlanKey } from "@/lib/features/plans";
+import {
+    getSubscriptionStatusLabel,
+    getTrialDaysRemaining,
+    isTrialExpired as checkIsTrialExpired,
+} from "@/lib/features/subscription";
 import { supabase } from "../../../../lib/supabaseClient";
 import { useAuthState } from "../../../../hooks/useAuthState";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
@@ -26,7 +32,7 @@ type CompanyForm = {
     payment_terms_days: string;
 };
 type CompanySubscriptionInfo = {
-    plan_key: string;
+    plan_key: PlanKey;
     subscription_status: string;
     trial_started_at: string | null;
     trial_ends_at: string | null;
@@ -80,30 +86,9 @@ export default function ControlCenterCompanyPage() {
         }).format(new Date(value));
     };
 
-    const getDaysRemaining = (value: string | null) => {
-        if (!value) return null;
-
-        const end = new Date(value).getTime();
-        const now = Date.now();
-        const diffMs = end - now;
-
-        return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-    };
-
-    const getSubscriptionStatusLabel = (status: string | null | undefined) => {
-        if (status === "trialing") return "Trialing";
-        if (status === "trial_expired") return "Trial expired";
-        if (status === "active") return "Active";
-        if (status === "past_due") return "Past due";
-        if (status === "cancelled") return "Cancelled";
-
-        return "Unknown";
-    };
-
-    const trialDaysRemaining = getDaysRemaining(subscriptionInfo?.trial_ends_at ?? null);
+    const trialDaysRemaining = getTrialDaysRemaining(subscriptionInfo?.trial_ends_at ?? null);
     const isTrialPlan = subscriptionInfo?.plan_key === "starter";
-    const isTrialExpired = subscriptionInfo?.subscription_status === "trial_expired";
-
+    const isTrialExpired = checkIsTrialExpired(subscriptionInfo);
     useEffect(() => {
         if (authLoading) return;
 
@@ -208,7 +193,7 @@ export default function ControlCenterCompanyPage() {
                     setForm(nextForm);
                     setLastSavedForm(nextForm);
                     setSubscriptionInfo({
-                        plan_key: (row as any).plan_key ?? companyPlan,
+                        plan_key: ((row as any).plan_key ?? companyPlan) as PlanKey,
                         subscription_status: (row as any).subscription_status ?? "trialing",
                         trial_started_at: (row as any).trial_started_at ?? null,
                         trial_ends_at: (row as any).trial_ends_at ?? null,
