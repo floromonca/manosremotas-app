@@ -10,6 +10,11 @@ import { useAuthState } from "../../../hooks/useAuthState";
 import { useActiveCompany } from "../../../hooks/useActiveCompany";
 import { useUrlWoFilter, type WOFilter } from "../../../hooks/useUrlWoFilter";
 import { createInvoiceFromWorkOrder } from "../../../lib/invoices";
+import type { PlanKey } from "../../../lib/features/plans";
+import {
+    canCreateNewRecords,
+    type CompanySubscriptionState,
+} from "../../../lib/features/subscription";
 import { CompanyGuard } from "../../components/CompanyGuard";
 import WorkOrderAuditPanel from "./components/WorkOrderAuditPanel";
 import OperationalShiftBanner from "./components/OperationalShiftBanner";
@@ -140,6 +145,7 @@ function WorkOrdersPageInner() {
     const [errorMessage, setErrorMessage] = useState("");
     const [workOrderSearch, setWorkOrderSearch] = useState("");
     const [workOrderCustomerFilter, setWorkOrderCustomerFilter] = useState("all");
+    const [subscriptionInfo, setSubscriptionInfo] = useState<CompanySubscriptionState | null>(null);
 
     type AuditItem = {
         changed_at: string | null;
@@ -160,6 +166,7 @@ function WorkOrdersPageInner() {
 
     // ✅ Crear Work Order (UI)
     const [showNewWO, setShowNewWO] = useState(false);
+    const canCreateWorkOrders = subscriptionInfo ? canCreateNewRecords(subscriptionInfo) : false;
     const [adminActiveSection, setAdminActiveSection] = useState<
         "needs_attention" | "active_work" | "ready_to_invoice" | "history"
     >("needs_attention");
@@ -466,18 +473,87 @@ function WorkOrdersPageInner() {
         const openFromCustomer = searchParams.get("newFromCustomer");
         const customerIdParam = searchParams.get("customerId");
 
-        if (openFromCustomer === "true") {
-            setShowNewWO(true);
+        if (openFromCustomer !== "true") return;
+        if (!subscriptionInfo) return;
 
-            if (customerIdParam) {
-                setNewCustomerId(customerIdParam);
-            }
+        if (!canCreateWorkOrders) {
+            setShowNewWO(false);
+            setErrorMessage("Your Starter Trial has ended. Upgrade your plan to create new Work Orders.");
+            return;
         }
-    }, [searchParams]);
+
+        setShowNewWO(true);
+
+        if (customerIdParam) {
+            setNewCustomerId(customerIdParam);
+        }
+    }, [searchParams, subscriptionInfo, canCreateWorkOrders]);
+
+    const handleToggleNewWorkOrder = useCallback(() => {
+        if (!subscriptionInfo) {
+            setErrorMessage("Checking your plan status. Please try again in a moment.");
+            return;
+        }
+
+        if (!canCreateWorkOrders && !showNewWO) {
+            setShowNewWO(false);
+            setErrorMessage("Your Starter Trial has ended. Upgrade your plan to create new Work Orders.");
+            return;
+        }
+
+        setErrorMessage("");
+        setShowNewWO((current) => !current);
+    }, [subscriptionInfo, canCreateWorkOrders, showNewWO]);
 
     useEffect(() => {
         setCompanyNameDraft(companyName ?? "");
     }, [companyName]);
+    useEffect(() => {
+        let cancelled = false;
+
+        if (!companyId) {
+            setSubscriptionInfo(null);
+            return;
+        }
+
+        (async () => {
+            const { data, error } = await supabase
+                .from("companies")
+                .select(
+                    `
+                plan_key,
+                subscription_status,
+                trial_started_at,
+                trial_ends_at,
+                subscription_started_at,
+                subscription_ends_at
+            `,
+                )
+                .eq("company_id", companyId)
+                .maybeSingle();
+
+            if (cancelled) return;
+
+            if (error) {
+                console.error("Could not load company subscription status", error);
+                setSubscriptionInfo(null);
+                return;
+            }
+
+            setSubscriptionInfo({
+                plan_key: ((data as any)?.plan_key ?? "starter") as PlanKey,
+                subscription_status: (data as any)?.subscription_status ?? null,
+                trial_started_at: (data as any)?.trial_started_at ?? null,
+                trial_ends_at: (data as any)?.trial_ends_at ?? null,
+                subscription_started_at: (data as any)?.subscription_started_at ?? null,
+                subscription_ends_at: (data as any)?.subscription_ends_at ?? null,
+            });
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [companyId]);
 
     // ✅ Carga órdenes SOLO cuando hay user + companyId (evita ruido cuando no estás logueado)
     useEffect(() => {
@@ -1432,7 +1508,7 @@ function WorkOrdersPageInner() {
 
                                 <WorkOrdersAdminActions
                                     showNewWO={showNewWO}
-                                    onToggleNewWO={() => setShowNewWO((s) => !s)}
+                                    onToggleNewWO={handleToggleNewWorkOrder}
                                     onRefresh={() => {
                                         if (companyId) loadOrders(companyId);
                                     }}
@@ -1441,8 +1517,24 @@ function WorkOrdersPageInner() {
                                 />
                             </div>
                         ) : null}
-
-                        {isAdminOrOwner && showNewWO ? (
+                        {isAdminOrOwner && subscriptionInfo && !canCreateWorkOrders ? (
+                            <div
+                                style={{
+                                    marginBottom: 16,
+                                    padding: 14,
+                                    border: "1px solid #fecaca",
+                                    borderRadius: 16,
+                                    background: "#fef2f2",
+                                    color: "#991b1b",
+                                    fontSize: 14,
+                                    fontWeight: 700,
+                                    lineHeight: 1.5,
+                                }}
+                            >
+                                Your Starter Trial has ended. You can still view existing Work Orders, but creating new Work Orders is paused until the plan is upgraded.
+                            </div>
+                        ) : null}
+                        {isAdminOrOwner && showNewWO && canCreateWorkOrders ? (
                             <div
                                 style={{
                                     marginBottom: 16,
@@ -1927,104 +2019,104 @@ function WorkOrdersPageInner() {
                                     gap: 10,
                                 }}
                             >
-                            <div
-                                style={{
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    alignItems: "center",
-                                    gap: 12,
-                                    flexWrap: "wrap",
-                                }}
-                            >
-                                <div style={{ display: "grid", gap: 3 }}>
-                                    <div
-                                        style={{
-                                            fontSize: 12,
-                                            fontWeight: 900,
-                                            color: MR_THEME.colors.textMuted,
-                                            textTransform: "uppercase",
-                                            letterSpacing: "0.08em",
-                                        }}
-                                    >
-                                        Find work orders
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "center",
+                                        gap: 12,
+                                        flexWrap: "wrap",
+                                    }}
+                                >
+                                    <div style={{ display: "grid", gap: 3 }}>
+                                        <div
+                                            style={{
+                                                fontSize: 12,
+                                                fontWeight: 900,
+                                                color: MR_THEME.colors.textMuted,
+                                                textTransform: "uppercase",
+                                                letterSpacing: "0.08em",
+                                            }}
+                                        >
+                                            Find work orders
+                                        </div>
+                                        <div
+                                            style={{
+                                                fontSize: 13,
+                                                color: MR_THEME.colors.textSecondary,
+                                                fontWeight: 700,
+                                            }}
+                                        >
+                                            {searchSummaryLabel}
+                                        </div>
                                     </div>
-                                    <div
-                                        style={{
-                                            fontSize: 13,
-                                            color: MR_THEME.colors.textSecondary,
-                                            fontWeight: 700,
-                                        }}
-                                    >
-                                        {searchSummaryLabel}
-                                    </div>
+
+                                    {hasWorkOrderFilters ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setWorkOrderSearch("");
+                                                setWorkOrderCustomerFilter("all");
+                                            }}
+                                            style={{
+                                                padding: "8px 11px",
+                                                borderRadius: MR_THEME.radius.control,
+                                                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                                background: MR_THEME.colors.cardBg,
+                                                color: MR_THEME.colors.textSecondary,
+                                                cursor: "pointer",
+                                                fontSize: 12,
+                                                fontWeight: 850,
+                                            }}
+                                        >
+                                            Clear
+                                        </button>
+                                    ) : null}
                                 </div>
 
-                                {hasWorkOrderFilters ? (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setWorkOrderSearch("");
-                                            setWorkOrderCustomerFilter("all");
-                                        }}
-                                        style={{
-                                            padding: "8px 11px",
-                                            borderRadius: MR_THEME.radius.control,
-                                            border: `1px solid ${MR_THEME.colors.borderStrong}`,
-                                            background: MR_THEME.colors.cardBg,
-                                            color: MR_THEME.colors.textSecondary,
-                                            cursor: "pointer",
-                                            fontSize: 12,
-                                            fontWeight: 850,
-                                        }}
-                                    >
-                                        Clear
-                                    </button>
-                                ) : null}
-                            </div>
+                                <input
+                                    value={workOrderSearch}
+                                    onChange={(event) => setWorkOrderSearch(event.target.value)}
+                                    placeholder="Search by work order, customer, address, job type, status, assignee, or ref"
+                                    style={{
+                                        width: "100%",
+                                        minHeight: 46,
+                                        padding: "0 14px",
+                                        borderRadius: MR_THEME.radius.control,
+                                        border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                        background: MR_THEME.colors.cardBgSoft,
+                                        color: MR_THEME.colors.textPrimary,
+                                        fontSize: 15,
+                                        fontWeight: 650,
+                                        outline: "none",
+                                        boxSizing: "border-box",
+                                    }}
+                                />
 
-                            <input
-                                value={workOrderSearch}
-                                onChange={(event) => setWorkOrderSearch(event.target.value)}
-                                placeholder="Search by work order, customer, address, job type, status, assignee, or ref"
-                                style={{
-                                    width: "100%",
-                                    minHeight: 46,
-                                    padding: "0 14px",
-                                    borderRadius: MR_THEME.radius.control,
-                                    border: `1px solid ${MR_THEME.colors.borderStrong}`,
-                                    background: MR_THEME.colors.cardBgSoft,
-                                    color: MR_THEME.colors.textPrimary,
-                                    fontSize: 15,
-                                    fontWeight: 650,
-                                    outline: "none",
-                                    boxSizing: "border-box",
-                                }}
-                            />
-
-                            <select
-                                value={workOrderCustomerFilter}
-                                onChange={(event) => setWorkOrderCustomerFilter(event.target.value)}
-                                style={{
-                                    width: "100%",
-                                    minHeight: 46,
-                                    padding: "0 14px",
-                                    borderRadius: MR_THEME.radius.control,
-                                    border: `1px solid ${MR_THEME.colors.borderStrong}`,
-                                    background: MR_THEME.colors.cardBg,
-                                    color: MR_THEME.colors.textPrimary,
-                                    fontSize: 15,
-                                    fontWeight: 650,
-                                    outline: "none",
-                                    boxSizing: "border-box",
-                                }}
-                            >
-                                <option value="all">All customers</option>
-                                {workOrderCustomerOptions.map((name) => (
-                                    <option key={name} value={name}>
-                                        {name}
-                                    </option>
-                                ))}
-                            </select>
+                                <select
+                                    value={workOrderCustomerFilter}
+                                    onChange={(event) => setWorkOrderCustomerFilter(event.target.value)}
+                                    style={{
+                                        width: "100%",
+                                        minHeight: 46,
+                                        padding: "0 14px",
+                                        borderRadius: MR_THEME.radius.control,
+                                        border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                        background: MR_THEME.colors.cardBg,
+                                        color: MR_THEME.colors.textPrimary,
+                                        fontSize: 15,
+                                        fontWeight: 650,
+                                        outline: "none",
+                                        boxSizing: "border-box",
+                                    }}
+                                >
+                                    <option value="all">All customers</option>
+                                    {workOrderCustomerOptions.map((name) => (
+                                        <option key={name} value={name}>
+                                            {name}
+                                        </option>
+                                    ))}
+                                </select>
                             </section>
                         ) : null}
 
