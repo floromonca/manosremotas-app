@@ -14,7 +14,15 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "ManosRemotas",
-  description: "Field Service Management",
+  description: "Field service software for contractors, technicians, and service companies.",
+  icons: {
+    icon: [
+      { url: "/icon.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: [
+      { url: "/apple-icon.png", type: "image/png", sizes: "192x192" },
+    ],
+  },
 };
 
 export default function RootLayout({
