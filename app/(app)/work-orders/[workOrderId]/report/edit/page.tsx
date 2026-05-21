@@ -411,7 +411,7 @@ export default function EditWorkReportPage() {
                         description="Professional Work Reports are available on the Business plan. Upgrade to create customer-facing work completion reports with photo evidence, recommendations, completion statements, and professional PDF downloads."
                         planLabel="Available on Business"
                         ctaLabel="View current plan"
-                        ctaHref="/settings/billing"
+                        ctaHref="/settings/company"
                     />
                 </div>
             </main>

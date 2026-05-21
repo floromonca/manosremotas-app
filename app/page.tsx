@@ -1203,10 +1203,31 @@ export default async function Home({ searchParams }: HomePageProps) {
     .mr-brand-name {
         font-size: 15px;
     }
-
-    .mr-signin {
-        display: none;
+    .mr-nav {
+        gap: 8px;
     }
+
+    .mr-nav .mr-button {
+        min-height: 38px;
+        padding: 0 12px;
+        font-size: 13px;
+    }
+
+    .mr-brand-logo-wrap,
+    .mr-brand-logo {
+        width: 34px;
+        height: 34px;
+    }
+
+    .mr-brand-name {
+        font-size: 14px;
+    }
+    .mr-signin {
+    display: inline-flex;
+    font-size: 13px;
+    font-weight: 850;
+    white-space: nowrap;
+}
 
    .mr-button {
     min-height: 34px;
@@ -1460,19 +1481,22 @@ export default async function Home({ searchParams }: HomePageProps) {
     }
         .mr-workflow-grid {
     grid-template-columns: 1fr;
-}
-    .mr-hero-image-frame {
-    min-height: 0;
-    border-radius: 20px;
-}
+    }
+        .mr-hero-image-frame {
+        min-height: 0;
+        border-radius: 20px;
+    }
 
-.mr-hero-image {
-    min-height: 0;
-    height: auto;
-    object-fit: contain;
-    transform: none;
-}
-}
+    .mr-hero-image {
+        min-height: 0;
+        height: auto;
+        object-fit: contain;
+        transform: none;
+    }
+    .mr-brand-name {
+    display: none;
+    }
+    }
             `}</style>
 
       <header className="mr-header">

@@ -411,7 +411,7 @@ export default function PayrollPage() {
                     title="Track labor cost and payroll with confidence."
                     description="Payroll is available on the Business plan. Upgrade to review recorded hours, scheduled hours, pay rates, estimated labor cost, and time exceptions in one place."
                     ctaLabel="View current plan"
-                    ctaHref="/settings/billing"
+                    ctaHref="/settings/company"
                 />
             </div>
         );

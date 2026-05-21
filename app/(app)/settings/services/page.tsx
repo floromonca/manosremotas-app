@@ -314,7 +314,7 @@ export default function ServicesSettingsPage() {
                         description="Service Catalog and CSV Import are available on Pro and Business. Upgrade to create reusable service items, standardize units and pricing, and speed up work order creation for your team."
                         planLabel="Available on Pro and Business"
                         ctaLabel="View current plan"
-                        ctaHref="/settings/billing"
+                        ctaHref="/settings/company"
                     />
                 </div>
             </main>

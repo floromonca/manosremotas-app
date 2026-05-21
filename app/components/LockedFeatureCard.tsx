@@ -16,7 +16,7 @@ export default function LockedFeatureCard({
     description,
     planLabel = "Upgrade required",
     ctaLabel = "View current plan",
-    ctaHref = "/settings/billing",
+    ctaHref = "/settings/company",
 }: LockedFeatureCardProps) {
     return (
         <section
