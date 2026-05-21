@@ -7,11 +7,22 @@ import { MR_THEME } from "@/lib/theme";
 import { canAdminCompany, canManagePayroll } from "@/lib/security/roles";
 import { useActiveCompany } from "../../hooks/useActiveCompany";
 import { hasPlanFeature } from "@/lib/features/entitlements";
+import {
+    ControlCenterIcon,
+    CustomersIcon,
+    InvoicesIcon,
+    MyDayIcon,
+    PayrollIcon,
+    ProfileIcon,
+    SettingsIcon,
+    WorkOrdersIcon,
+} from "./AppSidebarIcons";
 
 type SidebarItemProps = {
     href: string;
     label: string;
     isActive: boolean;
+    icon: React.ComponentType<{ size?: number }>;
     onNavigate?: () => void;
     variant?: "desktop" | "mobile";
 };
@@ -24,11 +35,13 @@ const SIDEBAR = {
     activeText: MR_THEME.colors.primary,
 };
 
-function SidebarItem({ href, label, isActive, onNavigate, variant = "desktop" }: SidebarItemProps) {
+function SidebarItem({ href, label, icon: Icon, isActive, onNavigate, variant = "desktop" }: SidebarItemProps) {
     const isDesktop = variant === "desktop";
 
     const itemStyle: CSSProperties = {
-        display: "block",
+        display: "flex",
+        alignItems: "center",
+        gap: isDesktop ? 9 : 10,
         padding: isDesktop ? "8px 10px" : "10px 12px",
         borderRadius: MR_THEME.radius.control,
         textDecoration: "none",
@@ -42,7 +55,8 @@ function SidebarItem({ href, label, isActive, onNavigate, variant = "desktop" }:
 
     return (
         <Link href={href} onClick={onNavigate} style={itemStyle}>
-            {label}
+            <Icon size={isDesktop ? 17 : 18} />
+            <span>{label}</span>
         </Link>
     );
 }
@@ -110,6 +124,7 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
                 <SidebarItem
                     href="/control-center"
                     label="Control Center"
+                    icon={ControlCenterIcon}
                     isActive={pathname.startsWith("/control-center")}
                     onNavigate={onNavigate}
                     variant={variant}
@@ -119,6 +134,7 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
             <SidebarItem
                 href="/my-day"
                 label="My Day"
+                icon={MyDayIcon}
                 isActive={pathname.startsWith("/my-day")}
                 onNavigate={onNavigate}
                 variant={variant}
@@ -127,6 +143,7 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
             <SidebarItem
                 href="/work-orders"
                 label="Work Orders"
+                icon={WorkOrdersIcon}
                 isActive={pathname.startsWith("/work-orders")}
                 onNavigate={onNavigate}
                 variant={variant}
@@ -136,6 +153,7 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
                 <SidebarItem
                     href="/payroll"
                     label="Payroll"
+                    icon={PayrollIcon}
                     isActive={pathname.startsWith("/payroll")}
                     onNavigate={onNavigate}
                     variant={variant}
@@ -145,6 +163,7 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
             <SidebarItem
                 href="/profile"
                 label="Profile"
+                icon={ProfileIcon}
                 isActive={pathname.startsWith("/profile")}
                 onNavigate={onNavigate}
                 variant={variant}
@@ -155,6 +174,7 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
                     <SidebarItem
                         href="/customers"
                         label="Customers"
+                        icon={CustomersIcon}
                         isActive={pathname.startsWith("/customers")}
                         onNavigate={onNavigate}
                         variant={variant}
@@ -163,6 +183,7 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
                     <SidebarItem
                         href="/invoices"
                         label="Invoices"
+                        icon={InvoicesIcon}
                         isActive={pathname.startsWith("/invoices")}
                         onNavigate={onNavigate}
                         variant={variant}
@@ -179,6 +200,7 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
                     <SidebarItem
                         href="/settings"
                         label="Settings"
+                        icon={SettingsIcon}
                         isActive={pathname.startsWith("/settings")}
                         onNavigate={onNavigate}
                         variant={variant}
