@@ -9,7 +9,12 @@ type CompanyRow = {
     company_id: string;
     company_name: string | null;
     created_by: string | null;
+    created_by_email: string | null;
+    created_by_name: string | null;
     created_at: string | null;
+    status: string | null;
+    plan_key: string | null;
+    subscription_status: string | null;
 };
 
 const SUPER_ADMIN_EMAILS = ["floromonca@gmail.com"];
@@ -37,7 +42,29 @@ function shortId(value: string | null | undefined) {
 
     return `${value.slice(0, 8)}…${value.slice(-6)}`;
 }
+function formatPlanLabel(value: string | null | undefined) {
+    if (value === "starter") return "Starter";
+    if (value === "pro") return "Pro";
+    if (value === "business") return "Business";
 
+    return "—";
+}
+
+function formatSubscriptionStatus(value: string | null | undefined) {
+    if (value === "trialing") return "Trialing";
+    if (value === "trial_expired") return "Trial expired";
+    if (value === "active") return "Active";
+    if (value === "past_due") return "Past due";
+    if (value === "cancelled") return "Cancelled";
+
+    return "—";
+}
+
+function getOwnerLabel(row: CompanyRow) {
+    if (row.created_by_email) return row.created_by_email;
+    if (row.created_by_name) return row.created_by_name;
+    return shortId(row.created_by);
+}
 export default function PlatformCompaniesPage() {
     const router = useRouter();
     const { user, authLoading } = useAuthState();
@@ -357,7 +384,7 @@ export default function PlatformCompaniesPage() {
                     <div
                         style={{
                             display: "grid",
-                            gridTemplateColumns: "minmax(260px, 1.4fr) minmax(220px, 1fr) minmax(220px, 1fr) 120px",
+                            gridTemplateColumns: "minmax(240px, 1.2fr) minmax(260px, 1.1fr) minmax(160px, 0.7fr) minmax(190px, 0.8fr) 120px",
                             gap: 0,
                             padding: "14px 18px",
                             background: "#f8fafc",
@@ -370,7 +397,8 @@ export default function PlatformCompaniesPage() {
                         }}
                     >
                         <div>Company</div>
-                        <div>Created by</div>
+                        <div>Owner / creator</div>
+                        <div>Plan</div>
                         <div>Created at</div>
                         <div>Action</div>
                     </div>
@@ -392,7 +420,7 @@ export default function PlatformCompaniesPage() {
                                 style={{
                                     display: "grid",
                                     gridTemplateColumns:
-                                        "minmax(260px, 1.4fr) minmax(220px, 1fr) minmax(220px, 1fr) 120px",
+                                        "minmax(240px, 1.2fr) minmax(260px, 1.1fr) minmax(160px, 0.7fr) minmax(190px, 0.8fr) 120px",
                                     gap: 0,
                                     padding: "16px 18px",
                                     borderBottom: index === rows.length - 1 ? "none" : "1px solid #eef2f7",
@@ -424,17 +452,57 @@ export default function PlatformCompaniesPage() {
                                 </div>
 
                                 <div
-                                    title={row.created_by ?? ""}
+                                    title={row.created_by_email ?? row.created_by ?? ""}
                                     style={{
                                         fontSize: 14,
                                         color: "#334155",
-                                        fontFamily: "monospace",
                                         overflowWrap: "anywhere",
                                     }}
                                 >
-                                    {shortId(row.created_by)}
+                                    <div style={{ fontWeight: 800 }}>
+                                        {getOwnerLabel(row)}
+                                    </div>
+                                    {row.created_by_name ? (
+                                        <div
+                                            style={{
+                                                marginTop: 3,
+                                                fontSize: 12,
+                                                color: "#64748b",
+                                                fontWeight: 700,
+                                            }}
+                                        >
+                                            {row.created_by_name}
+                                        </div>
+                                    ) : null}
                                 </div>
-
+                                <div
+                                    style={{
+                                        display: "grid",
+                                        gap: 4,
+                                        fontSize: 13,
+                                        color: "#334155",
+                                    }}
+                                >
+                                    <div style={{ fontWeight: 900 }}>
+                                        {formatPlanLabel(row.plan_key)}
+                                    </div>
+                                    <div
+                                        style={{
+                                            display: "inline-flex",
+                                            width: "fit-content",
+                                            padding: "3px 8px",
+                                            borderRadius: 999,
+                                            background:
+                                                row.subscription_status === "trial_expired" ? "#fef2f2" : "#f0fdf4",
+                                            color:
+                                                row.subscription_status === "trial_expired" ? "#991b1b" : "#166534",
+                                            fontSize: 11,
+                                            fontWeight: 900,
+                                        }}
+                                    >
+                                        {formatSubscriptionStatus(row.subscription_status)}
+                                    </div>
+                                </div>
                                 <div
                                     style={{
                                         fontSize: 14,
@@ -582,15 +650,62 @@ export default function PlatformCompaniesPage() {
                                             Created by
                                         </div>
                                         <div
-                                            title={row.created_by ?? ""}
+                                            title={row.created_by_email ?? row.created_by ?? ""}
                                             style={{
                                                 fontSize: 13,
                                                 color: "#334155",
                                                 fontWeight: 700,
-                                                fontFamily: "monospace",
+                                                overflowWrap: "anywhere",
                                             }}
                                         >
-                                            {shortId(row.created_by)}
+                                            {getOwnerLabel(row)}
+                                        </div>
+                                        <div>
+                                            <div
+                                                style={{
+                                                    fontSize: 11,
+                                                    fontWeight: 800,
+                                                    color: "#64748b",
+                                                    textTransform: "uppercase",
+                                                    letterSpacing: "0.06em",
+                                                    marginBottom: 3,
+                                                }}
+                                            >
+                                                Plan
+                                            </div>
+                                            <div
+                                                style={{
+                                                    display: "flex",
+                                                    alignItems: "center",
+                                                    gap: 8,
+                                                    flexWrap: "wrap",
+                                                }}
+                                            >
+                                                <span
+                                                    style={{
+                                                        fontSize: 13,
+                                                        color: "#334155",
+                                                        fontWeight: 900,
+                                                    }}
+                                                >
+                                                    {formatPlanLabel(row.plan_key)}
+                                                </span>
+                                                <span
+                                                    style={{
+                                                        display: "inline-flex",
+                                                        padding: "3px 8px",
+                                                        borderRadius: 999,
+                                                        background:
+                                                            row.subscription_status === "trial_expired" ? "#fef2f2" : "#f0fdf4",
+                                                        color:
+                                                            row.subscription_status === "trial_expired" ? "#991b1b" : "#166534",
+                                                        fontSize: 11,
+                                                        fontWeight: 900,
+                                                    }}
+                                                >
+                                                    {formatSubscriptionStatus(row.subscription_status)}
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
