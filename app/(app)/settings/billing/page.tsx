@@ -8,6 +8,7 @@ import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 type BillingSettings = {
     payment_terms_days: number;
     invoice_prefix: string;
+    invoice_next_number: number;
     work_order_prefix: string;
     payment_instructions: string;
     invoice_footer_note: string;
@@ -16,6 +17,7 @@ type BillingSettings = {
 const DEFAULT_SETTINGS: BillingSettings = {
     payment_terms_days: 30,
     invoice_prefix: "INV-",
+    invoice_next_number: 1,
     work_order_prefix: "WO-",
     payment_instructions: "",
     invoice_footer_note: "",
@@ -34,6 +36,7 @@ export default function BillingSettingsPage() {
     const [errorMsg, setErrorMsg] = useState("");
     const [okMsg, setOkMsg] = useState("");
     const [settings, setSettings] = useState<BillingSettings>(DEFAULT_SETTINGS);
+    const [minimumInvoiceNextNumber, setMinimumInvoiceNextNumber] = useState(1);
 
 
     useEffect(() => {
@@ -66,10 +69,28 @@ export default function BillingSettingsPage() {
 
                 if (error) throw error;
 
+                const { data: companyData, error: companyError } = await supabase
+                    .from("companies")
+                    .select("invoice_next_number")
+                    .eq("company_id", companyId)
+                    .maybeSingle();
+
+                if (companyError) throw companyError;
+
                 if (!cancelled) {
+                    const invoiceNextNumberRaw = companyData?.invoice_next_number;
+
+                    const safeInvoiceNextNumber =
+                        Number.isInteger(invoiceNextNumberRaw) && invoiceNextNumberRaw >= 1
+                            ? invoiceNextNumberRaw
+                            : 1;
+
+                    setMinimumInvoiceNextNumber(safeInvoiceNextNumber);
+
                     setSettings({
                         payment_terms_days: data?.payment_terms_days ?? 30,
                         invoice_prefix: data?.invoice_prefix ?? "INV-",
+                        invoice_next_number: safeInvoiceNextNumber,
                         work_order_prefix: data?.work_order_prefix ?? "WO-",
                         payment_instructions: data?.payment_instructions ?? "",
                         invoice_footer_note: data?.invoice_footer_note ?? "",
@@ -102,6 +123,17 @@ export default function BillingSettingsPage() {
             setErrorMsg("Payment Terms must be a whole number greater than or equal to 0.");
             return;
         }
+        if (!Number.isInteger(settings.invoice_next_number) || settings.invoice_next_number < 1) {
+            setErrorMsg("Next Invoice Number must be a whole number greater than or equal to 1.");
+            return;
+        }
+
+        if (settings.invoice_next_number < minimumInvoiceNextNumber) {
+            setErrorMsg(
+                `Next Invoice Number cannot be lower than ${minimumInvoiceNextNumber}. You can increase it to continue from another billing system, but you cannot go backwards.`,
+            );
+            return;
+        }
 
         setSaving(true);
         setErrorMsg("");
@@ -128,6 +160,7 @@ export default function BillingSettingsPage() {
                 .update({
                     payment_terms_days: settings.payment_terms_days,
                     invoice_prefix: normalizeLegacyPrefix(settings.invoice_prefix, "INV-"),
+                    invoice_next_number: settings.invoice_next_number,
                     work_order_prefix: normalizeLegacyPrefix(settings.work_order_prefix, "WO-"),
                 })
                 .eq("company_id", companyId);
@@ -137,11 +170,13 @@ export default function BillingSettingsPage() {
             setSettings((prev) => ({
                 ...prev,
                 invoice_prefix: prev.invoice_prefix.trim() || "INV-",
+                invoice_next_number: settings.invoice_next_number,
                 work_order_prefix: prev.work_order_prefix.trim() || "WO-",
                 payment_instructions: prev.payment_instructions.trim(),
                 invoice_footer_note: prev.invoice_footer_note.trim(),
             }));
 
+            setMinimumInvoiceNextNumber(settings.invoice_next_number);
             setOkMsg("Billing settings saved successfully.");
         } catch (e: any) {
             setErrorMsg(e?.message ?? String(e));
@@ -276,6 +311,20 @@ export default function BillingSettingsPage() {
                                 setSettings((prev) => ({ ...prev, invoice_prefix: value }))
                             }
                             helper="Prefix used when generating invoice numbers."
+                        />
+                        <Field
+                            label="Next Invoice Number"
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={String(settings.invoice_next_number)}
+                            onChange={(value) =>
+                                setSettings((prev) => ({
+                                    ...prev,
+                                    invoice_next_number: Number(value || 1),
+                                }))
+                            }
+                            helper={`Set the next invoice number ManosRemotas should generate. Example: if your last invoice in another system was 35, enter 36. You cannot set it below ${minimumInvoiceNextNumber}.`}
                         />
 
                         <Field
