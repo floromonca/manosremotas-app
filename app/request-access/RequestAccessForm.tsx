@@ -165,14 +165,13 @@ export default function RequestAccessForm({ lang }: RequestAccessFormProps) {
                         <div className="mr-request-brand" aria-label="ManosRemotas">
                             <span className="mr-request-brand-logo-wrap">
                                 <img
-                                    src="/brand/manosremotas-mark.png"
+                                    src="/brand/manosremotas-icon-192.png"
                                     alt=""
                                     className="mr-request-brand-logo"
                                 />
                             </span>
                             <span>ManosRemotas</span>
                         </div>
-
                         <Link href={homeHref} className="mr-back-link">
                             {content.back}
                         </Link>
@@ -381,19 +380,19 @@ export default function RequestAccessForm({ lang }: RequestAccessFormProps) {
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    background: #ffffff;
-    border: 1px solid #dbeafe;
-    box-shadow: 0 18px 42px rgba(37, 99, 235, 0.18);
+    background: #2563eb;
+    border: 1px solid #1d4ed8;
+    box-shadow: 0 18px 42px rgba(37, 99, 235, 0.22);
     flex: 0 0 auto;
 }
 
 .mr-request-brand-logo {
-    width: 64px;
-    height: 64px;
-    object-fit: contain;
+    width: 72px;
+    height: 72px;
+    object-fit: cover;
     display: block;
 }
-   .mr-back-link {
+.mr-back-link {
     width: fit-content;
     justify-self: center;
     color: #64748b;

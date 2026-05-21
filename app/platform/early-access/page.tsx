@@ -526,6 +526,12 @@ export default function PlatformEarlyAccessPage() {
                         gap: 16,
                         marginBottom: 22,
                         flexWrap: "wrap",
+                        padding: "24px",
+                        borderRadius: 24,
+                        border: "1px solid #1e293b",
+                        background:
+                            "linear-gradient(135deg, #0f172a 0%, #111827 52%, #1e3a8a 100%)",
+                        boxShadow: "0 24px 60px rgba(15, 23, 42, 0.18)",
                     }}
                 >
                     <div>
@@ -535,7 +541,7 @@ export default function PlatformEarlyAccessPage() {
                                 fontWeight: 800,
                                 letterSpacing: "0.08em",
                                 textTransform: "uppercase",
-                                color: "#64748b",
+                                color: "#93c5fd",
                                 marginBottom: 10,
                             }}
                         >
@@ -548,7 +554,7 @@ export default function PlatformEarlyAccessPage() {
                                 fontSize: 42,
                                 lineHeight: 1.05,
                                 fontWeight: 900,
-                                color: "#0f172a",
+                                color: "#ffffff",
                                 margin: 0,
                                 marginBottom: 10,
                             }}
@@ -560,7 +566,7 @@ export default function PlatformEarlyAccessPage() {
                             className="early-access-subtitle"
                             style={{
                                 fontSize: 16,
-                                color: "#64748b",
+                                color: "#cbd5e1",
                                 maxWidth: 780,
                             }}
                         >
@@ -640,11 +646,12 @@ export default function PlatformEarlyAccessPage() {
                         <div
                             key={label}
                             style={{
-                                border: "1px solid #e5e7eb",
-                                borderRadius: 16,
-                                background: "#ffffff",
-                                padding: "14px 16px",
-                                boxShadow: "0 1px 2px rgba(16,24,40,0.04)",
+                                border: "1px solid #dbeafe",
+                                borderRadius: 18,
+                                background:
+                                    "linear-gradient(180deg, #ffffff 0%, #f8fbff 100%)",
+                                padding: "16px 18px",
+                                boxShadow: "0 16px 38px rgba(15, 23, 42, 0.055)",
                             }}
                         >
                             <div
@@ -661,9 +668,10 @@ export default function PlatformEarlyAccessPage() {
                             </div>
                             <div
                                 style={{
-                                    fontSize: 26,
-                                    fontWeight: 900,
+                                    fontSize: 30,
+                                    fontWeight: 950,
                                     color: "#0f172a",
+                                    letterSpacing: "-0.04em",
                                 }}
                             >
                                 {value}
@@ -691,10 +699,10 @@ export default function PlatformEarlyAccessPage() {
                 <div
                     className="early-access-desktop-table"
                     style={{
-                        border: "1px solid #e5e7eb",
-                        borderRadius: 18,
+                        border: "1px solid #dbeafe",
+                        borderRadius: 22,
                         background: "#ffffff",
-                        boxShadow: "0 1px 2px rgba(16,24,40,0.04)",
+                        boxShadow: "0 22px 54px rgba(15, 23, 42, 0.08)",
                         overflow: "hidden",
                     }}
                 >
@@ -704,14 +712,14 @@ export default function PlatformEarlyAccessPage() {
                             gridTemplateColumns:
                                 "minmax(220px, 1fr) minmax(180px, 0.8fr) minmax(190px, 0.9fr) minmax(220px, 1fr) minmax(280px, 1.2fr) minmax(150px, 0.7fr)",
                             gap: 0,
-                            padding: "14px 18px",
-                            background: "#f8fafc",
-                            borderBottom: "1px solid #e5e7eb",
+                            padding: "15px 18px",
+                            background: "linear-gradient(180deg, #f8fbff 0%, #f1f5f9 100%)",
+                            borderBottom: "1px solid #dbeafe",
                             fontSize: 12,
-                            fontWeight: 800,
-                            color: "#475569",
+                            fontWeight: 900,
+                            color: "#334155",
                             textTransform: "uppercase",
-                            letterSpacing: "0.06em",
+                            letterSpacing: "0.07em",
                         }}
                     >
                         <div>Lead</div>
@@ -746,11 +754,11 @@ export default function PlatformEarlyAccessPage() {
                                         gridTemplateColumns:
                                             "minmax(220px, 1fr) minmax(180px, 0.8fr) minmax(190px, 0.9fr) minmax(220px, 1fr) minmax(280px, 1.2fr) minmax(150px, 0.7fr)",
                                         gap: 0,
-                                        padding: "16px 18px",
+                                        padding: "18px 18px",
                                         borderBottom:
-                                            index === rows.length - 1 ? "none" : "1px solid #eef2f7",
+                                            index === rows.length - 1 ? "none" : "1px solid #eaf0f7",
                                         alignItems: "flex-start",
-                                        background: "#ffffff",
+                                        background: index % 2 === 0 ? "#ffffff" : "#fbfdff",
                                     }}
                                 >
                                     <div>

@@ -6,120 +6,130 @@ const landingContent = {
       signIn: "Sign in",
       requestEarlyAccess: "Request Early Access",
       eyebrow: "Built for service teams in Ontario & North America",
-      heroTitle: "Stop losing profit to paperwork.",
+      heroTitle: "Run every job from first call to final invoice.",
       heroCopy:
-        "ManosRemotas helps service contractors organize jobs, technicians, photos, invoices, and payments in one clear, mobile-ready workflow.",
+        "ManosRemotas brings work orders, technicians, photo evidence, reports, invoices, and payments into one clear workflow for service teams.",
       heroNote:
-        "Built for contractors who want less admin work, clearer billing, and better control.",
+        "Built for small service teams that need control without enterprise complexity.",
+      heroBenefits: [
+        "Organize work orders",
+        "Connect technicians",
+        "Capture photo evidence",
+        "Send invoices faster",
+      ],
       problemTitle:
-        "Your business is growing, but your tools are holding you back.",
+        "The problem is not the work. It is the scattered information around it.",
       problemCopy:
-        "When job details are scattered across WhatsApp, paper notes, spreadsheets, photos, and phone calls, your team loses time — and your business can lose money.",
-      workflowTitle: "One workflow. Total control.",
+        "Calls, texts, photos, notes, and spreadsheets make it hard to know what happened, what is missing, and what is ready to bill.",
+      workflowTitle: "From customer request to paid invoice.",
       workflowCopy:
-        "Everything from first call to final payment — connected in one operating workflow.",
-      rolesTitle: "Designed for both the office and the field.",
+        "ManosRemotas keeps the office, technician, evidence, reports, invoices, and payments connected around every job.",
+      rolesTitle: "Built for the people who run the work and the people who do it.",
       ownersTitle: "For owners and admins",
+      ownersCopy:
+        "Keep control of the operation without chasing calls, texts, and missing job details.",
       ownersItems: [
-        "See what needs attention",
-        "Assign work faster",
-        "Track job progress",
-        "Know what is ready to invoice",
-        "Reduce missed billing details",
+        "See what needs attention across active jobs",
+        "Assign work and keep technicians aligned",
+        "Know what is ready for report or invoice",
+        "Reduce missed details before billing",
+        "Keep customer history connected",
       ],
       techniciansTitle: "For technicians",
+      techniciansCopy:
+        "Give field workers a simple mobile workflow they can actually use on site.",
       techniciansItems: [
         "Start the day from My Day",
-        "See assigned work clearly",
-        "Track progress on each job",
-        "Upload photo evidence",
-        "Keep work simple from the phone",
+        "See assigned work clearly from the phone",
+        "Update progress without extra paperwork",
+        "Capture photo evidence on site",
+        "Keep notes connected to the right job",
       ],
-      featuresTitle: "Features built for the field.",
+      featuresTitle: "Built around the daily workflow of service teams.",
       featuresCopy:
-        "Practical tools for daily field operations, billing clarity, and customer history.",
+        "From work orders to field updates, photo evidence, reports, invoices, and labor cost insights — ManosRemotas helps teams keep every job organized.",
       industriesTitle:
         "Designed for the trades that keep homes and businesses running.",
       industriesCopy:
-        "ManosRemotas is built for small service teams that need practical field operations software without unnecessary complexity.",
+        "Whether your team installs, repairs, cleans, maintains, or supports customers in the field, ManosRemotas helps keep jobs, technicians, evidence, and billing organized.",
       trustTitle: "Control without complexity.",
       trustCopy:
-        "ManosRemotas gives each company a private workspace with role-based access, mobile-first technician tools, connected work orders, evidence, invoices, and payments.",
-      finalCtaTitle: "Ready to take control of your field operations?",
+        "Give your team one organized place to manage field work, protect customer records, and keep office and technician activity connected.",
+      finalCtaTitle: "Ready to run every job in one clear workflow?",
       finalCtaCopy:
-        "Request early access to ManosRemotas and start building a cleaner way to manage jobs, technicians, evidence, invoices, and payments.",
+        "Request early access to ManosRemotas and see how your team can organize jobs, technicians, evidence, invoices, and payments in one place.",
       footerCopy: "Field service operations software for small service teams.",
       footerRights: "© 2026 ManosRemotas. All rights reserved.",
     },
     problemCards: [
       {
         icon: "search",
-        title: "The “Where is it?” Trap",
-        text: "Photos, job notes, addresses, customer requests, and technician updates get buried in messy chat histories.",
+        title: "Lost job details",
+        text: "Customer information, job notes, and technician updates often get spread across calls, texts, notebooks, and spreadsheets.",
       },
       {
         icon: "receipt",
-        title: "The Billing Gap",
-        text: "Materials, extra hours, and completed work can be forgotten before the invoice is created.",
+        title: "Delayed billing",
+        text: "Invoices are created late because work details, quantities, photos, and approvals are not organized in one place.",
       },
       {
         icon: "eye",
-        title: "The Blind Spot",
-        text: "Owners and admins do not always know which jobs need attention, which are ready to invoice, or which ones are costing too much time.",
+        title: "Weak proof of work",
+        text: "When customers ask what was done, teams may not have clean photo evidence or a professional report ready.",
       },
     ],
     workflowSteps: [
       {
+        icon: "users",
+        title: "Customer Request",
+        text: "Capture the customer, job details, address, service needs, and important notes before the work begins.",
+      },
+      {
         icon: "clipboard",
-        title: "Office",
-        text: "Create the customer, build the work order, add services, and assign the job to your technician.",
+        title: "Work Order",
+        text: "Build the job, add services, assign the technician, and keep the office and field aligned.",
       },
       {
         icon: "phone",
-        title: "Field",
-        text: "Technicians see assigned work, track progress, add notes, and capture before-and-after evidence.",
+        title: "Field Execution",
+        text: "Technicians see the job, update progress, add notes, and capture photo evidence from the job site.",
       },
       {
         icon: "receipt",
-        title: "Billing",
-        text: "Turn completed work into clear invoices with itemized details, taxes, PDF generation, email delivery, and payment tracking.",
-      },
-      {
-        icon: "chart",
-        title: "Growth",
-        text: "See what needs attention, what is ready to invoice, and where your operation can become more profitable.",
+        title: "Report & Invoice",
+        text: "Turn completed work into a professional report, send the invoice, and track payment from one place.",
       },
     ],
     features: [
       {
+        icon: "clipboard",
+        title: "Work Orders",
+        detail: "Create, organize, assign, and track every job from one connected workspace.",
+      },
+      {
         icon: "phone",
-        title: "Field-Ready Mobile Experience",
-        detail: "A simple mobile workflow technicians can actually use on real job sites.",
+        title: "Technician My Day",
+        detail: "Give technicians a simple mobile view to start the day, see assigned work, and update progress.",
       },
       {
         icon: "camera",
-        title: "Photo Evidence Vault",
-        detail: "Protect your business with before, during, and after photos attached to the right work order.",
+        title: "Photo Evidence",
+        detail: "Capture before, during, and after photos directly inside the right work order.",
       },
       {
         icon: "receipt",
-        title: "Smart Invoicing",
-        detail: "Create clear invoices from completed work with taxes, PDF generation, email delivery, and payment tracking.",
+        title: "Professional Work Reports",
+        detail: "Turn completed work, notes, and evidence into clean customer-facing reports.",
       },
       {
         icon: "list",
-        title: "Service Catalog",
-        detail: "Standardize common services, units, and pricing so work orders and invoices are faster to prepare.",
+        title: "Smart Invoicing",
+        detail: "Create invoices from completed work, send PDFs by email, and track payment status.",
       },
       {
-        icon: "layout",
-        title: "Admin Control Center",
-        detail: "See active work, delayed jobs, technicians working, and jobs ready to invoice from one operational view.",
-      },
-      {
-        icon: "users",
-        title: "Customer History",
-        detail: "Keep customer details, service activity, work orders, photos, and billing history connected.",
+        icon: "chart",
+        title: "Labor Cost Visibility",
+        detail: "Use recorded technician time and pay rates to estimate labor cost by team member.",
       },
     ],
     industries: [
@@ -134,9 +144,9 @@ const landingContent = {
     ],
     trustPoints: [
       "Private workspace for each company",
-      "Role-based access for admins and technicians",
-      "Mobile-first experience for field workers",
-      "Connected job history, evidence, invoices, and payments",
+      "Role-based access for office and field teams",
+      "Mobile-first tools for technicians on site",
+      "Connected work orders, evidence, reports, invoices, and payments",
       "Designed for small teams with 1–20 employees",
       "Built for real service operations, not generic task management",
     ],
@@ -146,11 +156,11 @@ const landingContent = {
       signIn: "Ingresar",
       requestEarlyAccess: "Solicitar acceso anticipado",
       eyebrow: "Creado para equipos de servicio en Ontario y Norteamérica",
-      heroTitle: "Deja de perder ganancias por el papeleo.",
+      heroTitle: "Controla cada trabajo desde la primera llamada hasta la factura final.",
       heroCopy:
-        "ManosRemotas ayuda a contratistas de servicios a organizar trabajos, técnicos, fotos, facturas y pagos en un flujo claro y listo para móvil.",
+        "ManosRemotas ayuda a empresas de servicios a manejar órdenes de trabajo, técnicos, evidencia fotográfica, reportes profesionales, facturas y pagos en un solo flujo operativo.",
       heroNote:
-        "Creado para contratistas que quieren menos trabajo administrativo, facturación más clara y mejor control.",
+        "Creado para equipos pequeños de servicio que necesitan control sin complejidad empresarial.",
       problemTitle:
         "Tu negocio está creciendo, pero tus herramientas te están frenando.",
       problemCopy:
@@ -334,24 +344,24 @@ export default async function Home({ searchParams }: HomePageProps) {
                     min-width: 0;
                 }
 
-               .mr-brand-logo-wrap {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
+              .mr-brand-logo-wrap {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    background: #ffffff;
-    border: 1px solid #dbeafe;
-    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.14);
+    background: #2563eb;
+    border: 1px solid #1d4ed8;
+    box-shadow: 0 10px 24px rgba(37, 99, 235, 0.18);
     flex: 0 0 auto;
 }
 
 .mr-brand-logo {
-    width: 30px;
-    height: 30px;
-    object-fit: contain;
+    width: 36px;
+    height: 36px;
+    object-fit: cover;
     display: block;
 }
                 .mr-brand-name {
@@ -441,12 +451,12 @@ export default async function Home({ searchParams }: HomePageProps) {
                     border: 1px solid #cbd5e1;
                 }
 
-           .mr-hero {
-    padding: 62px 24px 60px;
-    background:
-        radial-gradient(circle at top right, rgba(219, 234, 254, 0.85), transparent 34%),
-        linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
-}
+                .mr-hero {
+                padding: 58px 24px 44px;
+                background:
+                radial-gradient(circle at top right, rgba(219, 234, 254, 0.85), transparent 34%),
+                linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+                }
 
 .mr-hero-layout {
     display: grid;
@@ -539,10 +549,48 @@ export default async function Home({ searchParams }: HomePageProps) {
                     font-size: 14px;
                     font-weight: 650;
                 }
-
-              .mr-section {
-    padding: 72px 24px;
+ .mr-hero-benefits {
+    margin-top: 22px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(190px, 1fr));
+    gap: 10px;
+    max-width: 520px;
 }
+
+.mr-hero-benefit {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 13px;
+    border: 1px solid #dbeafe;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.82);
+    color: #334155;
+    font-size: 13px;
+    font-weight: 850;
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.045);
+    white-space: nowrap;
+}
+
+.mr-hero-benefit::before {
+    content: "✓";
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    color: #16a34a;
+    font-size: 11px;
+    font-weight: 950;
+    flex: 0 0 auto;
+}
+              .mr-section {
+                 padding: 72px 24px;
+                }
 
                 .mr-section-soft {
                     background: #f8fafc;
@@ -591,6 +639,77 @@ export default async function Home({ searchParams }: HomePageProps) {
                     transform: translateY(-2px);
                 }
 
+                .mr-feature-card {
+                  position: relative;
+                  overflow: hidden;
+                  background:
+                      linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+                  border-color: #dbeafe;
+                  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.045);
+              }
+
+              .mr-feature-card::before {
+                  content: "";
+                  position: absolute;
+                  inset: 0 0 auto 0;
+                  height: 3px;
+                  background: linear-gradient(90deg, #93c5fd 0%, #2563eb 100%);
+                  opacity: 0;
+                  transition: opacity 0.2s ease;
+              }
+
+              .mr-feature-card:hover {
+                  border-color: #bfdbfe;
+                  transform: translateY(-3px);
+                  box-shadow: 0 24px 58px rgba(15, 23, 42, 0.075);
+              }
+
+              .mr-feature-card:hover::before {
+                  opacity: 0.85;
+              }
+                .mr-problem-section {
+                    position: relative;
+                }
+
+                .mr-problem-grid {
+                    align-items: stretch;
+                }
+
+                .mr-problem-card {
+                    position: relative;
+                    overflow: hidden;
+                    min-height: 210px;
+                    padding: 26px;
+                    background:
+                        linear-gradient(180deg, #ffffff 0%, #fffafa 100%);
+                    border-color: #fee2e2;
+                    box-shadow: 0 18px 44px rgba(15, 23, 42, 0.055);
+                }
+
+                .mr-problem-card::before {
+                    content: "";
+                    position: absolute;
+                    inset: 0 0 auto 0;
+                    height: 3px;
+                    background: linear-gradient(90deg, #ef4444 0%, #f97316 100%);
+                    opacity: 0.72;
+                }
+
+                .mr-problem-card:hover {
+                    border-color: #fecaca;
+                    transform: translateY(-3px);
+                    box-shadow: 0 22px 54px rgba(15, 23, 42, 0.08);
+                }
+
+                .mr-problem-number {
+                    position: absolute;
+                    top: 22px;
+                    right: 24px;
+                    color: #fecaca;
+                    font-size: 13px;
+                    font-weight: 950;
+                    letter-spacing: 0.08em;
+                }
                 .mr-card-icon {
                     position: relative;
                     display: inline-flex;
@@ -858,13 +977,27 @@ export default async function Home({ searchParams }: HomePageProps) {
                 }
 
                 .mr-workflow-card {
-                    background: rgba(255, 255, 255, 0.07);
-                    border-color: rgba(255, 255, 255, 0.14);
-                }
+                  position: relative;
+                  overflow: hidden;
+                  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.055) 100%);
+                  border-color: rgba(147, 197, 253, 0.2);
+                  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.16);
+              }
 
-                .mr-workflow-card:hover {
-                    border-color: rgba(255, 255, 255, 0.26);
-                }
+              .mr-workflow-card::before {
+                  content: "";
+                  position: absolute;
+                  inset: 0 0 auto 0;
+                  height: 3px;
+                  background: linear-gradient(90deg, #60a5fa 0%, #2563eb 100%);
+                  opacity: 0.85;
+              }
+
+               .mr-workflow-card:hover {
+                  border-color: rgba(147, 197, 253, 0.38);
+                  transform: translateY(-3px);
+                  box-shadow: 0 24px 58px rgba(0, 0, 0, 0.22);
+              }
 
                 .mr-workflow-card .mr-card-title {
                     color: #ffffff;
@@ -877,9 +1010,9 @@ export default async function Home({ searchParams }: HomePageProps) {
                 .mr-workflow-card .mr-card-kicker {
                     color: #93c5fd;
                 }
-.mr-workflow-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-}
+                  .mr-workflow-grid {
+                 grid-template-columns: repeat(4, minmax(0, 1fr));
+                }
                 .mr-role-grid {
                     display: grid;
                     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -906,9 +1039,35 @@ export default async function Home({ searchParams }: HomePageProps) {
                     font-weight: 950;
                     letter-spacing: -0.04em;
                 }
+                .mr-role-copy {
+                    margin: 10px 0 0;
+                    max-width: 520px;
+                    color: inherit;
+                    opacity: 0.74;
+                    font-size: 15px;
+                    line-height: 1.55;
+                    font-weight: 650;
+                }
 
+                .mr-role-card-light {
+                    position: relative;
+                    overflow: hidden;
+                    background:
+                        linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+                    border-color: #dbeafe;
+                    box-shadow: 0 18px 44px rgba(15, 23, 42, 0.045);
+                }
+
+                .mr-role-card-light::before {
+                    content: "";
+                    position: absolute;
+                    inset: 0 0 auto 0;
+                    height: 3px;
+                    background: linear-gradient(90deg, #60a5fa 0%, #2563eb 100%);
+                    opacity: 0.82;
+                }
                 .mr-role-list {
-                    margin: 20px 0 0;
+                    margin: 22px 0 0;
                     padding: 0;
                     list-style: none;
                     display: grid;
@@ -940,11 +1099,12 @@ export default async function Home({ searchParams }: HomePageProps) {
                     color: #475569;
                 }
 
-                .mr-trust-grid {
-                    margin-top: 38px;
+             .mr-trust-grid {
+                    margin: 38px auto 0;
                     display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
                     gap: 14px;
+                    max-width: 1120px;
                 }
 
                 .mr-trust-point {
@@ -1117,7 +1277,18 @@ export default async function Home({ searchParams }: HomePageProps) {
         font-size: 13px;
         line-height: 1.4;
     }
+      .mr-hero-benefits {
+          margin: 18px auto 0;
+          grid-template-columns: 1fr;
+          max-width: 360px;
+          gap: 8px;
+      }
 
+      .mr-hero-benefit {
+          min-height: 32px;
+          padding: 0 11px;
+          font-size: 12px;
+      } 
     .mr-section {
         padding: 36px 16px;
     }
@@ -1163,7 +1334,16 @@ export default async function Home({ searchParams }: HomePageProps) {
         margin-bottom: 8px;
         font-size: 12px;
     }
+    .mr-problem-card {
+        min-height: 0;
+        padding: 18px;
+    }
 
+    .mr-problem-number {
+        top: 17px;
+        right: 18px;
+        font-size: 12px;
+    }
     .mr-role-grid {
         grid-template-columns: 1fr;
         gap: 14px;
@@ -1199,10 +1379,11 @@ export default async function Home({ searchParams }: HomePageProps) {
         font-size: 13px;
     }
 
-    .mr-trust-grid {
-        margin-top: 24px;
-        gap: 10px;
-    }
+   .mr-trust-grid {
+    margin-top: 24px;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
 
     .mr-trust-point {
         padding: 13px;
@@ -1299,7 +1480,7 @@ export default async function Home({ searchParams }: HomePageProps) {
           <Link href="/" className="mr-brand">
             <span className="mr-brand-logo-wrap">
               <img
-                src="/brand/manosremotas-mark.png"
+                src="/brand/manosremotas-icon-192.png"
                 alt=""
                 className="mr-brand-logo"
               />
@@ -1308,20 +1489,6 @@ export default async function Home({ searchParams }: HomePageProps) {
           </Link>
 
           <nav className="mr-nav" aria-label="Main navigation">
-            <div className="mr-language-switch" aria-label="Language selector">
-              <Link
-                href="/"
-                className={lang === "en" ? "mr-language-active" : ""}
-              >
-                EN
-              </Link>
-              <Link
-                href="/?lang=es"
-                className={lang === "es" ? "mr-language-active" : ""}
-              >
-                ES
-              </Link>
-            </div>
 
             <Link href="/auth" className="mr-signin">
               {content.ui.signIn}
@@ -1350,12 +1517,21 @@ export default async function Home({ searchParams }: HomePageProps) {
                 <a href={requestAccessHref} className="mr-button mr-button-primary">
                   {content.ui.requestEarlyAccess}
                 </a>
-                <Link href="/auth" className="mr-button mr-button-secondary">
-                  {content.ui.signIn}
-                </Link>
+                <a href="#how-it-works" className="mr-button mr-button-secondary">
+                  {lang === "es" ? "Ver cómo funciona" : "See how it works"}
+                </a>
               </div>
 
-              <div className="mr-hero-note">{content.ui.heroNote}</div>
+              {lang !== "en" ? <div className="mr-hero-note">{content.ui.heroNote}</div> : null}
+              {lang === "en" ? (
+                <div className="mr-hero-benefits" aria-label="ManosRemotas benefits">
+                  {landingContent.en.ui.heroBenefits.map((benefit) => (
+                    <div key={benefit} className="mr-hero-benefit">
+                      {benefit}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
 
             <div className="mr-hero-visual" aria-hidden="true">
@@ -1371,16 +1547,20 @@ export default async function Home({ searchParams }: HomePageProps) {
         </div>
       </section>
 
-      <section className="mr-section">
+      <section className="mr-section mr-problem-section">
         <div className="mr-container">
           <div className="mr-section-heading">
             <h2 className="mr-section-title">{content.ui.problemTitle}</h2>
             <p className="mr-section-copy">{content.ui.problemCopy}</p>
           </div>
 
-          <div className="mr-card-grid">
-            {content.problemCards.map((card) => (
-              <article key={card.title} className="mr-card">
+          <div className="mr-card-grid mr-problem-grid">
+            {content.problemCards.map((card, index) => (
+              <article key={card.title} className="mr-card mr-problem-card">
+                <div className="mr-problem-number">
+                  {String(index + 1).padStart(2, "0")}
+                </div>
+
                 <span
                   className={`mr-card-icon mr-icon-warning mr-icon-${card.icon}`}
                   aria-hidden="true"
@@ -1393,7 +1573,7 @@ export default async function Home({ searchParams }: HomePageProps) {
         </div>
       </section>
 
-      <section className="mr-section mr-workflow">
+      <section id="how-it-works" className="mr-section mr-workflow">
         <div className="mr-container">
           <div className="mr-section-heading">
             <h2 className="mr-section-title">{content.ui.workflowTitle}</h2>
@@ -1427,6 +1607,9 @@ export default async function Home({ searchParams }: HomePageProps) {
           <div className="mr-role-grid">
             <article className="mr-role-card mr-role-card-dark">
               <h3>{content.ui.ownersTitle}</h3>
+              {lang === "en" ? (
+                <p className="mr-role-copy">{landingContent.en.ui.ownersCopy}</p>
+              ) : null}
               <ul className="mr-role-list">
                 {content.ui.ownersItems.map((item) => (
                   <li key={item}>✓ {item}</li>
@@ -1434,8 +1617,11 @@ export default async function Home({ searchParams }: HomePageProps) {
               </ul>
             </article>
 
-            <article className="mr-role-card">
+            <article className="mr-role-card mr-role-card-light">
               <h3>{content.ui.techniciansTitle}</h3>
+              {lang === "en" ? (
+                <p className="mr-role-copy">{landingContent.en.ui.techniciansCopy}</p>
+              ) : null}
               <ul className="mr-role-list">
                 {content.ui.techniciansItems.map((item) => (
                   <li key={item}>✓ {item}</li>
@@ -1446,16 +1632,16 @@ export default async function Home({ searchParams }: HomePageProps) {
         </div>
       </section>
 
-      <section className="mr-section mr-section-soft">
+      <section className="mr-section mr-section-soft mr-features-section">
         <div className="mr-container">
           <div className="mr-section-heading">
             <h2 className="mr-section-title">{content.ui.featuresTitle}</h2>
             <p className="mr-section-copy">{content.ui.featuresCopy}</p>
           </div>
 
-          <div className="mr-card-grid">
+          <div className="mr-card-grid mr-features-grid">
             {content.features.map((feature) => (
-              <article key={feature.title} className="mr-card">
+              <article key={feature.title} className="mr-card mr-feature-card">
                 <span
                   className={`mr-card-icon mr-icon-${feature.icon}`}
                   aria-hidden="true"
