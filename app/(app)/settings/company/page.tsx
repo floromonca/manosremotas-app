@@ -724,6 +724,39 @@ export default function ControlCenterCompanyPage() {
                                                 </span>
                                             ) : null}
                                         </div>
+                                        {isTrialExpired ? (
+                                            <div
+                                                style={{
+                                                    marginTop: 14,
+                                                    border: "1px solid #fecaca",
+                                                    background: "#fef2f2",
+                                                    borderRadius: MR_THEME.radius.card,
+                                                    padding: 14,
+                                                    color: "#991b1b",
+                                                    display: "grid",
+                                                    gap: 6,
+                                                }}
+                                            >
+                                                <div
+                                                    style={{
+                                                        fontSize: 14,
+                                                        fontWeight: 900,
+                                                    }}
+                                                >
+                                                    Your Starter Trial has ended.
+                                                </div>
+
+                                                <div
+                                                    style={{
+                                                        fontSize: 13,
+                                                        lineHeight: 1.5,
+                                                        fontWeight: 600,
+                                                    }}
+                                                >
+                                                    You can still access your company information, but your account should be upgraded to continue using ManosRemotas with a paid plan.
+                                                </div>
+                                            </div>
+                                        ) : null}
                                     </div>
 
                                     <a
