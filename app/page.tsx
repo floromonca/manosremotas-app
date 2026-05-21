@@ -18,9 +18,9 @@ const landingContent = {
         "Turn completed work into invoices",
       ],
       problemTitle:
-        "The problem is not the work. It is the scattered information around it.",
+        "Your team is doing the work. The problem is everything getting scattered.",
       problemCopy:
-        "Calls, texts, photos, notes, and spreadsheets make it hard to know what happened, what is missing, and what is ready to bill.",
+        "When job details live in WhatsApp, texts, paper notes, photos, and spreadsheets, it becomes harder to track what was done, what is missing, and what is ready to invoice.",
       workflowTitle: "From customer request to paid invoice.",
       workflowCopy:
         "ManosRemotas keeps the office, technician, evidence, reports, invoices, and payments connected around every job.",
@@ -64,18 +64,18 @@ const landingContent = {
     problemCards: [
       {
         icon: "search",
-        title: "Lost job details",
-        text: "Customer information, job notes, and technician updates often get spread across calls, texts, notebooks, and spreadsheets.",
+        title: "Jobs get scattered",
+        text: "Customer details, job notes, addresses, and technician updates end up across calls, texts, notebooks, and spreadsheets.",
       },
       {
         icon: "receipt",
-        title: "Delayed billing",
-        text: "Invoices are created late because work details, quantities, photos, and approvals are not organized in one place.",
+        title: "Invoices get delayed",
+        text: "Completed work can sit unpaid because quantities, photos, approvals, and job details are not ready when it is time to bill.",
       },
       {
         icon: "eye",
-        title: "Weak proof of work",
-        text: "When customers ask what was done, teams may not have clean photo evidence or a professional report ready.",
+        title: "Proof of work is weak",
+        text: "When a customer asks what was done, the team may not have clean photos, notes, or a professional report ready to send.",
       },
     ],
     workflowSteps: [
@@ -162,9 +162,9 @@ const landingContent = {
       heroNote:
         "Creado para contratistas, handyman, renovaciones, mantenimiento de propiedades y empresas de servicio en campo.",
       problemTitle:
-        "Tu negocio está creciendo, pero tus herramientas te están frenando.",
+        "Tu equipo hace el trabajo. El problema es que la información queda dispersa.",
       problemCopy:
-        "Cuando los detalles del trabajo están dispersos entre WhatsApp, notas en papel, hojas de cálculo, fotos y llamadas, tu equipo pierde tiempo — y tu negocio puede perder dinero.",
+        "Cuando los detalles del trabajo quedan entre WhatsApp, mensajes, notas en papel, fotos y hojas de cálculo, es más difícil saber qué se hizo, qué falta y qué está listo para facturar.",
       workflowTitle: "Un solo flujo. Control total.",
       workflowCopy:
         "Todo, desde la primera llamada hasta el pago final, conectado en un solo flujo operativo.",
@@ -204,18 +204,18 @@ const landingContent = {
     problemCards: [
       {
         icon: "search",
-        title: "La trampa de “¿dónde está?”",
-        text: "Fotos, notas del trabajo, direcciones, solicitudes del cliente y actualizaciones del técnico terminan perdidas en chats desordenados.",
+        title: "Los trabajos quedan dispersos",
+        text: "Datos del cliente, dirección, notas del trabajo y actualizaciones del técnico terminan repartidos entre llamadas, mensajes, papel y hojas de cálculo.",
       },
       {
         icon: "receipt",
-        title: "La brecha de facturación",
-        text: "Materiales, horas extra y trabajos completados pueden olvidarse antes de crear la factura.",
+        title: "La facturación se retrasa",
+        text: "Trabajos terminados pueden quedar sin cobrar porque cantidades, fotos, aprobaciones y detalles no están listos al momento de facturar.",
       },
       {
         icon: "eye",
-        title: "El punto ciego operativo",
-        text: "Dueños y administradores no siempre saben qué trabajos necesitan atención, cuáles están listos para facturar o cuáles están consumiendo demasiado tiempo.",
+        title: "Falta evidencia clara",
+        text: "Cuando el cliente pregunta qué se hizo, muchas veces no hay fotos organizadas, notas claras o un reporte profesional listo para enviar.",
       },
     ],
     workflowSteps: [
