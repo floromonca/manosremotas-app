@@ -25,6 +25,14 @@ type CompanyForm = {
     timezone: string;
     payment_terms_days: string;
 };
+type CompanySubscriptionInfo = {
+    plan_key: string;
+    subscription_status: string;
+    trial_started_at: string | null;
+    trial_ends_at: string | null;
+    subscription_started_at: string | null;
+    subscription_ends_at: string | null;
+};
 
 const EMPTY_FORM: CompanyForm = {
     company_name: "",
@@ -59,8 +67,42 @@ export default function ControlCenterCompanyPage() {
     const [form, setForm] = useState<CompanyForm>(EMPTY_FORM);
     const [lastSavedForm, setLastSavedForm] = useState<CompanyForm>(EMPTY_FORM);
     const [showPlanComparison, setShowPlanComparison] = useState(false);
+    const [subscriptionInfo, setSubscriptionInfo] = useState<CompanySubscriptionInfo | null>(null);
 
     const currentPlan = getPlanConfig(companyPlan);
+    const formatPlanDate = (value: string | null) => {
+        if (!value) return "—";
+
+        return new Intl.DateTimeFormat("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+        }).format(new Date(value));
+    };
+
+    const getDaysRemaining = (value: string | null) => {
+        if (!value) return null;
+
+        const end = new Date(value).getTime();
+        const now = Date.now();
+        const diffMs = end - now;
+
+        return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+    };
+
+    const getSubscriptionStatusLabel = (status: string | null | undefined) => {
+        if (status === "trialing") return "Trialing";
+        if (status === "trial_expired") return "Trial expired";
+        if (status === "active") return "Active";
+        if (status === "past_due") return "Past due";
+        if (status === "cancelled") return "Cancelled";
+
+        return "Unknown";
+    };
+
+    const trialDaysRemaining = getDaysRemaining(subscriptionInfo?.trial_ends_at ?? null);
+    const isTrialPlan = subscriptionInfo?.plan_key === "starter";
+    const isTrialExpired = subscriptionInfo?.subscription_status === "trial_expired";
 
     useEffect(() => {
         if (authLoading) return;
@@ -126,7 +168,13 @@ export default function ControlCenterCompanyPage() {
                         country_code,
                         currency_code,
                         timezone,
-                        payment_terms_days
+                        payment_terms_days,
+                        plan_key,
+                        subscription_status,
+                        trial_started_at,
+                        trial_ends_at,
+                        subscription_started_at,
+                        subscription_ends_at
                     `,
                     )
                     .eq("company_id", companyId)
@@ -159,6 +207,14 @@ export default function ControlCenterCompanyPage() {
 
                     setForm(nextForm);
                     setLastSavedForm(nextForm);
+                    setSubscriptionInfo({
+                        plan_key: (row as any).plan_key ?? companyPlan,
+                        subscription_status: (row as any).subscription_status ?? "trialing",
+                        trial_started_at: (row as any).trial_started_at ?? null,
+                        trial_ends_at: (row as any).trial_ends_at ?? null,
+                        subscription_started_at: (row as any).subscription_started_at ?? null,
+                        subscription_ends_at: (row as any).subscription_ends_at ?? null,
+                    });
                 }
             } catch (e: any) {
                 if (!cancelled) setErrorMsg(e?.message ?? String(e));
@@ -616,6 +672,57 @@ export default function ControlCenterCompanyPage() {
                                             }}
                                         >
                                             Your plan defines what your company can use today and what can be unlocked as your team grows.
+                                        </div>
+                                        <div
+                                            style={{
+                                                marginTop: 12,
+                                                display: "flex",
+                                                flexWrap: "wrap",
+                                                gap: 8,
+                                                alignItems: "center",
+                                            }}
+                                        >
+                                            <span
+                                                style={{
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    justifyContent: "center",
+                                                    minHeight: 28,
+                                                    padding: "0 10px",
+                                                    borderRadius: MR_THEME.radius.pill,
+                                                    background: isTrialExpired ? "#fee2e2" : "#dcfce7",
+                                                    color: isTrialExpired ? "#991b1b" : "#166534",
+                                                    fontSize: 12,
+                                                    fontWeight: 900,
+                                                }}
+                                            >
+                                                {getSubscriptionStatusLabel(subscriptionInfo?.subscription_status)}
+                                            </span>
+
+                                            {isTrialPlan ? (
+                                                <span
+                                                    style={{
+                                                        fontSize: 13,
+                                                        fontWeight: 800,
+                                                        color: isTrialExpired ? "#991b1b" : MR_THEME.colors.textSecondary,
+                                                    }}
+                                                >
+                                                    {isTrialExpired
+                                                        ? `Trial ended ${formatPlanDate(subscriptionInfo?.trial_ends_at ?? null)}`
+                                                        : `Trial ends ${formatPlanDate(subscriptionInfo?.trial_ends_at ?? null)}${trialDaysRemaining !== null ? ` · ${trialDaysRemaining} days remaining` : ""
+                                                        }`}
+                                                </span>
+                                            ) : subscriptionInfo?.subscription_started_at ? (
+                                                <span
+                                                    style={{
+                                                        fontSize: 13,
+                                                        fontWeight: 800,
+                                                        color: MR_THEME.colors.textSecondary,
+                                                    }}
+                                                >
+                                                    Started {formatPlanDate(subscriptionInfo.subscription_started_at)}
+                                                </span>
+                                            ) : null}
                                         </div>
                                     </div>
 
