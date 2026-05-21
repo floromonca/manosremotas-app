@@ -5,17 +5,17 @@ const landingContent = {
     ui: {
       signIn: "Sign in",
       requestEarlyAccess: "Request Early Access",
-      eyebrow: "Built for service teams in Ontario & North America",
-      heroTitle: "Run every job from first call to final invoice.",
+      eyebrow: "Built for small contractors and service companies",
+      heroTitle: "Run your service business without losing jobs, photos, or invoices.",
       heroCopy:
-        "ManosRemotas brings work orders, technicians, photo evidence, reports, invoices, and payments into one clear workflow for service teams.",
+        "ManosRemotas helps small contractors and service teams manage work orders, technicians, photo evidence, reports, invoices, and payments from one simple platform.",
       heroNote:
-        "Built for small service teams that need control without enterprise complexity.",
+        "Built for contractors, handyman teams, renovations, property maintenance, and field service companies.",
       heroBenefits: [
-        "Organize work orders",
-        "Connect technicians",
-        "Capture photo evidence",
-        "Send invoices faster",
+        "Organize every work order",
+        "Give technicians a clear mobile workflow",
+        "Capture photo evidence on site",
+        "Turn completed work into invoices",
       ],
       problemTitle:
         "The problem is not the work. It is the scattered information around it.",
@@ -155,12 +155,12 @@ const landingContent = {
     ui: {
       signIn: "Ingresar",
       requestEarlyAccess: "Solicitar acceso anticipado",
-      eyebrow: "Creado para equipos de servicio en Ontario y Norteamérica",
-      heroTitle: "Controla cada trabajo desde la primera llamada hasta la factura final.",
+      eyebrow: "Creado para contratistas y pequeñas empresas de servicio",
+      heroTitle: "Maneja tu negocio de servicios sin perder trabajos, fotos ni facturas.",
       heroCopy:
-        "ManosRemotas ayuda a empresas de servicios a manejar órdenes de trabajo, técnicos, evidencia fotográfica, reportes profesionales, facturas y pagos en un solo flujo operativo.",
+        "ManosRemotas ayuda a contratistas y equipos de servicio a manejar órdenes de trabajo, técnicos, evidencia fotográfica, reportes, facturas y pagos desde una sola plataforma.",
       heroNote:
-        "Creado para equipos pequeños de servicio que necesitan control sin complejidad empresarial.",
+        "Creado para contratistas, handyman, renovaciones, mantenimiento de propiedades y empresas de servicio en campo.",
       problemTitle:
         "Tu negocio está creciendo, pero tus herramientas te están frenando.",
       problemCopy:
