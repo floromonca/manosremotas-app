@@ -411,11 +411,29 @@ export default async function Home({ searchParams }: HomePageProps) {
                     background: #2563eb;
                     box-shadow: 0 8px 18px rgba(37, 99, 235, 0.2);
                 }
-                .mr-signin {
-                    color: #475569;
+               .mr-signin {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    min-height: 42px;
+                    padding: 0 16px;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 10px;
+                    background: #ffffff;
+                    color: #0f172a;
                     text-decoration: none;
-                    font-weight: 700;
+                    font-weight: 800;
                     font-size: 14px;
+                    line-height: 1;
+                    white-space: nowrap;
+                    box-sizing: border-box;
+                    transition: all 0.2s ease;
+                }
+
+                .mr-signin:hover {
+                    border-color: #94a3b8;
+                    background: #f8fafc;
+                    transform: translateY(-1px);
                 }
 
                 .mr-button {
