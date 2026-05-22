@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthState } from "../../../hooks/useAuthState";
 import { useActiveCompany } from "../../../hooks/useActiveCompany";
+import { supabase } from "../../../lib/supabaseClient";
 
 import { fetchWorkOrders, safeStatus } from "../../../lib/supabase/workOrders";
 import { MR_THEME } from "../../../lib/theme";
@@ -11,6 +12,7 @@ import ShiftStatusCard from "./components/ShiftStatusCard";
 import CurrentWorkCard from "./components/CurrentWorkCard";
 import TodayAtAGlanceCard from "./components/TodayAtAGlanceCard";
 import RecentWorkOrdersCard from "./components/RecentWorkOrdersCard";
+
 
 import {
     checkIn,
@@ -52,11 +54,43 @@ function MyDayContent() {
     const [shiftSummaryLoading, setShiftSummaryLoading] = useState(false);
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
     const [workOrdersLoading, setWorkOrdersLoading] = useState(false);
+    const [technicianDisplayName, setTechnicianDisplayName] = useState("");
 
     useEffect(() => {
         setMounted(true);
         setPrettyDate(new Date().toLocaleDateString());
     }, []);
+    useEffect(() => {
+        if (!user?.id || !companyId) {
+            setTechnicianDisplayName("");
+            return;
+        }
+
+        let cancelled = false;
+
+        (async () => {
+            const { data, error } = await supabase
+                .from("profiles")
+                .select("full_name")
+                .eq("user_id", user.id)
+                .eq("company_id", companyId)
+                .maybeSingle();
+
+            if (cancelled) return;
+
+            if (error) {
+                console.warn("Could not load technician profile name:", error.message);
+                setTechnicianDisplayName("");
+                return;
+            }
+
+            setTechnicianDisplayName(data?.full_name?.trim() ?? "");
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [user?.id, companyId]);
 
     useEffect(() => {
         const updateDensity = () => {
@@ -251,6 +285,22 @@ function MyDayContent() {
         return formatDurationHHMMSS(todayShiftSummary.totalSeconds);
     }, [todayShiftSummary]);
 
+    const technicianFirstName = useMemo(() => {
+        const rawName = technicianDisplayName.trim();
+
+        return rawName ? rawName.split(/\s+/)[0] : "there";
+    }, [technicianDisplayName]);
+    const dayGreeting = useMemo(() => {
+        if (!mounted) return "Welcome";
+
+        const hour = new Date().getHours();
+
+        if (hour >= 5 && hour < 12) return "Good morning";
+        if (hour >= 12 && hour < 18) return "Good afternoon";
+
+        return "Good evening";
+    }, [mounted]);
+
     const operationalMessage = openShift
         ? "You are checked in and ready to operate."
         : "Start your shift to enable work actions.";
@@ -320,7 +370,7 @@ function MyDayContent() {
                         margin: 0,
                     }}
                 >
-                    My Day
+                    {dayGreeting}, {technicianFirstName}
                 </h1>
 
                 <div
@@ -333,8 +383,8 @@ function MyDayContent() {
                     }}
                 >
                     {companyName?.trim()
-                        ? `${companyName} — your operational hub for the day`
-                        : "Your operational hub for the day."}
+                        ? `Here’s your day overview for ${companyName}.`
+                        : "Here’s your day overview."}
                 </div>
             </div>
 
