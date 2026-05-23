@@ -10,6 +10,7 @@ import { hasPlanFeature } from "@/lib/features/entitlements";
 import {
     ControlCenterIcon,
     CustomersIcon,
+    HelpCenterIcon,
     InvoicesIcon,
     MyDayIcon,
     PayrollIcon,
@@ -207,6 +208,23 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
                     />
                 </>
             ) : null}
+
+            <div
+                style={{
+                    height: 1,
+                    margin: "6px 0",
+                    background: MR_THEME.colors.border,
+                }}
+            />
+
+            <SidebarItem
+                href="/help"
+                label="Help Center"
+                icon={HelpCenterIcon}
+                isActive={pathname.startsWith("/help")}
+                onNavigate={onNavigate}
+                variant={variant}
+            />
         </aside>
     );
 }

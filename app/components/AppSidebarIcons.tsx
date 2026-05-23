@@ -104,4 +104,28 @@ export function SettingsIcon(props: SidebarIconProps) {
             <path d="M19.4 13.4a7.8 7.8 0 0 0 0-2.8l2-1.5-2-3.4-2.4 1a7.6 7.6 0 0 0-2.4-1.4L14.3 2h-4.6l-.4 3.3a7.6 7.6 0 0 0-2.4 1.4l-2.4-1-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2.8l-2 1.5 2 3.4 2.4-1a7.6 7.6 0 0 0 2.4 1.4l.4 3.3h4.6l.4-3.3a7.6 7.6 0 0 0 2.4-1.4l2.4 1 2-3.4-2.1-1.5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
         </IconBase>
     );
+} export function HelpCenterIcon(props: SidebarIconProps) {
+    return (
+        <IconBase {...props}>
+            <path
+                d="M5.5 4.5h10.8A2.2 2.2 0 0 1 18.5 6.7v12.8H7.2A2.7 2.7 0 0 1 4.5 16.8V5.5a1 1 0 0 1 1-1Z"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinejoin="round"
+            />
+            <path
+                d="M7.2 19.5A2.7 2.7 0 0 1 4.5 16.8c0-1.5 1.2-2.7 2.7-2.7h11.3"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            <path
+                d="M8.2 8.2h6.2M8.2 11.2h4.8"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+            />
+        </IconBase>
+    );
 }
