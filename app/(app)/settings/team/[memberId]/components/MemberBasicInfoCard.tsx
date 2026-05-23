@@ -174,10 +174,19 @@ export default function MemberBasicInfoCard({
 }
 
 function InfoCard({ label, value }: { label: string; value: string }) {
+    const isEmail = label.toLowerCase() === "email";
+
     return (
         <div style={infoCardStyle}>
             <div style={infoLabelStyle}>{label}</div>
-            <div style={infoValueStyle}>{value}</div>
+            <div
+                style={{
+                    ...infoValueStyle,
+                    ...(isEmail ? emailValueStyle : null),
+                }}
+            >
+                {value}
+            </div>
         </div>
     );
 }
@@ -191,28 +200,38 @@ const headerActionsStyle: CSSProperties = {
 };
 
 const actionGroupStyle: CSSProperties = {
-    display: "flex",
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
     gap: 10,
-    flexWrap: "wrap",
+    width: "100%",
 };
 
 const dangerButtonStyle: CSSProperties = {
-    padding: "8px 12px",
-    borderRadius: 8,
+    minHeight: 44,
+    width: "100%",
+    padding: "10px 12px",
+    borderRadius: 10,
     border: "1px solid #fecaca",
     background: "#fff5f5",
     color: "#991b1b",
     cursor: "pointer",
-    fontWeight: 700,
+    fontWeight: 800,
+    fontSize: 14,
+    textAlign: "center",
 };
 
 const secondaryButtonStyle: CSSProperties = {
-    padding: "8px 12px",
-    borderRadius: 8,
-    border: "1px solid #d1d5db",
-    background: "#fff",
+    minHeight: 44,
+    width: "100%",
+    padding: "10px 12px",
+    borderRadius: 10,
+    border: "1px solid #cbd5e1",
+    background: "#ffffff",
+    color: "#334155",
     cursor: "pointer",
-    fontWeight: 600,
+    fontWeight: 700,
+    fontSize: 14,
+    textAlign: "center",
 };
 
 const editGridStyle: CSSProperties = {
@@ -284,4 +303,9 @@ const infoValueStyle: CSSProperties = {
     fontWeight: 700,
     color: "#111827",
     lineHeight: 1.2,
+};
+const emailValueStyle: CSSProperties = {
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    lineHeight: 1.25,
 };

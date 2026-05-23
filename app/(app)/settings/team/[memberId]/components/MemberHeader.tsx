@@ -39,12 +39,16 @@ export default function MemberHeader({
 
 const backButtonStyle: CSSProperties = {
     marginBottom: 18,
-    padding: "8px 12px",
-    borderRadius: 8,
-    border: "1px solid #d1d5db",
-    background: "#fff",
+    minHeight: 40,
+    padding: "9px 14px",
+    borderRadius: 10,
+    border: "1px solid #cbd5e1",
+    background: "#ffffff",
+    color: "#334155",
     cursor: "pointer",
-    fontWeight: 600,
+    fontSize: 14,
+    fontWeight: 700,
+    boxShadow: "0 1px 2px rgba(15, 23, 42, 0.06)",
 };
 
 const containerStyle: CSSProperties = {
@@ -59,12 +63,15 @@ const breadcrumbStyle: CSSProperties = {
 
 const titleStyle: CSSProperties = {
     fontSize: 32,
-    fontWeight: 700,
+    fontWeight: 800,
     margin: "0 0 8px 0",
     letterSpacing: "-0.02em",
+    color: "#0f172a",
+    lineHeight: 1.12,
 };
 
 const descriptionStyle: CSSProperties = {
-    color: "#6b7280",
+    color: "#475569",
     fontSize: 15,
+    lineHeight: 1.5,
 };
