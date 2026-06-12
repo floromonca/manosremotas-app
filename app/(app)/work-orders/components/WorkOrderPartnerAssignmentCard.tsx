@@ -1,0 +1,455 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { MR_THEME } from "../../../../lib/theme";
+import {
+    createWorkOrderPartnerAssignment,
+    fetchProviderPartnerCompanies,
+    fetchWorkOrderPartnerAssignments,
+    type ProviderPartnerCompanyRow,
+    type WorkOrderPartnerAssignmentRow,
+} from "../../../../lib/supabase/partnerWorkOrders";
+
+type Props = {
+    providerCompanyId: string;
+    workOrderId: string;
+    isAdmin: boolean;
+};
+
+function formatDate(value: string | null) {
+    if (!value) return "—";
+
+    try {
+        return new Intl.DateTimeFormat("en-CA", {
+            dateStyle: "medium",
+            timeStyle: "short",
+        }).format(new Date(value));
+    } catch {
+        return value;
+    }
+}
+
+export default function WorkOrderPartnerAssignmentCard({
+    providerCompanyId,
+    workOrderId,
+    isAdmin,
+}: Props) {
+    const [partners, setPartners] = useState<ProviderPartnerCompanyRow[]>([]);
+    const [assignments, setAssignments] = useState<WorkOrderPartnerAssignmentRow[]>([]);
+    const [selectedRelationshipId, setSelectedRelationshipId] = useState("");
+    const [scopeSummary, setScopeSummary] = useState("");
+    const [partnerInstructions, setPartnerInstructions] = useState("");
+    const [loading, setLoading] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [message, setMessage] = useState("");
+
+    const selectedPartner = useMemo(() => {
+        return partners.find((partner) => partner.relationship_id === selectedRelationshipId) ?? null;
+    }, [partners, selectedRelationshipId]);
+
+    const loadData = useCallback(async () => {
+        if (!providerCompanyId || !workOrderId || !isAdmin) return;
+
+        setLoading(true);
+        setMessage("");
+
+        try {
+            const [partnerResult, assignmentResult] = await Promise.all([
+                fetchProviderPartnerCompanies(providerCompanyId),
+                fetchWorkOrderPartnerAssignments(providerCompanyId, workOrderId),
+            ]);
+
+            if (partnerResult.error) throw partnerResult.error;
+            if (assignmentResult.error) throw assignmentResult.error;
+
+            const nextPartners = partnerResult.data ?? [];
+            setPartners(nextPartners);
+            setAssignments(assignmentResult.data ?? []);
+
+            setSelectedRelationshipId((current) => {
+                if (current && nextPartners.some((partner) => partner.relationship_id === current)) {
+                    return current;
+                }
+
+                return nextPartners[0]?.relationship_id ?? "";
+            });
+        } catch (error: any) {
+            console.error("[WorkOrderPartnerAssignmentCard] load error", error);
+            setPartners([]);
+            setAssignments([]);
+            setMessage(error?.message ?? "Could not load partner assignments.");
+        } finally {
+            setLoading(false);
+        }
+    }, [providerCompanyId, workOrderId, isAdmin]);
+
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
+
+    const handleCreateAssignment = useCallback(async () => {
+        if (!selectedPartner) {
+            setMessage("Select a partner company first.");
+            return;
+        }
+
+        setSaving(true);
+        setMessage("");
+
+        try {
+            const { error } = await createWorkOrderPartnerAssignment({
+                providerCompanyId,
+                workOrderId,
+                relationshipId: selectedPartner.relationship_id,
+                partnerCompanyId: selectedPartner.partner_company_id,
+                scopeSummary,
+                partnerInstructions,
+            });
+
+            if (error) {
+                setMessage(error.message);
+                return;
+            }
+
+            setScopeSummary("");
+            setPartnerInstructions("");
+            setMessage("Partner assignment created.");
+            await loadData();
+        } finally {
+            setSaving(false);
+        }
+    }, [
+        selectedPartner,
+        providerCompanyId,
+        workOrderId,
+        scopeSummary,
+        partnerInstructions,
+        loadData,
+    ]);
+
+    if (!isAdmin) return null;
+
+    return (
+        <section
+            style={{
+                border: `1px solid ${MR_THEME.colors.border}`,
+                borderRadius: MR_THEME.radius.card,
+                background: MR_THEME.colors.cardBg,
+                padding: 16,
+                boxShadow: MR_THEME.shadows.card,
+            }}
+        >
+            <div
+                style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: 12,
+                    flexWrap: "wrap",
+                    marginBottom: 12,
+                }}
+            >
+                <div>
+                    <div
+                        style={{
+                            fontSize: 12,
+                            fontWeight: 900,
+                            color: MR_THEME.colors.textMuted,
+                            textTransform: "uppercase",
+                            letterSpacing: "0.08em",
+                        }}
+                    >
+                        Partner Assignment
+                    </div>
+
+                    <h2
+                        style={{
+                            margin: "4px 0 4px",
+                            fontSize: 18,
+                            fontWeight: 900,
+                            color: MR_THEME.colors.textPrimary,
+                        }}
+                    >
+                        Assign this Work Order to a partner company
+                    </h2>
+
+                    <p
+                        style={{
+                            margin: 0,
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 13,
+                            lineHeight: 1.45,
+                            maxWidth: 720,
+                        }}
+                    >
+                        Share only operational scope with a partner or subcontractor. Prices, invoices,
+                        margins, and internal billing information stay private.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={loadData}
+                    disabled={loading}
+                    style={{
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        background: MR_THEME.colors.cardBgSoft,
+                        color: MR_THEME.colors.textSecondary,
+                        borderRadius: MR_THEME.radius.control,
+                        padding: "8px 12px",
+                        fontSize: 13,
+                        fontWeight: 800,
+                        cursor: loading ? "not-allowed" : "pointer",
+                        opacity: loading ? 0.7 : 1,
+                    }}
+                >
+                    {loading ? "Loading..." : "Refresh"}
+                </button>
+            </div>
+
+            {message ? (
+                <div
+                    style={{
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        background: MR_THEME.colors.cardBgSoft,
+                        color: MR_THEME.colors.textPrimary,
+                        borderRadius: 12,
+                        padding: "10px 12px",
+                        fontSize: 13,
+                        fontWeight: 750,
+                        marginBottom: 12,
+                    }}
+                >
+                    {message}
+                </div>
+            ) : null}
+
+            <div
+                style={{
+                    display: "grid",
+                    gridTemplateColumns: "minmax(0, 1fr)",
+                    gap: 10,
+                    marginBottom: 14,
+                }}
+            >
+                <label
+                    style={{
+                        display: "grid",
+                        gap: 6,
+                        fontSize: 13,
+                        fontWeight: 800,
+                        color: MR_THEME.colors.textPrimary,
+                    }}
+                >
+                    Partner company
+                    <select
+                        value={selectedRelationshipId}
+                        onChange={(event) => setSelectedRelationshipId(event.target.value)}
+                        disabled={loading || saving || partners.length === 0}
+                        style={{
+                            minHeight: 40,
+                            borderRadius: MR_THEME.radius.control,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            padding: "0 10px",
+                            color: MR_THEME.colors.textPrimary,
+                            background: "#ffffff",
+                            fontWeight: 700,
+                        }}
+                    >
+                        {partners.length === 0 ? (
+                            <option value="">No active partner companies</option>
+                        ) : (
+                            partners.map((partner) => (
+                                <option key={partner.relationship_id} value={partner.relationship_id}>
+                                    {partner.partner_company_name} · {partner.relationship_type}
+                                </option>
+                            ))
+                        )}
+                    </select>
+                </label>
+
+                <label
+                    style={{
+                        display: "grid",
+                        gap: 6,
+                        fontSize: 13,
+                        fontWeight: 800,
+                        color: MR_THEME.colors.textPrimary,
+                    }}
+                >
+                    Scope summary
+                    <input
+                        value={scopeSummary}
+                        onChange={(event) => setScopeSummary(event.target.value)}
+                        placeholder="Example: Replace damaged outlet in unit 1204"
+                        disabled={saving}
+                        style={{
+                            minHeight: 40,
+                            borderRadius: MR_THEME.radius.control,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            padding: "0 10px",
+                            color: MR_THEME.colors.textPrimary,
+                            background: "#ffffff",
+                        }}
+                    />
+                </label>
+
+                <label
+                    style={{
+                        display: "grid",
+                        gap: 6,
+                        fontSize: 13,
+                        fontWeight: 800,
+                        color: MR_THEME.colors.textPrimary,
+                    }}
+                >
+                    Partner instructions
+                    <textarea
+                        value={partnerInstructions}
+                        onChange={(event) => setPartnerInstructions(event.target.value)}
+                        placeholder="Add operational instructions for the partner. Do not include pricing or billing notes."
+                        disabled={saving}
+                        rows={3}
+                        style={{
+                            borderRadius: MR_THEME.radius.control,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            padding: 10,
+                            color: MR_THEME.colors.textPrimary,
+                            background: "#ffffff",
+                            resize: "vertical",
+                            fontFamily: "inherit",
+                        }}
+                    />
+                </label>
+
+                <div>
+                    <button
+                        type="button"
+                        onClick={handleCreateAssignment}
+                        disabled={saving || loading || !selectedPartner}
+                        style={{
+                            border: `1px solid ${MR_THEME.colors.primary}`,
+                            background: MR_THEME.colors.primary,
+                            color: "#ffffff",
+                            borderRadius: MR_THEME.radius.control,
+                            padding: "10px 14px",
+                            fontSize: 13,
+                            fontWeight: 900,
+                            cursor: saving || loading || !selectedPartner ? "not-allowed" : "pointer",
+                            opacity: saving || loading || !selectedPartner ? 0.65 : 1,
+                        }}
+                    >
+                        {saving ? "Assigning..." : "Assign partner"}
+                    </button>
+                </div>
+            </div>
+
+            <div
+                style={{
+                    borderTop: `1px solid ${MR_THEME.colors.border}`,
+                    paddingTop: 12,
+                }}
+            >
+                <div
+                    style={{
+                        fontSize: 13,
+                        fontWeight: 900,
+                        color: MR_THEME.colors.textPrimary,
+                        marginBottom: 8,
+                    }}
+                >
+                    Current partner assignments
+                </div>
+
+                {assignments.length === 0 ? (
+                    <p
+                        style={{
+                            margin: 0,
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 13,
+                        }}
+                    >
+                        No partner assignment has been created for this Work Order yet.
+                    </p>
+                ) : (
+                    <div style={{ display: "grid", gap: 8 }}>
+                        {assignments.map((assignment) => (
+                            <div
+                                key={assignment.partner_assignment_id}
+                                style={{
+                                    border: `1px solid ${MR_THEME.colors.border}`,
+                                    borderRadius: 12,
+                                    padding: 12,
+                                    background: MR_THEME.colors.cardBgSoft,
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        gap: 10,
+                                        flexWrap: "wrap",
+                                        marginBottom: 6,
+                                    }}
+                                >
+                                    <strong style={{ color: MR_THEME.colors.textPrimary }}>
+                                        {assignment.partner_company_name}
+                                    </strong>
+
+                                    <span
+                                        style={{
+                                            padding: "3px 8px",
+                                            borderRadius: 999,
+                                            background: MR_THEME.colors.primarySoft,
+                                            color: MR_THEME.colors.primary,
+                                            fontSize: 12,
+                                            fontWeight: 900,
+                                            textTransform: "uppercase",
+                                        }}
+                                    >
+                                        {assignment.assignment_status.replace("_", " ")}
+                                    </span>
+                                </div>
+
+                                {assignment.scope_summary ? (
+                                    <div
+                                        style={{
+                                            color: MR_THEME.colors.textPrimary,
+                                            fontSize: 13,
+                                            fontWeight: 750,
+                                            marginBottom: 4,
+                                        }}
+                                    >
+                                        Scope: {assignment.scope_summary}
+                                    </div>
+                                ) : null}
+
+                                {assignment.partner_instructions ? (
+                                    <div
+                                        style={{
+                                            color: MR_THEME.colors.textSecondary,
+                                            fontSize: 13,
+                                            marginBottom: 4,
+                                        }}
+                                    >
+                                        Instructions: {assignment.partner_instructions}
+                                    </div>
+                                ) : null}
+
+                                <div
+                                    style={{
+                                        color: MR_THEME.colors.textMuted,
+                                        fontSize: 12,
+                                        fontWeight: 700,
+                                    }}
+                                >
+                                    Assigned: {formatDate(assignment.assigned_at)}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </section>
+    );
+}

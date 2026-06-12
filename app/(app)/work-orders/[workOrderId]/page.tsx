@@ -22,6 +22,7 @@ import {
     canChangeWorkOrderStatus,
 } from "../../../../lib/work-orders/policies";
 import WorkOrderDetailHeader from "../components/WorkOrderDetailHeader";
+import WorkOrderPartnerAssignmentCard from "../components/WorkOrderPartnerAssignmentCard";
 import WorkOrderPhotosSection from "../components/WorkOrderPhotosSection";
 import WorkOrderSiteReportSection from "../components/WorkOrderSiteReportSection";
 import PhotoPreviewModal from "../components/PhotoPreviewModal";
@@ -1069,6 +1070,14 @@ export default function WorkOrderDetailPage() {
                                 gap: 10,
                             }}
                         >
+                            {isAdmin && wo.company_id ? (
+                                <WorkOrderPartnerAssignmentCard
+                                    providerCompanyId={wo.company_id}
+                                    workOrderId={workOrderId}
+                                    isAdmin={isAdmin}
+                                />
+                            ) : null}
+
                             <WorkOrderCheckInBar
                                 wo={wo}
                                 checkIns={checkIns}
