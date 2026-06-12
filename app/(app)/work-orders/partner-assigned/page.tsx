@@ -6,6 +6,7 @@ import { CompanyGuard } from "../../../components/CompanyGuard";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import {
   fetchPartnerVisibleWorkOrders,
+  respondToWorkOrderPartnerAssignment,
   type PartnerVisibleWorkOrderRow,
 } from "../../../../lib/supabase/partnerWorkOrders";
 import { MR_THEME } from "../../../../lib/theme";
@@ -28,6 +29,7 @@ function PartnerAssignedWorkOrdersInner() {
 
   const [rows, setRows] = useState<PartnerVisibleWorkOrderRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [respondingId, setRespondingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
 
   const loadRows = useCallback(async () => {
@@ -56,6 +58,41 @@ function PartnerAssignedWorkOrdersInner() {
       loadRows();
     }
   }, [companyId, isLoadingCompany, loadRows]);
+
+  const handleRespond = useCallback(
+    async (
+      partnerAssignmentId: string,
+      response: "accepted" | "cancelled"
+    ) => {
+      setRespondingId(partnerAssignmentId);
+      setMessage("");
+
+      try {
+        const { error } = await respondToWorkOrderPartnerAssignment({
+          partnerAssignmentId,
+          response,
+        });
+
+        if (error) {
+          setMessage(error.message);
+          return;
+        }
+
+        setMessage(
+          response === "accepted"
+            ? "Assignment accepted."
+            : "Assignment declined."
+        );
+
+        await loadRows();
+      } catch (error: any) {
+        setMessage(error?.message ?? "Could not update partner assignment.");
+      } finally {
+        setRespondingId(null);
+      }
+    },
+    [loadRows]
+  );
 
   return (
     <div style={{ maxWidth: 1120, margin: "0 auto", paddingBottom: 32 }}>
@@ -295,6 +332,67 @@ function PartnerAssignedWorkOrdersInner() {
                     <div>
                       <strong>Assigned:</strong> {formatDate(row.assigned_at)}
                     </div>
+
+                    {row.assignment_status === "pending" ? (
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          flexWrap: "wrap",
+                          marginTop: 12,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleRespond(row.partner_assignment_id, "accepted")
+                          }
+                          disabled={respondingId === row.partner_assignment_id}
+                          style={{
+                            border: `1px solid ${MR_THEME.colors.primary}`,
+                            background: MR_THEME.colors.primary,
+                            color: "#ffffff",
+                            borderRadius: MR_THEME.radius.control,
+                            padding: "8px 11px",
+                            fontSize: 12,
+                            fontWeight: 900,
+                            cursor:
+                              respondingId === row.partner_assignment_id
+                                ? "not-allowed"
+                                : "pointer",
+                            opacity:
+                              respondingId === row.partner_assignment_id ? 0.65 : 1,
+                          }}
+                        >
+                          Accept
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleRespond(row.partner_assignment_id, "cancelled")
+                          }
+                          disabled={respondingId === row.partner_assignment_id}
+                          style={{
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            background: MR_THEME.colors.cardBgSoft,
+                            color: MR_THEME.colors.textSecondary,
+                            borderRadius: MR_THEME.radius.control,
+                            padding: "8px 11px",
+                            fontSize: 12,
+                            fontWeight: 900,
+                            cursor:
+                              respondingId === row.partner_assignment_id
+                                ? "not-allowed"
+                                : "pointer",
+                            opacity:
+                              respondingId === row.partner_assignment_id ? 0.65 : 1,
+                          }}
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>
