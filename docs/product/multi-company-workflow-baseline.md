@@ -333,3 +333,41 @@ The next technical step must be a database inventory from Supabase before writin
 
 - company_relationships
 - work_order_partner_assignments
+
+## Clarification — provider internal technicians and partner technicians
+
+The multi-company workflow does not replace the current internal technician workflow.
+
+A provider company can execute work with its own internal technicians.
+
+Example:
+
+- Lemus can assign a Work Order to a Lemus technician.
+- Elíptica can assign a Work Order to an Elíptica engineer.
+
+The partner/subcontractor workflow is an additional optional layer.
+
+Example:
+
+- Lemus can assign a Work Order, or future scope of a Work Order, to Reno Quality.
+- Reno Quality can execute that work with Reno technicians.
+- Elíptica can assign a Work Order, or future scope of a Work Order, to Mayse.
+- Mayse can execute that work with Mayse engineers.
+
+Therefore, the system must support both models:
+
+- internal execution by the provider company's own team
+- external execution by a partner/subcontractor company
+
+For version 1, partner assignment starts at full Work Order level.
+
+In the future, the product may support mixed execution, where:
+
+- part of the Work Order is done by the provider's internal technician
+- part of the Work Order is assigned to a partner/subcontractor
+
+That future model may require item-level or scope-level partner assignments.
+
+The current `assigned_to` field remains valid for internal technician assignment.
+
+The new `work_order_partner_assignments` table is an optional external assignment layer and should not replace `assigned_to`.
