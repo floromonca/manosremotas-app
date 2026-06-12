@@ -542,3 +542,60 @@ Next technical step:
 
 - create a typed client function for get_partner_visible_work_orders
 - then design a partner-facing UI after backend testing
+
+## Browser RPC test — 2026-06-12
+
+The RPC `get_partner_visible_work_orders` was tested from the local app browser console using an authenticated Cytelsat user.
+
+Test context:
+
+- Partner company: Cytelsat
+- partner_company_id: 9cf65561-4ef7-4ade-a4d7-4b9fe59cf944
+- Provider company: Empresa3
+- provider_company_id: 28523bba-118c-4013-9fb0-f4efd1082920
+- Work Order: WO-0002
+- work_order_id: 21c41f7e-c007-432e-bc40-771af4dfb6b3
+- partner_assignment_id: 88faf7eb-7fd2-44bf-a9c6-f9d5265c46c2
+
+Browser console test:
+
+- RPC returned status 200
+- error was null
+- data returned Array(1)
+
+Returned safe fields included:
+
+- partner_assignment_id
+- work_order_id
+- work_order_number
+- provider_company_id
+- partner_company_id
+- job_type
+- description
+- priority
+- scheduled_for
+- work_order_status
+- service_address
+- assignment_status
+- scope_summary
+- partner_instructions
+- assigned_at
+- accepted_at
+- started_at
+- completed_at
+- work_order_created_at
+- assignment_created_at
+
+The result did not expose:
+
+- invoice_id
+- invoiced_at
+- customer_email
+- customer_phone
+- unit_price
+- line_total
+- invoice totals
+
+Conclusion:
+
+The first partner-safe operational read path is working from the app with a real authenticated session.
