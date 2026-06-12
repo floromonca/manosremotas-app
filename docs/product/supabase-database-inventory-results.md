@@ -599,3 +599,63 @@ The result did not expose:
 Conclusion:
 
 The first partner-safe operational read path is working from the app with a real authenticated session.
+
+## Provider to partner UI test — 2026-06-12
+
+A full provider-to-partner assignment flow was tested successfully from the local app UI.
+
+Provider context:
+
+- Provider company: Empresa3
+- provider_company_id: 28523bba-118c-4013-9fb0-f4efd1082920
+- Provider user role: owner
+
+Partner context:
+
+- Partner company: Cytelsat
+- partner_company_id: 9cf65561-4ef7-4ade-a4d7-4b9fe59cf944
+
+Test 1 — Existing assignment visible from provider Work Order detail:
+
+- Work Order: WO-0002
+- work_order_id: 21c41f7e-c007-432e-bc40-771af4dfb6b3
+- The provider Work Order detail screen showed the Partner Assignment card.
+- The existing Cytelsat assignment appeared with status `pending`.
+- Scope and partner instructions were displayed correctly.
+
+Test 2 — New assignment created from provider UI:
+
+- Work Order: WO-0001
+- work_order_id: 0e5aeba2-aed2-4b6e-a2b0-c8029b8ec765
+- The provider selected Cytelsat from the Partner Assignment card.
+- The provider entered an operational scope summary and partner instructions.
+- The assignment was created successfully from the Work Order detail screen.
+- The new assignment appeared under Current partner assignments with status `pending`.
+
+Test 3 — Partner visibility confirmed:
+
+- Active company was switched to Cytelsat.
+- The partner-facing page `/work-orders/partner-assigned` showed two assigned Work Orders:
+  - WO-0002
+  - WO-0001
+
+Security confirmation:
+
+The partner-facing view showed operational fields only and did not expose:
+
+- invoice_id
+- invoiced_at
+- invoice totals
+- unit_price
+- line_total
+- provider margin
+- customer billing information
+- provider internal commercial notes
+
+Conclusion:
+
+The first complete provider-to-partner operational assignment flow is working end-to-end:
+
+Provider Work Order detail → Partner Assignment → Partner Assigned Work Orders.
+
+Invoices, pricing, photos, check-ins, reports, and partner execution status changes remain outside this completed block.
