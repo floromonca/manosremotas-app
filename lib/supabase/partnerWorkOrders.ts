@@ -6,6 +6,7 @@ export type PartnerWorkOrderAssignmentStatus =
   | "accepted"
   | "in_progress"
   | "completed"
+  | "approved"
   | "cancelled";
 
 export type PartnerVisibleWorkOrderRow = {
@@ -27,6 +28,7 @@ export type PartnerVisibleWorkOrderRow = {
   accepted_at: string | null;
   started_at: string | null;
   completed_at: string | null;
+  approved_at?: string | null;
   work_order_created_at: string;
   assignment_created_at: string;
   assignment_updated_at: string;
@@ -38,8 +40,28 @@ export async function fetchPartnerVisibleWorkOrders(partnerCompanyId: string) {
   });
 }
 
+export async function fetchPartnerVisibleWorkOrderByAssignment(
+  partnerCompanyId: string,
+  partnerAssignmentId: string
+) {
+  const { data, error } = await fetchPartnerVisibleWorkOrders(partnerCompanyId);
+
+  if (error) {
+    return { data: null, error };
+  }
+
+  const rows = (data ?? []) as PartnerVisibleWorkOrderRow[];
+  const row =
+    rows.find(
+      (item) => item.partner_assignment_id === partnerAssignmentId
+    ) ?? null;
+
+  return { data: row, error: null };
+}
+
 export const __debug_exports = {
   fetchPartnerVisibleWorkOrders,
+  fetchPartnerVisibleWorkOrderByAssignment,
 };
 
 export type ProviderPartnerCompanyRow = {
