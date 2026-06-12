@@ -463,3 +463,37 @@ The multi-company workflow must be added as an optional advanced layer.
 The first implementation must not redesign invoices.
 
 The first implementation must create a safe relationship/access model between companies.
+
+## Applied migration — 2026-06-12
+
+The following migration was applied successfully in Supabase SQL Editor:
+
+- supabase/sql/2026-06-12_multi_company_relationships.sql
+
+Supabase returned:
+
+- Success. No rows returned
+
+Verification query confirmed that both tables exist in the live database:
+
+- company_relationships
+- work_order_partner_assignments
+
+This migration added only the first multi-company relationship layer.
+
+It did not modify:
+
+- invoices
+- invoice_items
+- invoice_work_orders
+- work_orders.invoice_id
+- existing invoice uniqueness constraints
+- existing Work Order operational RLS policies
+
+Partner operational access is still not open yet.
+
+Next design step:
+
+- partner operational read model
+- partner execution update model
+- partner-safe APIs or views
