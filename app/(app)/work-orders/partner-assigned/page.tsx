@@ -369,6 +369,27 @@ function PartnerAssignedWorkOrdersInner() {
                       <strong>Assigned:</strong> {formatDate(row.assigned_at)}
                     </div>
 
+                    <div style={{ marginTop: 12 }}>
+                      <Link
+                        href={`/work-orders/partner-assigned/${row.partner_assignment_id}`}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          background: MR_THEME.colors.cardBgSoft,
+                          color: MR_THEME.colors.textPrimary,
+                          borderRadius: MR_THEME.radius.control,
+                          padding: "8px 11px",
+                          fontSize: 12,
+                          fontWeight: 900,
+                          textDecoration: "none",
+                        }}
+                      >
+                        View details
+                      </Link>
+                    </div>
+
                     {row.assignment_status === "pending" ? (
                       <div
                         style={{
