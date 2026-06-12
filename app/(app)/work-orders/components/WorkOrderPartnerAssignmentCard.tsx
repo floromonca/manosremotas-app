@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MR_THEME } from "../../../../lib/theme";
 import {
+    approveWorkOrderPartnerAssignment,
     createWorkOrderPartnerAssignment,
     fetchProviderPartnerCompanies,
     fetchWorkOrderPartnerAssignments,
@@ -41,6 +42,7 @@ export default function WorkOrderPartnerAssignmentCard({
     const [partnerInstructions, setPartnerInstructions] = useState("");
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [approvingId, setApprovingId] = useState<string | null>(null);
     const [message, setMessage] = useState("");
 
     const selectedPartner = useMemo(() => {
@@ -126,6 +128,32 @@ export default function WorkOrderPartnerAssignmentCard({
         partnerInstructions,
         loadData,
     ]);
+
+    const handleApproveAssignment = useCallback(
+        async (partnerAssignmentId: string) => {
+            setApprovingId(partnerAssignmentId);
+            setMessage("");
+
+            try {
+                const { error } = await approveWorkOrderPartnerAssignment({
+                    partnerAssignmentId,
+                });
+
+                if (error) {
+                    setMessage(error.message);
+                    return;
+                }
+
+                setMessage("Partner work approved.");
+                await loadData();
+            } catch (error: any) {
+                setMessage(error?.message ?? "Could not approve partner work.");
+            } finally {
+                setApprovingId(null);
+            }
+        },
+        [loadData]
+    );
 
     if (!isAdmin) return null;
 
@@ -445,6 +473,37 @@ export default function WorkOrderPartnerAssignmentCard({
                                 >
                                     Assigned: {formatDate(assignment.assigned_at)}
                                 </div>
+
+                                {assignment.assignment_status === "completed" ? (
+                                    <div style={{ marginTop: 10 }}>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                handleApproveAssignment(assignment.partner_assignment_id)
+                                            }
+                                            disabled={approvingId === assignment.partner_assignment_id}
+                                            style={{
+                                                border: `1px solid ${MR_THEME.colors.primary}`,
+                                                background: MR_THEME.colors.primary,
+                                                color: "#ffffff",
+                                                borderRadius: MR_THEME.radius.control,
+                                                padding: "8px 11px",
+                                                fontSize: 12,
+                                                fontWeight: 900,
+                                                cursor:
+                                                    approvingId === assignment.partner_assignment_id
+                                                        ? "not-allowed"
+                                                        : "pointer",
+                                                opacity:
+                                                    approvingId === assignment.partner_assignment_id ? 0.65 : 1,
+                                            }}
+                                        >
+                                            {approvingId === assignment.partner_assignment_id
+                                                ? "Approving..."
+                                                : "Approve partner work"}
+                                        </button>
+                                    </div>
+                                ) : null}
                             </div>
                         ))}
                     </div>

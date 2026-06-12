@@ -221,3 +221,11 @@ export async function advanceWorkOrderPartnerAssignment(payload: {
     p_next_status: payload.nextStatus,
   });
 }
+
+export async function approveWorkOrderPartnerAssignment(payload: {
+  partnerAssignmentId: string;
+}) {
+  return await supabase.rpc("approve_work_order_partner_assignment", {
+    p_partner_assignment_id: payload.partnerAssignmentId,
+  });
+}
