@@ -251,3 +251,41 @@ export async function approveWorkOrderPartnerAssignment(payload: {
     p_partner_assignment_id: payload.partnerAssignmentId,
   });
 }
+
+export type PartnerAssignmentUpdateType =
+  | "note"
+  | "completion_note"
+  | "issue"
+  | "delay"
+  | "clarification"
+  | "material_note";
+
+export type PartnerAssignmentUpdateRow = {
+  update_id: string;
+  partner_assignment_id: string;
+  company_id: string;
+  partner_company_id: string;
+  created_by: string | null;
+  update_type: PartnerAssignmentUpdateType;
+  body: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function createPartnerAssignmentUpdate(payload: {
+  partnerAssignmentId: string;
+  updateType: PartnerAssignmentUpdateType;
+  body: string;
+}) {
+  return await supabase.rpc("create_partner_assignment_update", {
+    p_partner_assignment_id: payload.partnerAssignmentId,
+    p_update_type: payload.updateType,
+    p_body: payload.body,
+  });
+}
+
+export async function fetchPartnerAssignmentUpdates(partnerAssignmentId: string) {
+  return await supabase.rpc("get_partner_assignment_updates", {
+    p_partner_assignment_id: partnerAssignmentId,
+  });
+}
