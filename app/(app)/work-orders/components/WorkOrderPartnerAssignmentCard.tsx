@@ -32,6 +32,54 @@ function formatDate(value: string | null) {
     }
 }
 
+function getAssignmentStatusMeta(status: string) {
+    switch (status) {
+        case "pending":
+            return {
+                label: "Pending partner response",
+                background: MR_THEME.colors.warning,
+                color: "#ffffff",
+            };
+        case "accepted":
+            return {
+                label: "Accepted by partner",
+                background: MR_THEME.colors.info,
+                color: "#ffffff",
+            };
+        case "in_progress":
+            return {
+                label: "In progress",
+                background: MR_THEME.colors.primary,
+                color: "#ffffff",
+            };
+        case "completed":
+            return {
+                label: "Completed by partner",
+                background: MR_THEME.colors.warning,
+                color: "#ffffff",
+            };
+        case "approved":
+            return {
+                label: "Approved by provider",
+                background: MR_THEME.colors.success,
+                color: "#ffffff",
+            };
+        case "cancelled":
+            return {
+                label: "Cancelled",
+                background: MR_THEME.colors.danger,
+                color: "#ffffff",
+            };
+        default:
+            return {
+                label: status.replace("_", " "),
+                background: MR_THEME.colors.textMuted,
+                color: "#ffffff",
+            };
+    }
+}
+
+
 export default function WorkOrderPartnerAssignmentCard({
     providerCompanyId,
     workOrderId,
@@ -430,10 +478,11 @@ export default function WorkOrderPartnerAssignmentCard({
                             <div
                                 key={assignment.partner_assignment_id}
                                 style={{
-                                    border: `1px solid ${MR_THEME.colors.border}`,
-                                    borderRadius: 12,
-                                    padding: 12,
-                                    background: MR_THEME.colors.cardBgSoft,
+                                    border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                    borderRadius: 14,
+                                    padding: 14,
+                                    background: MR_THEME.colors.cardBg,
+                                    boxShadow: MR_THEME.shadows.card,
                                 }}
                             >
                                 <div
@@ -445,23 +494,53 @@ export default function WorkOrderPartnerAssignmentCard({
                                         marginBottom: 6,
                                     }}
                                 >
-                                    <strong style={{ color: MR_THEME.colors.textPrimary }}>
-                                        {assignment.partner_company_name}
-                                    </strong>
+                                    <div>
+                                        <div
+                                            style={{
+                                                color: MR_THEME.colors.textMuted,
+                                                fontSize: 11,
+                                                fontWeight: 900,
+                                                letterSpacing: "0.08em",
+                                                textTransform: "uppercase",
+                                                marginBottom: 3,
+                                            }}
+                                        >
+                                            Provider view · Partner company
+                                        </div>
 
-                                    <span
-                                        style={{
-                                            padding: "3px 8px",
-                                            borderRadius: 999,
-                                            background: MR_THEME.colors.primarySoft,
-                                            color: MR_THEME.colors.primary,
-                                            fontSize: 12,
-                                            fontWeight: 900,
-                                            textTransform: "uppercase",
-                                        }}
-                                    >
-                                        {assignment.assignment_status.replace("_", " ")}
-                                    </span>
+                                        <strong
+                                            style={{
+                                                color: MR_THEME.colors.textPrimary,
+                                                fontSize: 15,
+                                            }}
+                                        >
+                                            {assignment.partner_company_name}
+                                        </strong>
+                                    </div>
+
+                                    {(() => {
+                                        const statusMeta = getAssignmentStatusMeta(
+                                            assignment.assignment_status
+                                        );
+
+                                        return (
+                                            <span
+                                                style={{
+                                                    alignSelf: "flex-start",
+                                                    padding: "5px 9px",
+                                                    borderRadius: 999,
+                                                    background: statusMeta.background,
+                                                    color: statusMeta.color,
+                                                    fontSize: 11,
+                                                    fontWeight: 900,
+                                                    textTransform: "uppercase",
+                                                    letterSpacing: "0.04em",
+                                                }}
+                                            >
+                                                {statusMeta.label}
+                                            </span>
+                                        );
+                                    })()}
                                 </div>
 
                                 {assignment.scope_summary ? (
@@ -572,7 +651,13 @@ export default function WorkOrderPartnerAssignmentCard({
                                 ) : null}
 
                                 {assignment.assignment_status === "completed" ? (
-                                    <div style={{ marginTop: 10 }}>
+                                    <div
+                                        style={{
+                                            marginTop: 12,
+                                            paddingTop: 12,
+                                            borderTop: `1px solid ${MR_THEME.colors.border}`,
+                                        }}
+                                    >
                                         <button
                                             type="button"
                                             onClick={() =>
