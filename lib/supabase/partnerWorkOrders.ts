@@ -201,3 +201,13 @@ export async function createWorkOrderPartnerAssignment(payload: {
     partner_instructions: payload.partnerInstructions.trim() || null,
   });
 }
+
+export async function respondToWorkOrderPartnerAssignment(payload: {
+  partnerAssignmentId: string;
+  response: "accepted" | "cancelled";
+}) {
+  return await supabase.rpc("respond_to_work_order_partner_assignment", {
+    p_partner_assignment_id: payload.partnerAssignmentId,
+    p_response: payload.response,
+  });
+}
