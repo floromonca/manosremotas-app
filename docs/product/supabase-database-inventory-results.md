@@ -659,3 +659,64 @@ The first complete provider-to-partner operational assignment flow is working en
 Provider Work Order detail → Partner Assignment → Partner Assigned Work Orders.
 
 Invoices, pricing, photos, check-ins, reports, and partner execution status changes remain outside this completed block.
+
+## Partner assignment response test — 2026-06-12
+
+The partner assignment response flow was tested successfully from the local app UI.
+
+RPC added:
+
+- respond_to_work_order_partner_assignment
+
+Purpose:
+
+- Allow a partner company member to respond to a pending assignment using a controlled RPC.
+- Avoid opening broad direct update access on `work_order_partner_assignments`.
+
+Rules validated:
+
+- Only `accepted` and `cancelled` responses are allowed.
+- Only pending assignments can be updated.
+- Access is validated through `public.app_is_company_member(wopa.partner_company_id)`.
+- The RPC updates `accepted_at` when accepted.
+- The RPC updates `cancelled_at` when cancelled.
+- The RPC does not modify Work Order pricing, invoices, customer billing data, photos, check-ins, or reports.
+
+UI test:
+
+- Active partner company: Cytelsat
+- Page tested: `/work-orders/partner-assigned`
+
+Test results:
+
+- WO-0002 was accepted from the partner-facing page.
+- WO-0002 changed from `pending` to `accepted`.
+- Accept / Decline buttons disappeared after acceptance.
+- WO-0001 was declined from the partner-facing page.
+- WO-0001 changed from `pending` to `cancelled`.
+- WO-0001 disappeared from the partner-facing page because cancelled assignments are not included in the partner visible Work Orders RPC.
+
+Provider confirmation:
+
+- Active provider company: Empresa3
+- Page tested: Work Order detail for WO-0001
+- The provider-facing Partner Assignment card showed Cytelsat with status `cancelled`.
+
+Security confirmation:
+
+The partner response flow did not expose or modify:
+
+- invoice_id
+- invoiced_at
+- invoice totals
+- unit_price
+- line_total
+- provider margin
+- customer billing information
+- provider internal commercial notes
+
+Conclusion:
+
+The first partner response flow is working end-to-end:
+
+Provider assigns Work Order → Partner accepts or declines → Provider can see the assignment result.
