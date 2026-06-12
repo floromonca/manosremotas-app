@@ -41,3 +41,163 @@ export async function fetchPartnerVisibleWorkOrders(partnerCompanyId: string) {
 export const __debug_exports = {
   fetchPartnerVisibleWorkOrders,
 };
+
+export type ProviderPartnerCompanyRow = {
+  relationship_id: string;
+  partner_company_id: string;
+  partner_company_name: string;
+  relationship_type: string;
+  display_name: string | null;
+};
+
+export type WorkOrderPartnerAssignmentRow = {
+  partner_assignment_id: string;
+  company_id: string;
+  work_order_id: string;
+  relationship_id: string | null;
+  partner_company_id: string;
+  partner_company_name: string;
+  assignment_status: PartnerWorkOrderAssignmentStatus;
+  scope_summary: string | null;
+  partner_instructions: string | null;
+  assigned_at: string;
+  accepted_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function fetchProviderPartnerCompanies(providerCompanyId: string) {
+  const { data: relationships, error } = await supabase
+    .from("company_relationships")
+    .select(
+      "relationship_id, related_company_id, relationship_type, status, display_name"
+    )
+    .eq("company_id", providerCompanyId)
+    .eq("status", "active")
+    .in("relationship_type", ["partner", "subcontractor"])
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    return { data: null, error };
+  }
+
+  const partnerIds = Array.from(
+    new Set(
+      (relationships ?? [])
+        .map((row: any) => row.related_company_id)
+        .filter(Boolean)
+    )
+  );
+
+  if (partnerIds.length === 0) {
+    return { data: [] as ProviderPartnerCompanyRow[], error: null };
+  }
+
+  const { data: companies, error: companiesError } = await supabase
+    .from("companies")
+    .select("company_id, company_name")
+    .in("company_id", partnerIds);
+
+  if (companiesError) {
+    return { data: null, error: companiesError };
+  }
+
+  const companyNameById = new Map(
+    (companies ?? []).map((company: any) => [
+      company.company_id,
+      company.company_name,
+    ])
+  );
+
+  const rows: ProviderPartnerCompanyRow[] = (relationships ?? []).map(
+    (relationship: any) => ({
+      relationship_id: relationship.relationship_id,
+      partner_company_id: relationship.related_company_id,
+      partner_company_name:
+        relationship.display_name ||
+        companyNameById.get(relationship.related_company_id) ||
+        "Partner company",
+      relationship_type: relationship.relationship_type,
+      display_name: relationship.display_name,
+    })
+  );
+
+  return { data: rows, error: null };
+}
+
+export async function fetchWorkOrderPartnerAssignments(
+  providerCompanyId: string,
+  workOrderId: string
+) {
+  const { data: assignments, error } = await supabase
+    .from("work_order_partner_assignments")
+    .select(
+      "partner_assignment_id, company_id, work_order_id, relationship_id, partner_company_id, assignment_status, scope_summary, partner_instructions, assigned_at, accepted_at, started_at, completed_at, cancelled_at, created_at, updated_at"
+    )
+    .eq("company_id", providerCompanyId)
+    .eq("work_order_id", workOrderId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    return { data: null, error };
+  }
+
+  const partnerIds = Array.from(
+    new Set(
+      (assignments ?? [])
+        .map((row: any) => row.partner_company_id)
+        .filter(Boolean)
+    )
+  );
+
+  let companyNameById = new Map<string, string>();
+
+  if (partnerIds.length > 0) {
+    const { data: companies, error: companiesError } = await supabase
+      .from("companies")
+      .select("company_id, company_name")
+      .in("company_id", partnerIds);
+
+    if (companiesError) {
+      return { data: null, error: companiesError };
+    }
+
+    companyNameById = new Map(
+      (companies ?? []).map((company: any) => [
+        company.company_id,
+        company.company_name,
+      ])
+    );
+  }
+
+  const rows: WorkOrderPartnerAssignmentRow[] = (assignments ?? []).map(
+    (assignment: any) => ({
+      ...assignment,
+      partner_company_name:
+        companyNameById.get(assignment.partner_company_id) || "Partner company",
+    })
+  );
+
+  return { data: rows, error: null };
+}
+
+export async function createWorkOrderPartnerAssignment(payload: {
+  providerCompanyId: string;
+  workOrderId: string;
+  relationshipId: string;
+  partnerCompanyId: string;
+  scopeSummary: string;
+  partnerInstructions: string;
+}) {
+  return await supabase.from("work_order_partner_assignments").insert({
+    company_id: payload.providerCompanyId,
+    work_order_id: payload.workOrderId,
+    relationship_id: payload.relationshipId,
+    partner_company_id: payload.partnerCompanyId,
+    scope_summary: payload.scopeSummary.trim() || null,
+    partner_instructions: payload.partnerInstructions.trim() || null,
+  });
+}
