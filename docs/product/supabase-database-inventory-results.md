@@ -720,3 +720,57 @@ Conclusion:
 The first partner response flow is working end-to-end:
 
 Provider assigns Work Order → Partner accepts or declines → Provider can see the assignment result.
+
+## Trial extension and new partner assignment acceptance test — 2026-06-12
+
+During partner workflow testing, the test companies had expired starter trials.
+
+Test companies:
+
+- Empresa3
+- company_id: 28523bba-118c-4013-9fb0-f4efd1082920
+- Cytelsat
+- company_id: 9cf65561-4ef7-4ade-a4d7-4b9fe59cf944
+
+Both companies were updated from:
+
+- subscription_status: trial_expired
+- trial_ends_at: 2026-05-01
+
+to:
+
+- subscription_status: trialing
+- trial_ends_at: 2026-07-12
+
+This was acceptable because both companies are test companies used for the partner/subcontractor workflow validation.
+
+New Work Order test:
+
+- Provider company: Empresa3
+- Partner company: Cytelsat
+- Work Order: WO-0004
+- Job type: Partner flow test
+- partner_assignment_id: 5e63aa8a-385a-4a8b-a71c-d041cba0eb6f
+
+Flow validated:
+
+- Empresa3 created a new Work Order.
+- Empresa3 assigned the Work Order to Cytelsat from the Work Order detail Partner Assignment card.
+- Cytelsat saw the Work Order in `/work-orders/partner-assigned`.
+- Cytelsat accepted the assignment from the partner-facing page.
+- The database confirmed the assignment status as `accepted`.
+
+Database confirmation:
+
+- assignment_status: accepted
+- assigned_at: 2026-06-12 16:03:22.361195+00
+- accepted_at: 2026-06-12 16:04:45.200234+00
+- cancelled_at: null
+- started_at: null
+- completed_at: null
+
+Conclusion:
+
+The provider-to-partner assignment flow was validated again using a newly created Work Order after extending the test company trials.
+
+The flow remains limited to operational assignment visibility and response. Pricing, invoices, margins, and customer billing data remain outside the partner-facing view.
