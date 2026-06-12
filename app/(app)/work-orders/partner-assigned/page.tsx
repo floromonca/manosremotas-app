@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CompanyGuard } from "../../../components/CompanyGuard";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import {
+  advanceWorkOrderPartnerAssignment,
   fetchPartnerVisibleWorkOrders,
   respondToWorkOrderPartnerAssignment,
   type PartnerVisibleWorkOrderRow,
@@ -87,6 +88,41 @@ function PartnerAssignedWorkOrdersInner() {
         await loadRows();
       } catch (error: any) {
         setMessage(error?.message ?? "Could not update partner assignment.");
+      } finally {
+        setRespondingId(null);
+      }
+    },
+    [loadRows]
+  );
+
+  const handleAdvance = useCallback(
+    async (
+      partnerAssignmentId: string,
+      nextStatus: "in_progress" | "completed"
+    ) => {
+      setRespondingId(partnerAssignmentId);
+      setMessage("");
+
+      try {
+        const { error } = await advanceWorkOrderPartnerAssignment({
+          partnerAssignmentId,
+          nextStatus,
+        });
+
+        if (error) {
+          setMessage(error.message);
+          return;
+        }
+
+        setMessage(
+          nextStatus === "in_progress"
+            ? "Partner work started."
+            : "Partner work marked completed."
+        );
+
+        await loadRows();
+      } catch (error: any) {
+        setMessage(error?.message ?? "Could not update partner execution status.");
       } finally {
         setRespondingId(null);
       }
@@ -390,6 +426,64 @@ function PartnerAssignedWorkOrdersInner() {
                           }}
                         >
                           Decline
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {row.assignment_status === "accepted" ? (
+                      <div style={{ marginTop: 12 }}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAdvance(row.partner_assignment_id, "in_progress")
+                          }
+                          disabled={respondingId === row.partner_assignment_id}
+                          style={{
+                            border: `1px solid ${MR_THEME.colors.primary}`,
+                            background: MR_THEME.colors.primary,
+                            color: "#ffffff",
+                            borderRadius: MR_THEME.radius.control,
+                            padding: "8px 11px",
+                            fontSize: 12,
+                            fontWeight: 900,
+                            cursor:
+                              respondingId === row.partner_assignment_id
+                                ? "not-allowed"
+                                : "pointer",
+                            opacity:
+                              respondingId === row.partner_assignment_id ? 0.65 : 1,
+                          }}
+                        >
+                          Start work
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {row.assignment_status === "in_progress" ? (
+                      <div style={{ marginTop: 12 }}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAdvance(row.partner_assignment_id, "completed")
+                          }
+                          disabled={respondingId === row.partner_assignment_id}
+                          style={{
+                            border: "1px solid #111827",
+                            background: "#111827",
+                            color: "#ffffff",
+                            borderRadius: MR_THEME.radius.control,
+                            padding: "8px 11px",
+                            fontSize: 12,
+                            fontWeight: 900,
+                            cursor:
+                              respondingId === row.partner_assignment_id
+                                ? "not-allowed"
+                                : "pointer",
+                            opacity:
+                              respondingId === row.partner_assignment_id ? 0.65 : 1,
+                          }}
+                        >
+                          Mark completed
                         </button>
                       </div>
                     ) : null}
