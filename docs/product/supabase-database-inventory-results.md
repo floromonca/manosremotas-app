@@ -1,0 +1,465 @@
+# Supabase Database Inventory Results — ManosRemotas
+
+## Purpose
+
+This document summarizes the first real Supabase database inventory for ManosRemotas.
+
+The goal is to understand the live database before implementing the multi-company workflow:
+
+- Old Oak → Lemus → Reno Quality → Technicians
+- ETB → Elíptica → Mayse → Engineers
+
+This document is based on the inventory query saved in:
+
+- docs/product/supabase-database-inventory-query.sql
+
+## Important confirmation
+
+The live Supabase database contains objects that are not fully documented in the local `supabase/sql` folder.
+
+This confirms that the local repository is not the complete database source of truth yet.
+
+Before adding new multi-company tables, the live schema must be considered the current source of truth.
+
+## Current company model
+
+The `companies` table is the main company/tenant table.
+
+It includes fields for:
+
+- company identity
+- contact information
+- address information
+- logo
+- invoice settings
+- work order numbering
+- check-in policy
+- plan/subscription fields
+
+Important fields include:
+
+- company_id
+- company_name
+- status
+- created_by
+- country_code
+- tax_rate_default
+- company_email
+- company_phone
+- company_website
+- logo_url
+- invoice_prefix
+- invoice_next_number
+- work_order_prefix
+- work_order_next_number
+- check_in_policy
+- default_geofence_radius_m
+- plan_key
+- subscription_status
+
+## Current membership model
+
+The `company_members` table connects users to companies.
+
+Important fields:
+
+- company_id
+- user_id
+- role
+- created_at
+- full_name
+- email
+- active
+
+The primary key is:
+
+- company_id
+- user_id
+
+This confirms that one user can belong to more than one company, because membership is defined by the pair `company_id + user_id`.
+
+## Important role warning
+
+The live database constraint visible in the inventory shows these roles:
+
+- owner
+- admin
+- tech
+- viewer
+
+However, the app and some policies reference additional roles:
+
+- office_staff
+- accountant
+
+This mismatch must be reviewed before extending permissions for partners/subcontractors.
+
+Do not design partner permissions until this role model is clarified.
+
+## Current Work Order model
+
+The `work_orders` table is currently owned by one company through:
+
+- company_id
+
+Important fields include:
+
+- work_order_id
+- company_id
+- created_by
+- assigned_to
+- status
+- priority
+- job_type
+- customer_name
+- customer_phone
+- customer_email
+- service_address
+- description
+- scheduled_for
+- customer_id
+- location_id
+- invoice_id
+- invoiced_at
+- work_order_number
+- location_rule
+- tech_report
+- site_report
+
+Current Work Order assignment is user-based:
+
+- assigned_to references auth.users(id)
+
+There is no current partner company assignment field.
+
+There is no current provider/partner/subcontractor relationship field in `work_orders`.
+
+## Current Work Order relationship limits
+
+The current Work Order model supports:
+
+- one owning company
+- one assigned user
+- one main invoice connection
+- company-scoped items
+- company-scoped photos
+- company-scoped check-ins
+- company-scoped reports
+
+It does not currently support:
+
+- assigning a Work Order to another company
+- partner company access
+- subcontractor company execution
+- multiple private commercial relationships on the same Work Order
+
+## Current Work Order Reports
+
+The live database contains:
+
+- work_order_reports
+
+Important fields include:
+
+- work_order_report_id
+- company_id
+- work_order_id
+- report_number
+- status
+- work_completed_summary
+- recommendations
+- customer_facing_note
+- completion_statement
+- generated_summary
+- generated_at
+- created_by
+- updated_by
+- created_at
+- updated_at
+
+Important constraint:
+
+- UNIQUE (company_id, work_order_id)
+
+This confirms one Professional Work Report per Work Order per company.
+
+Important note:
+
+`work_order_reports` exists in the live database but was not found in the local SQL files during earlier searches.
+
+This should be documented as a database documentation gap.
+
+## Current invoice model
+
+The `invoices` table is company-owned through:
+
+- company_id
+
+Important fields include:
+
+- invoice_id
+- company_id
+- work_order_id
+- invoice_number
+- status
+- currency_code
+- customer_name
+- customer_phone
+- customer_email
+- billing_address
+- subtotal
+- tax_total
+- total
+- balance_due
+- tax_profile_id
+- tax_name
+- tax_rate
+- notes
+- invoice_type
+- period_start
+- period_end
+
+Important constraints/indexes found:
+
+- UNIQUE (company_id, invoice_number)
+- UNIQUE (work_order_id)
+- UNIQUE (company_id, work_order_id) where work_order_id is not null
+
+This means the current simple invoice model is limited to one main invoice per Work Order.
+
+This is not enough for the future multi-company billing model.
+
+## Current invoice_work_orders model
+
+The `invoice_work_orders` table links invoices to Work Orders.
+
+Important fields include:
+
+- invoice_work_order_id
+- company_id
+- invoice_id
+- work_order_id
+- work_order_number_snapshot
+- service_address_snapshot
+- customer_name_snapshot
+- subtotal_snapshot
+- tax_snapshot
+- total_snapshot
+- created_at
+
+This supports period invoices or invoices containing multiple Work Orders.
+
+However, it does not solve private multi-company billing by itself.
+
+It does not represent:
+
+- Reno Quality → Lemus
+- Lemus → Old Oak
+- Mayse → Elíptica
+- Elíptica → ETB
+
+Those require a separate private billing relationship layer later.
+
+## Current operational item model
+
+The `work_order_items` table is company-scoped.
+
+Important fields include:
+
+- item_id
+- company_id
+- work_order_id
+- item_type
+- description
+- quantity
+- unit_price
+- line_total
+- taxable
+- uom
+- qty_planned
+- qty_done
+- tech_note
+- pricing_status
+- catalog_item_id
+- pending_pricing
+
+This is important because the app already separates technician operational reporting from pricing approval.
+
+This supports the future principle:
+
+- operational data may be shared
+- pricing must remain private
+
+## Current photos and check-ins
+
+The `work_order_photos` table is company-scoped through:
+
+- company_id
+- work_order_id
+
+The `work_order_check_ins` table is also company-scoped through:
+
+- company_id
+- work_order_id
+- user_id
+
+This means partner access will require either:
+
+- partner-readable access policies, or
+- a separate partner assignment/access table that grants controlled visibility.
+
+## Current RLS model
+
+RLS is enabled on the important tables reviewed.
+
+The current RLS/security model is based mainly on:
+
+- company_members
+- company_id
+- app_is_company_member
+- app_is_company_role
+- is_company_member
+- is_company_role
+
+This is a single-company membership model.
+
+It does not currently represent company-to-company access.
+
+## Current helper functions
+
+Important helper functions found include:
+
+- app_is_company_member
+- app_is_company_role
+- is_company_member
+- is_company_role
+- current_company_id
+- allocate_next_invoice_number
+- allocate_next_work_order_number
+- generate_invoice_from_work_order
+- generate_period_invoice
+- generate_period_invoice_from_selection
+- get_invoice_full
+- get_eligible_work_orders_for_period
+- check_in_to_work_order
+- has_open_shift
+
+These functions confirm that many workflows depend on `company_id` and current membership.
+
+## Architecture risk
+
+The current app and database are strongly company-scoped.
+
+That is good for simple companies.
+
+But for multi-company collaboration, we must not simply add partner users into the provider company.
+
+That would mix company ownership, access, pricing, and invoices.
+
+## Multi-company gap
+
+The current database does not have a clear model for:
+
+- provider company
+- customer company
+- partner company
+- subcontractor company
+- partner assignment
+- partner operational access
+- private billing relationship
+
+Therefore, new tables are still needed.
+
+## Recommended first migration direction
+
+The first migration should focus only on relationship and operational assignment.
+
+Recommended first tables:
+
+- company_relationships
+- work_order_partner_assignments
+
+Do not start with invoices.
+
+Do not remove or replace `work_orders.invoice_id`.
+
+Do not remove or replace the current invoice model.
+
+Do not modify the current invoice uniqueness constraints until the private billing layer is fully designed.
+
+## Proposed company_relationships purpose
+
+`company_relationships` should represent company-to-company relationships such as:
+
+- Lemus works for Old Oak
+- Reno Quality works for Lemus
+- Elíptica works for ETB
+- Mayse works for Elíptica
+
+This table should not replace `company_members`.
+
+Company members are users inside a company.
+
+Company relationships are relationships between companies.
+
+## Proposed work_order_partner_assignments purpose
+
+`work_order_partner_assignments` should represent that a provider company assigned a Work Order, or part of a Work Order, to a partner/subcontractor company.
+
+Example:
+
+- Lemus owns the Work Order
+- Reno Quality receives controlled operational access
+- Reno technician executes the work
+- Lemus keeps customer pricing private
+
+## Critical implementation rule
+
+Partner access must be operational first.
+
+Billing comes later.
+
+First objective:
+
+- allow provider to assign Work Order to partner
+- allow partner to see operational scope
+- allow partner technician to add operational updates
+- prevent partner from seeing provider customer pricing
+
+## Open questions before SQL design
+
+1. Should partner assignments be for the full Work Order or selected items/scope?
+2. Should partner technicians create items directly or only update assigned items?
+3. Should partner photos be stored in the same `work_order_photos` table?
+4. Should partner check-ins use the same `work_order_check_ins` table?
+5. Should partner companies be allowed to see customer contact details?
+6. Should customers like Old Oak exist as companies, customers, or both?
+7. How should we reconcile database roles with app roles such as `office_staff` and `accountant`?
+8. Should partner access be managed by RLS or by server-side APIs first?
+
+## Recommended next step
+
+Before writing production SQL, draft a proposed migration for:
+
+- company_relationships
+- work_order_partner_assignments
+
+Then review it against:
+
+- existing company_members RLS
+- existing work_orders RLS
+- existing work_order_items guardrails
+- existing invoices uniqueness constraints
+- future private billing requirements
+
+## Product decision
+
+The live database confirms the baseline decision:
+
+ManosRemotas should keep the current simple company workflow.
+
+The multi-company workflow must be added as an optional advanced layer.
+
+The first implementation must not redesign invoices.
+
+The first implementation must create a safe relationship/access model between companies.
