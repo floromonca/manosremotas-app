@@ -211,3 +211,13 @@ export async function respondToWorkOrderPartnerAssignment(payload: {
     p_response: payload.response,
   });
 }
+
+export async function advanceWorkOrderPartnerAssignment(payload: {
+  partnerAssignmentId: string;
+  nextStatus: "in_progress" | "completed";
+}) {
+  return await supabase.rpc("advance_work_order_partner_assignment", {
+    p_partner_assignment_id: payload.partnerAssignmentId,
+    p_next_status: payload.nextStatus,
+  });
+}
