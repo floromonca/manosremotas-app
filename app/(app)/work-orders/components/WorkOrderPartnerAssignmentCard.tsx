@@ -5,8 +5,10 @@ import { MR_THEME } from "../../../../lib/theme";
 import {
     approveWorkOrderPartnerAssignment,
     createWorkOrderPartnerAssignment,
+    fetchPartnerAssignmentUpdates,
     fetchProviderPartnerCompanies,
     fetchWorkOrderPartnerAssignments,
+    type PartnerAssignmentUpdateRow,
     type ProviderPartnerCompanyRow,
     type WorkOrderPartnerAssignmentRow,
 } from "../../../../lib/supabase/partnerWorkOrders";
@@ -37,6 +39,9 @@ export default function WorkOrderPartnerAssignmentCard({
 }: Props) {
     const [partners, setPartners] = useState<ProviderPartnerCompanyRow[]>([]);
     const [assignments, setAssignments] = useState<WorkOrderPartnerAssignmentRow[]>([]);
+    const [updatesByAssignmentId, setUpdatesByAssignmentId] = useState<
+        Record<string, PartnerAssignmentUpdateRow[]>
+    >({});
     const [selectedRelationshipId, setSelectedRelationshipId] = useState("");
     const [scopeSummary, setScopeSummary] = useState("");
     const [partnerInstructions, setPartnerInstructions] = useState("");
@@ -65,8 +70,27 @@ export default function WorkOrderPartnerAssignmentCard({
             if (assignmentResult.error) throw assignmentResult.error;
 
             const nextPartners = partnerResult.data ?? [];
+            const nextAssignments = assignmentResult.data ?? [];
+
             setPartners(nextPartners);
-            setAssignments(assignmentResult.data ?? []);
+            setAssignments(nextAssignments);
+
+            const nextUpdatesByAssignmentId: Record<string, PartnerAssignmentUpdateRow[]> = {};
+
+            await Promise.all(
+                nextAssignments.map(async (assignment) => {
+                    const updatesResult = await fetchPartnerAssignmentUpdates(
+                        assignment.partner_assignment_id
+                    );
+
+                    if (!updatesResult.error) {
+                        nextUpdatesByAssignmentId[assignment.partner_assignment_id] =
+                            (updatesResult.data ?? []) as PartnerAssignmentUpdateRow[];
+                    }
+                })
+            );
+
+            setUpdatesByAssignmentId(nextUpdatesByAssignmentId);
 
             setSelectedRelationshipId((current) => {
                 if (current && nextPartners.some((partner) => partner.relationship_id === current)) {
@@ -79,6 +103,7 @@ export default function WorkOrderPartnerAssignmentCard({
             console.error("[WorkOrderPartnerAssignmentCard] load error", error);
             setPartners([]);
             setAssignments([]);
+            setUpdatesByAssignmentId({});
             setMessage(error?.message ?? "Could not load partner assignments.");
         } finally {
             setLoading(false);
@@ -473,6 +498,78 @@ export default function WorkOrderPartnerAssignmentCard({
                                 >
                                     Assigned: {formatDate(assignment.assigned_at)}
                                 </div>
+
+                                {(updatesByAssignmentId[assignment.partner_assignment_id] ?? []).length > 0 ? (
+                                    <div style={{ marginTop: 10 }}>
+                                        <div
+                                            style={{
+                                                color: MR_THEME.colors.textPrimary,
+                                                fontSize: 12,
+                                                fontWeight: 900,
+                                                marginBottom: 6,
+                                            }}
+                                        >
+                                            Partner updates
+                                        </div>
+
+                                        <div style={{ display: "grid", gap: 6 }}>
+                                            {(updatesByAssignmentId[assignment.partner_assignment_id] ?? []).map(
+                                                (update) => (
+                                                    <div
+                                                        key={update.update_id}
+                                                        style={{
+                                                            border: `1px solid ${MR_THEME.colors.border}`,
+                                                            borderRadius: 10,
+                                                            padding: 10,
+                                                            background: "#ffffff",
+                                                        }}
+                                                    >
+                                                        <div
+                                                            style={{
+                                                                display: "flex",
+                                                                justifyContent: "space-between",
+                                                                gap: 8,
+                                                                flexWrap: "wrap",
+                                                                marginBottom: 4,
+                                                            }}
+                                                        >
+                                                            <strong
+                                                                style={{
+                                                                    color: MR_THEME.colors.textPrimary,
+                                                                    fontSize: 11,
+                                                                    textTransform: "uppercase",
+                                                                }}
+                                                            >
+                                                                {update.update_type.replace("_", " ")}
+                                                            </strong>
+
+                                                            <span
+                                                                style={{
+                                                                    color: MR_THEME.colors.textMuted,
+                                                                    fontSize: 11,
+                                                                    fontWeight: 700,
+                                                                }}
+                                                            >
+                                                                {formatDate(update.created_at)}
+                                                            </span>
+                                                        </div>
+
+                                                        <div
+                                                            style={{
+                                                                color: MR_THEME.colors.textSecondary,
+                                                                fontSize: 12,
+                                                                lineHeight: 1.45,
+                                                                whiteSpace: "pre-wrap",
+                                                            }}
+                                                        >
+                                                            {update.body}
+                                                        </div>
+                                                    </div>
+                                                )
+                                            )}
+                                        </div>
+                                    </div>
+                                ) : null}
 
                                 {assignment.assignment_status === "completed" ? (
                                     <div style={{ marginTop: 10 }}>
