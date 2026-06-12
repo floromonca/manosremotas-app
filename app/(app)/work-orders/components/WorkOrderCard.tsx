@@ -361,11 +361,18 @@ export default function WorkOrderCard({
                 >
                     <span
                         style={{
-                            fontSize: 11,
-                            color: MR_THEME.colors.textMuted,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            padding: "6px 9px",
+                            borderRadius: MR_THEME.radius.pill,
+                            background: MR_THEME.colors.primarySoft,
+                            border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                            color: MR_THEME.colors.primaryHover,
+                            fontSize: 12,
+                            fontWeight: 900,
                             fontFamily:
                                 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-                            letterSpacing: "0.01em",
+                            letterSpacing: "0.02em",
                         }}
                         title={wo.work_order_id}
                     >
