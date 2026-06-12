@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 type WorkOrdersPageHeaderProps = {
     isTechView: boolean;
     companyName: string | null;
@@ -13,8 +15,9 @@ export default function WorkOrdersPageHeader({
         <div
             style={{
                 display: "flex",
-                flexDirection: "column",
-                alignItems: "stretch",
+                flexDirection: compactDesktop ? "column" : "row",
+                alignItems: compactDesktop ? "stretch" : "flex-start",
+                justifyContent: "space-between",
                 gap: compactDesktop ? 10 : 14,
             }}
         >
@@ -58,6 +61,27 @@ export default function WorkOrdersPageHeader({
                         : `${companyName ?? "Company"} · Field service operations overview`}
                 </div>
             </div>
+
+            {!isTechView ? (
+                <Link
+                    href="/work-orders/partner-assigned"
+                    style={{
+                        alignSelf: compactDesktop ? "flex-start" : "center",
+                        border: "1px solid #dbe3ef",
+                        background: "#ffffff",
+                        color: "#2563eb",
+                        borderRadius: 12,
+                        padding: compactDesktop ? "8px 11px" : "10px 13px",
+                        fontSize: compactDesktop ? 12 : 13,
+                        fontWeight: 900,
+                        textDecoration: "none",
+                        whiteSpace: "nowrap",
+                        boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+                    }}
+                >
+                    Partner assigned work
+                </Link>
+            ) : null}
         </div>
     );
 }
