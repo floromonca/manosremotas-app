@@ -34,6 +34,53 @@ function statusLabel(value: string | null | undefined) {
   return (value ?? "unknown").replace("_", " ").toUpperCase();
 }
 
+function getPartnerStatusMeta(value: string | null | undefined) {
+  switch (value) {
+    case "pending":
+      return {
+        label: "Pending response",
+        background: MR_THEME.colors.warning,
+        color: "#ffffff",
+      };
+    case "accepted":
+      return {
+        label: "Accepted",
+        background: MR_THEME.colors.info,
+        color: "#ffffff",
+      };
+    case "in_progress":
+      return {
+        label: "In progress",
+        background: MR_THEME.colors.primary,
+        color: "#ffffff",
+      };
+    case "completed":
+      return {
+        label: "Completed",
+        background: MR_THEME.colors.warning,
+        color: "#ffffff",
+      };
+    case "approved":
+      return {
+        label: "Approved",
+        background: MR_THEME.colors.success,
+        color: "#ffffff",
+      };
+    case "cancelled":
+      return {
+        label: "Cancelled",
+        background: MR_THEME.colors.danger,
+        color: "#ffffff",
+      };
+    default:
+      return {
+        label: statusLabel(value),
+        background: MR_THEME.colors.textMuted,
+        color: "#ffffff",
+      };
+  }
+}
+
 function PartnerAssignedWorkOrderDetailInner() {
   const params = useParams<{ partnerAssignmentId: string }>();
   const partnerAssignmentId = params?.partnerAssignmentId;
@@ -326,18 +373,26 @@ function PartnerAssignedWorkOrderDetailInner() {
             >
               <div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-                  <span
-                    style={{
-                      padding: "4px 9px",
-                      borderRadius: 999,
-                      background: MR_THEME.colors.primarySoft,
-                      color: MR_THEME.colors.primary,
-                      fontSize: 12,
-                      fontWeight: 900,
-                    }}
-                  >
-                    {statusLabel(row.assignment_status)}
-                  </span>
+                  {(() => {
+                    const statusMeta = getPartnerStatusMeta(row.assignment_status);
+
+                    return (
+                      <span
+                        style={{
+                          padding: "5px 10px",
+                          borderRadius: 999,
+                          background: statusMeta.background,
+                          color: statusMeta.color,
+                          fontSize: 12,
+                          fontWeight: 900,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.04em",
+                        }}
+                      >
+                        {statusMeta.label}
+                      </span>
+                    );
+                  })()}
 
                   <span
                     style={{
@@ -458,33 +513,68 @@ function PartnerAssignedWorkOrderDetailInner() {
 
           <div
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-              gap: 12,
               padding: 18,
               borderBottom: `1px solid ${MR_THEME.colors.border}`,
-              color: MR_THEME.colors.textSecondary,
-              fontSize: 13,
+              background: MR_THEME.colors.cardBgSoft,
             }}
           >
-            <div>
-              <strong>Accepted</strong>
-              <div>{formatDate(row.accepted_at, "—")}</div>
+            <div
+              style={{
+                marginBottom: 10,
+                color: MR_THEME.colors.textPrimary,
+                fontSize: 13,
+                fontWeight: 900,
+              }}
+            >
+              Partner execution timeline
             </div>
 
-            <div>
-              <strong>Started</strong>
-              <div>{formatDate(row.started_at, "—")}</div>
-            </div>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                gap: 10,
+              }}
+            >
+              {[
+                ["Accepted", row.accepted_at],
+                ["Started", row.started_at],
+                ["Completed", row.completed_at],
+                ["Approved", row.approved_at],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  style={{
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    background: MR_THEME.colors.cardBg,
+                    borderRadius: MR_THEME.radius.control,
+                    padding: 10,
+                  }}
+                >
+                  <div
+                    style={{
+                      color: MR_THEME.colors.textMuted,
+                      fontSize: 11,
+                      fontWeight: 900,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.06em",
+                      marginBottom: 4,
+                    }}
+                  >
+                    {label}
+                  </div>
 
-            <div>
-              <strong>Completed</strong>
-              <div>{formatDate(row.completed_at, "—")}</div>
-            </div>
-
-            <div>
-              <strong>Approved</strong>
-              <div>{formatDate(row.approved_at, "—")}</div>
+                  <div
+                    style={{
+                      color: MR_THEME.colors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: 750,
+                    }}
+                  >
+                    {formatDate(value, "—")}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -609,6 +699,7 @@ function PartnerAssignedWorkOrderDetailInner() {
                       borderRadius: 12,
                       padding: 12,
                       background: MR_THEME.colors.cardBgSoft,
+                      boxShadow: MR_THEME.shadows.card,
                     }}
                   >
                     <div
