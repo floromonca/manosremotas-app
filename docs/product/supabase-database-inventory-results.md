@@ -497,3 +497,48 @@ Next design step:
 - partner operational read model
 - partner execution update model
 - partner-safe APIs or views
+
+## Applied RPC migration — 2026-06-12
+
+The following migration was applied successfully in Supabase SQL Editor:
+
+- supabase/sql/2026-06-12_get_partner_visible_work_orders.sql
+
+Supabase returned:
+
+- Success. No rows returned
+
+Verification query confirmed that the RPC exists in the live database:
+
+- get_partner_visible_work_orders
+- routine_type: FUNCTION
+- data_type: record
+
+This RPC returns a partner-safe operational list of Work Orders assigned to a partner company.
+
+The RPC intentionally does not expose:
+
+- invoice_id
+- invoiced_at
+- customer_email
+- customer_phone
+- work_order_items
+- unit_price
+- line_total
+- invoices
+- invoice_items
+- invoice_work_orders
+- payroll
+- provider margin
+- provider internal commercial notes
+
+The RPC validates access using:
+
+- public.app_is_company_member(p_partner_company_id)
+
+This keeps partner read access limited to users who belong to the requested partner company.
+
+Next technical step:
+
+- create a typed client function for get_partner_visible_work_orders
+- then design a partner-facing UI after backend testing
