@@ -7,8 +7,12 @@ import { CompanyGuard } from "../../../../components/CompanyGuard";
 import { useActiveCompany } from "../../../../../hooks/useActiveCompany";
 import {
   advanceWorkOrderPartnerAssignment,
+  createPartnerAssignmentUpdate,
+  fetchPartnerAssignmentUpdates,
   fetchPartnerVisibleWorkOrderByAssignment,
   respondToWorkOrderPartnerAssignment,
+  type PartnerAssignmentUpdateRow,
+  type PartnerAssignmentUpdateType,
   type PartnerVisibleWorkOrderRow,
 } from "../../../../../lib/supabase/partnerWorkOrders";
 import { MR_THEME } from "../../../../../lib/theme";
@@ -37,8 +41,12 @@ function PartnerAssignedWorkOrderDetailInner() {
   const { companyId, companyName, isLoadingCompany } = useActiveCompany();
 
   const [row, setRow] = useState<PartnerVisibleWorkOrderRow | null>(null);
+  const [updates, setUpdates] = useState<PartnerAssignmentUpdateRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [acting, setActing] = useState(false);
+  const [savingUpdate, setSavingUpdate] = useState(false);
+  const [updateType, setUpdateType] = useState<PartnerAssignmentUpdateType>("note");
+  const [updateBody, setUpdateBody] = useState("");
   const [message, setMessage] = useState("");
 
   const loadRow = useCallback(async () => {
@@ -58,11 +66,27 @@ function PartnerAssignedWorkOrderDetailInner() {
       setRow(data);
 
       if (!data) {
+        setUpdates([]);
         setMessage("Partner assignment not found or not accessible for this company.");
+        return;
       }
+
+      const updatesResult = await fetchPartnerAssignmentUpdates(partnerAssignmentId);
+
+      if (updatesResult.error) {
+        setUpdates([]);
+        setMessage(
+          updatesResult.error.message ??
+            "Partner assignment detail loaded, but updates could not be loaded."
+        );
+        return;
+      }
+
+      setUpdates((updatesResult.data ?? []) as PartnerAssignmentUpdateRow[]);
     } catch (error: any) {
-      console.error("[PartnerAssignedWorkOrderDetail] load error", error);
+      console.warn("[PartnerAssignedWorkOrderDetail] load warning", error);
       setRow(null);
+      setUpdates([]);
       setMessage(error?.message ?? "Could not load partner assignment detail.");
     } finally {
       setLoading(false);
@@ -142,6 +166,35 @@ function PartnerAssignedWorkOrderDetailInner() {
     },
     [loadRow, partnerAssignmentId]
   );
+
+  const handleCreateUpdate = useCallback(async () => {
+    if (!partnerAssignmentId) return;
+
+    setSavingUpdate(true);
+    setMessage("");
+
+    try {
+      const { error } = await createPartnerAssignmentUpdate({
+        partnerAssignmentId,
+        updateType,
+        body: updateBody,
+      });
+
+      if (error) {
+        setMessage(error.message);
+        return;
+      }
+
+      setUpdateBody("");
+      setUpdateType("note");
+      setMessage("Partner update added.");
+      await loadRow();
+    } catch (error: any) {
+      setMessage(error?.message ?? "Could not add partner update.");
+    } finally {
+      setSavingUpdate(false);
+    }
+  }, [loadRow, partnerAssignmentId, updateBody, updateType]);
 
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", paddingBottom: 32 }}>
@@ -433,6 +486,175 @@ function PartnerAssignedWorkOrderDetailInner() {
               <strong>Approved</strong>
               <div>{formatDate(row.approved_at, "—")}</div>
             </div>
+          </div>
+
+          <div style={{ padding: 18, borderBottom: `1px solid ${MR_THEME.colors.border}` }}>
+            <h3 style={{ margin: "0 0 10px", color: MR_THEME.colors.textPrimary }}>
+              Partner updates
+            </h3>
+
+            <div
+              style={{
+                display: "grid",
+                gap: 10,
+                marginBottom: 16,
+              }}
+            >
+              <label
+                style={{
+                  display: "grid",
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: 800,
+                  color: MR_THEME.colors.textPrimary,
+                }}
+              >
+                Update type
+                <select
+                  value={updateType}
+                  onChange={(event) =>
+                    setUpdateType(event.target.value as PartnerAssignmentUpdateType)
+                  }
+                  disabled={savingUpdate}
+                  style={{
+                    minHeight: 40,
+                    borderRadius: MR_THEME.radius.control,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    padding: "0 10px",
+                    color: MR_THEME.colors.textPrimary,
+                    background: "#ffffff",
+                    fontWeight: 700,
+                  }}
+                >
+                  <option value="note">General note</option>
+                  <option value="completion_note">Completion note</option>
+                  <option value="issue">Issue</option>
+                  <option value="delay">Delay</option>
+                  <option value="clarification">Clarification</option>
+                  <option value="material_note">Material note</option>
+                </select>
+              </label>
+
+              <label
+                style={{
+                  display: "grid",
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: 800,
+                  color: MR_THEME.colors.textPrimary,
+                }}
+              >
+                Update
+                <textarea
+                  value={updateBody}
+                  onChange={(event) => setUpdateBody(event.target.value)}
+                  disabled={savingUpdate}
+                  rows={3}
+                  placeholder="Add an operational note for this assigned work. Do not include prices or billing information."
+                  style={{
+                    borderRadius: MR_THEME.radius.control,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    padding: 10,
+                    color: MR_THEME.colors.textPrimary,
+                    background: "#ffffff",
+                    resize: "vertical",
+                    fontFamily: "inherit",
+                  }}
+                />
+              </label>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={handleCreateUpdate}
+                  disabled={savingUpdate || updateBody.trim().length === 0}
+                  style={{
+                    border: `1px solid ${MR_THEME.colors.primary}`,
+                    background: MR_THEME.colors.primary,
+                    color: "#ffffff",
+                    borderRadius: MR_THEME.radius.control,
+                    padding: "9px 12px",
+                    fontSize: 13,
+                    fontWeight: 900,
+                    cursor:
+                      savingUpdate || updateBody.trim().length === 0
+                        ? "not-allowed"
+                        : "pointer",
+                    opacity:
+                      savingUpdate || updateBody.trim().length === 0 ? 0.65 : 1,
+                  }}
+                >
+                  {savingUpdate ? "Saving update..." : "Add update"}
+                </button>
+              </div>
+            </div>
+
+            {updates.length === 0 ? (
+              <p
+                style={{
+                  margin: 0,
+                  color: MR_THEME.colors.textSecondary,
+                  fontSize: 13,
+                }}
+              >
+                No partner updates have been added yet.
+              </p>
+            ) : (
+              <div style={{ display: "grid", gap: 8 }}>
+                {updates.map((update) => (
+                  <div
+                    key={update.update_id}
+                    style={{
+                      border: `1px solid ${MR_THEME.colors.border}`,
+                      borderRadius: 12,
+                      padding: 12,
+                      background: MR_THEME.colors.cardBgSoft,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        flexWrap: "wrap",
+                        marginBottom: 6,
+                      }}
+                    >
+                      <strong
+                        style={{
+                          color: MR_THEME.colors.textPrimary,
+                          textTransform: "uppercase",
+                          fontSize: 12,
+                        }}
+                      >
+                        {update.update_type.replace("_", " ")}
+                      </strong>
+
+                      <span
+                        style={{
+                          color: MR_THEME.colors.textMuted,
+                          fontSize: 12,
+                          fontWeight: 700,
+                        }}
+                      >
+                        {formatDate(update.created_at)}
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textSecondary,
+                        fontSize: 13,
+                        lineHeight: 1.5,
+                        whiteSpace: "pre-wrap",
+                      }}
+                    >
+                      {update.body}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div style={{ padding: 18 }}>
