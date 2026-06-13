@@ -96,6 +96,10 @@ function PartnerAssignedWorkOrderDetailInner() {
   const [updateBody, setUpdateBody] = useState("");
   const [message, setMessage] = useState("");
 
+  const updateDraftKey = partnerAssignmentId
+    ? `mr_partner_assignment_update_draft_${partnerAssignmentId}`
+    : "";
+
   const loadRow = useCallback(async () => {
     if (!companyId || !partnerAssignmentId) return;
 
@@ -145,6 +149,57 @@ function PartnerAssignedWorkOrderDetailInner() {
       loadRow();
     }
   }, [companyId, isLoadingCompany, loadRow, partnerAssignmentId]);
+
+  useEffect(() => {
+    if (!updateDraftKey) return;
+
+    try {
+      const rawDraft = window.localStorage.getItem(updateDraftKey);
+      if (!rawDraft) return;
+
+      const parsedDraft = JSON.parse(rawDraft) as {
+        updateType?: PartnerAssignmentUpdateType;
+        body?: string;
+      };
+
+      if (
+        parsedDraft.updateType &&
+        ["note", "completion_note", "issue", "delay", "clarification", "material_note"].includes(
+          parsedDraft.updateType
+        )
+      ) {
+        setUpdateType(parsedDraft.updateType);
+      }
+
+      if (typeof parsedDraft.body === "string") {
+        setUpdateBody(parsedDraft.body);
+      }
+    } catch {
+      window.localStorage.removeItem(updateDraftKey);
+    }
+  }, [updateDraftKey]);
+
+  useEffect(() => {
+    if (!updateDraftKey) return;
+
+    try {
+      if (updateBody.trim().length === 0 && updateType === "note") {
+        window.localStorage.removeItem(updateDraftKey);
+        return;
+      }
+
+      window.localStorage.setItem(
+        updateDraftKey,
+        JSON.stringify({
+          updateType,
+          body: updateBody,
+          savedAt: new Date().toISOString(),
+        })
+      );
+    } catch {
+      // Local draft persistence is a UX enhancement only.
+    }
+  }, [updateBody, updateDraftKey, updateType]);
 
   const handleRespond = useCallback(
     async (response: "accepted" | "cancelled") => {
@@ -234,6 +289,11 @@ function PartnerAssignedWorkOrderDetailInner() {
 
       setUpdateBody("");
       setUpdateType("note");
+
+      if (updateDraftKey) {
+        window.localStorage.removeItem(updateDraftKey);
+      }
+
       setMessage("Partner update added.");
       await loadRow();
     } catch (error: any) {
@@ -241,7 +301,7 @@ function PartnerAssignedWorkOrderDetailInner() {
     } finally {
       setSavingUpdate(false);
     }
-  }, [loadRow, partnerAssignmentId, updateBody, updateType]);
+  }, [loadRow, partnerAssignmentId, updateBody, updateDraftKey, updateType]);
 
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", paddingBottom: 32 }}>
