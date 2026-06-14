@@ -38,6 +38,29 @@ function statusLabel(value: string | null | undefined) {
   return (value ?? "unknown").replace("_", " ").toUpperCase();
 }
 
+function formatExecutionDuration(
+  startedAt: string | null | undefined,
+  completedAt: string | null | undefined
+) {
+  if (!startedAt) return "Not started";
+
+  const startMs = new Date(startedAt).getTime();
+  const endMs = completedAt ? new Date(completedAt).getTime() : Date.now();
+
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+    return "Not available";
+  }
+
+  const totalMinutes = Math.max(0, Math.floor((endMs - startMs) / 60000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  if (hours === 0) return `${minutes} min`;
+  if (minutes === 0) return `${hours}h`;
+
+  return `${hours}h ${minutes}m`;
+}
+
 function getPartnerStatusMeta(value: string | null | undefined) {
   switch (value) {
     case "pending":
@@ -694,6 +717,7 @@ function PartnerAssignedWorkOrderDetailInner() {
                 ["Started", row.started_at],
                 ["Completed", row.completed_at],
                 ["Approved", row.approved_at],
+                ["Duration", formatExecutionDuration(row.started_at, row.completed_at)],
               ].map(([label, value]) => (
                 <div
                   key={label}
@@ -724,7 +748,7 @@ function PartnerAssignedWorkOrderDetailInner() {
                       fontWeight: 750,
                     }}
                   >
-                    {formatDate(value, "—")}
+                    {label === "Duration" ? value : formatDate(value, "—")}
                   </div>
                 </div>
               ))}
