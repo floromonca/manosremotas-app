@@ -41,6 +41,10 @@ import {
     insertWorkOrder,
     type WorkOrderStatus,
 } from "../../../lib/supabase/workOrders";
+import {
+    fetchPartnerVisibleWorkOrders,
+    type PartnerVisibleWorkOrderRow,
+} from "../../../lib/supabase/partnerWorkOrders";
 
 // ✅ BLOQUEO OPERATIVO (Jornada)
 import { getOpenShift } from "../../../lib/supabase/shifts";
@@ -141,7 +145,9 @@ function WorkOrdersPageInner() {
     const adminSectionParam = searchParams.get("section");
 
     const [rows, setRows] = useState<WorkOrder[]>([]);
+    const [partnerWorkRows, setPartnerWorkRows] = useState<PartnerVisibleWorkOrderRow[]>([]);
     const [loadingWO, setLoadingWO] = useState(false);
+    const [loadingPartnerWork, setLoadingPartnerWork] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
     const [workOrderSearch, setWorkOrderSearch] = useState("");
     const [workOrderCustomerFilter, setWorkOrderCustomerFilter] = useState("all");
@@ -253,6 +259,21 @@ function WorkOrdersPageInner() {
             setOpenShiftId(null);
         } finally {
             setShiftLoading(false);
+        }
+    }, []);
+
+    const refreshPartnerWork = useCallback(async (cid: string) => {
+        setLoadingPartnerWork(true);
+        try {
+            const { data, error } = await fetchPartnerVisibleWorkOrders(cid);
+            if (error) throw error;
+
+            setPartnerWorkRows((data ?? []) as PartnerVisibleWorkOrderRow[]);
+        } catch (e: any) {
+            console.warn("refreshPartnerWork ERROR:", e?.message ?? e);
+            setPartnerWorkRows([]);
+        } finally {
+            setLoadingPartnerWork(false);
         }
     }, []);
 
@@ -637,6 +658,13 @@ function WorkOrdersPageInner() {
         refreshMembers(companyId);
     }, [companyId, refreshMembers, user]);
 
+    useEffect(() => {
+        if (!user) return;
+        if (!companyId) return;
+
+        refreshPartnerWork(companyId);
+    }, [companyId, refreshPartnerWork, user]);
+
     const filtered = useMemo(() => {
         const now = Date.now();
         const myUserId = user?.id ?? null;
@@ -676,6 +704,18 @@ function WorkOrdersPageInner() {
         if (!isTechView || !currentUserId) return [];
         return rows.filter((w) => w.assigned_to === currentUserId);
     }, [rows, isTechView, currentUserId]);
+
+    const techPartnerWorkRows = useMemo(() => {
+        if (!isTechView || !currentUserId) return [];
+
+        return partnerWorkRows
+            .filter((row) => row.assigned_technician_id === currentUserId)
+            .sort((a, b) => {
+                const aTime = new Date(a.scheduled_for ?? a.assignment_created_at).getTime();
+                const bTime = new Date(b.scheduled_for ?? b.assignment_created_at).getTime();
+                return bTime - aTime;
+            });
+    }, [currentUserId, isTechView, partnerWorkRows]);
 
     const visibleRows = isTechView ? techRows : filtered;
 
@@ -1169,6 +1209,166 @@ function WorkOrdersPageInner() {
                     }}
                     AuditPanel={WorkOrderAuditPanel}
                 />
+            )}
+        </section>
+    );
+
+    const renderPartnerTechSection = (
+        title: string,
+        sectionRows: PartnerVisibleWorkOrderRow[]
+    ) => (
+        <section style={{ marginTop: 18 }}>
+            <div
+                style={{
+                    marginBottom: 10,
+                    fontSize: 20,
+                    fontWeight: 900,
+                    color: "#111827",
+                    letterSpacing: "-0.02em",
+                }}
+            >
+                {title}
+            </div>
+
+            {loadingPartnerWork ? (
+                <div
+                    style={{
+                        padding: "14px 2px",
+                        color: "#6b7280",
+                        fontSize: 14,
+                    }}
+                >
+                    Loading partner work...
+                </div>
+            ) : sectionRows.length === 0 ? (
+                <div
+                    style={{
+                        padding: "14px 2px",
+                        color: "#6b7280",
+                        fontSize: 14,
+                    }}
+                >
+                    No partner work assigned to you.
+                </div>
+            ) : (
+                <div style={{ display: "grid", gap: 12 }}>
+                    {sectionRows.map((row) => (
+                        <div
+                            key={row.partner_assignment_id}
+                            style={{
+                                border: `1px solid ${MR_THEME.colors.border}`,
+                                borderRadius: MR_THEME.radius.card,
+                                background: MR_THEME.colors.cardBg,
+                                padding: isCompactDesktop ? 14 : 16,
+                                boxShadow: MR_THEME.shadows.card,
+                                display: "grid",
+                                gap: 10,
+                            }}
+                        >
+                            <div
+                                style={{
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    gap: 12,
+                                    alignItems: "flex-start",
+                                    flexWrap: "wrap",
+                                }}
+                            >
+                                <div style={{ minWidth: 0 }}>
+                                    <div
+                                        style={{
+                                            display: "flex",
+                                            gap: 8,
+                                            flexWrap: "wrap",
+                                            alignItems: "center",
+                                            marginBottom: 6,
+                                        }}
+                                    >
+                                        <span
+                                            style={{
+                                                padding: "4px 9px",
+                                                borderRadius: 999,
+                                                background: MR_THEME.colors.primarySoft,
+                                                color: MR_THEME.colors.primary,
+                                                fontSize: 11,
+                                                fontWeight: 900,
+                                                textTransform: "uppercase",
+                                                letterSpacing: "0.04em",
+                                            }}
+                                        >
+                                            Partner Work
+                                        </span>
+
+                                        <span
+                                            style={{
+                                                padding: "4px 9px",
+                                                borderRadius: 999,
+                                                background: MR_THEME.colors.cardBgSoft,
+                                                color: MR_THEME.colors.textSecondary,
+                                                fontSize: 11,
+                                                fontWeight: 900,
+                                                textTransform: "uppercase",
+                                            }}
+                                        >
+                                            {row.assignment_status.replace("_", " ")}
+                                        </span>
+                                    </div>
+
+                                    <div
+                                        style={{
+                                            fontSize: 18,
+                                            fontWeight: 900,
+                                            color: MR_THEME.colors.textPrimary,
+                                            marginBottom: 4,
+                                        }}
+                                    >
+                                        {row.work_order_number || "Partner work"}
+                                    </div>
+
+                                    <div
+                                        style={{
+                                            color: MR_THEME.colors.textSecondary,
+                                            fontSize: 14,
+                                            lineHeight: 1.45,
+                                        }}
+                                    >
+                                        {row.job_type || "Assigned partner work"}
+                                    </div>
+
+                                    <div
+                                        style={{
+                                            marginTop: 4,
+                                            color: MR_THEME.colors.textMuted,
+                                            fontSize: 13,
+                                        }}
+                                    >
+                                        {row.service_address || "No address provided"}
+                                    </div>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.push(
+                                            `/work-orders/partner-assigned/${row.partner_assignment_id}`
+                                        )
+                                    }
+                                    style={{
+                                        padding: "8px 12px",
+                                        borderRadius: MR_THEME.radius.control,
+                                        border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                        background: MR_THEME.colors.cardBg,
+                                        color: MR_THEME.colors.textPrimary,
+                                        fontWeight: 850,
+                                        cursor: "pointer",
+                                    }}
+                                >
+                                    Open
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
             )}
         </section>
     );
@@ -2153,12 +2353,13 @@ function WorkOrdersPageInner() {
                         {loadingWO ? (
                             <div style={{ opacity: 0.7 }}>Loading work orders...</div>
                         ) : isTechView ? (
-                            visibleRows.length === 0 ? (
+                            visibleRows.length === 0 && techPartnerWorkRows.length === 0 ? (
                                 <div style={{ opacity: 0.6 }}>No assigned work orders.</div>
                             ) : (
                                 <>
                                     {renderTechSection("My Active Work", searchedTechInProgressRows)}
                                     {renderTechSection("My Assigned Work", searchedTechAssignedRows)}
+                                    {renderPartnerTechSection("Partner Work Assigned to Me", techPartnerWorkRows)}
                                     {renderTechSection("Recent Completed", searchedTechCompletedRows)}
                                 </>
                             )

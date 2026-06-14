@@ -598,27 +598,40 @@ function PartnerAssignedWorkOrderDetailInner() {
               gap: 12,
               padding: 18,
               borderBottom: `1px solid ${MR_THEME.colors.border}`,
+              color: MR_THEME.colors.textPrimary,
             }}
           >
-            <div>
-              <strong>Priority</strong>
-              <div>{row.priority}</div>
-            </div>
-
-            <div>
-              <strong>Scheduled</strong>
-              <div>{formatDate(row.scheduled_for, "Not scheduled")}</div>
-            </div>
-
-            <div>
-              <strong>Address</strong>
-              <div>{row.service_address || "Not provided"}</div>
-            </div>
-
-            <div>
-              <strong>Assigned</strong>
-              <div>{formatDate(row.assigned_at)}</div>
-            </div>
+            {[
+              ["Priority", row.priority],
+              ["Scheduled", formatDate(row.scheduled_for, "Not scheduled")],
+              ["Address", row.service_address || "Not provided"],
+              ["Assigned", formatDate(row.assigned_at)],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <div
+                  style={{
+                    color: MR_THEME.colors.textMuted,
+                    fontSize: 12,
+                    fontWeight: 900,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.06em",
+                    marginBottom: 4,
+                  }}
+                >
+                  {label}
+                </div>
+                <div
+                  style={{
+                    color: MR_THEME.colors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: 750,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {value}
+                </div>
+              </div>
+            ))}
           </div>
 
           <div style={{ padding: 18, borderBottom: `1px solid ${MR_THEME.colors.border}` }}>
