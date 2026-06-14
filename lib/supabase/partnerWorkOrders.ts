@@ -29,6 +29,10 @@ export type PartnerVisibleWorkOrderRow = {
   started_at: string | null;
   completed_at: string | null;
   approved_at?: string | null;
+  assigned_technician_id?: string | null;
+  assigned_technician_at?: string | null;
+  assigned_technician_by?: string | null;
+  assigned_technician_name?: string | null;
   work_order_created_at: string;
   assignment_created_at: string;
   assignment_updated_at: string;
@@ -87,6 +91,10 @@ export type WorkOrderPartnerAssignmentRow = {
   started_at: string | null;
   completed_at: string | null;
   cancelled_at: string | null;
+  assigned_technician_id: string | null;
+  assigned_technician_at: string | null;
+  assigned_technician_by: string | null;
+  assigned_technician_name?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -157,7 +165,7 @@ export async function fetchWorkOrderPartnerAssignments(
   const { data: assignments, error } = await supabase
     .from("work_order_partner_assignments")
     .select(
-      "partner_assignment_id, company_id, work_order_id, relationship_id, partner_company_id, assignment_status, scope_summary, partner_instructions, assigned_at, accepted_at, started_at, completed_at, cancelled_at, created_at, updated_at"
+      "partner_assignment_id, company_id, work_order_id, relationship_id, partner_company_id, assignment_status, scope_summary, partner_instructions, assigned_at, accepted_at, started_at, completed_at, cancelled_at, assigned_technician_id, assigned_technician_at, assigned_technician_by, created_at, updated_at"
     )
     .eq("company_id", providerCompanyId)
     .eq("work_order_id", workOrderId)
@@ -289,3 +297,37 @@ export async function fetchPartnerAssignmentUpdates(partnerAssignmentId: string)
     p_partner_assignment_id: partnerAssignmentId,
   });
 }
+
+export type PartnerTechnicianRow = {
+  user_id: string;
+  full_name: string | null;
+  role: string;
+};
+
+export async function fetchPartnerCompanyTechnicians(partnerCompanyId: string) {
+  return await supabase
+    .from("company_members")
+    .select("user_id, full_name, role")
+    .eq("company_id", partnerCompanyId)
+    .in("role", ["tech", "admin", "owner"])
+    .order("full_name", { ascending: true });
+}
+
+export async function assignPartnerAssignmentTechnician(payload: {
+  partnerAssignmentId: string;
+  assignedTechnicianId: string;
+}) {
+  return await supabase.rpc("assign_partner_assignment_technician", {
+    p_partner_assignment_id: payload.partnerAssignmentId,
+    p_assigned_technician_id: payload.assignedTechnicianId,
+  });
+}
+
+export async function clearPartnerAssignmentTechnician(payload: {
+  partnerAssignmentId: string;
+}) {
+  return await supabase.rpc("clear_partner_assignment_technician", {
+    p_partner_assignment_id: payload.partnerAssignmentId,
+  });
+}
+
