@@ -7,12 +7,16 @@ import { CompanyGuard } from "../../../../components/CompanyGuard";
 import { useActiveCompany } from "../../../../../hooks/useActiveCompany";
 import {
   advanceWorkOrderPartnerAssignment,
+  assignPartnerAssignmentTechnician,
+  clearPartnerAssignmentTechnician,
   createPartnerAssignmentUpdate,
   fetchPartnerAssignmentUpdates,
+  fetchPartnerCompanyTechnicians,
   fetchPartnerVisibleWorkOrderByAssignment,
   respondToWorkOrderPartnerAssignment,
   type PartnerAssignmentUpdateRow,
   type PartnerAssignmentUpdateType,
+  type PartnerTechnicianRow,
   type PartnerVisibleWorkOrderRow,
 } from "../../../../../lib/supabase/partnerWorkOrders";
 import { MR_THEME } from "../../../../../lib/theme";
@@ -89,9 +93,12 @@ function PartnerAssignedWorkOrderDetailInner() {
 
   const [row, setRow] = useState<PartnerVisibleWorkOrderRow | null>(null);
   const [updates, setUpdates] = useState<PartnerAssignmentUpdateRow[]>([]);
+  const [technicians, setTechnicians] = useState<PartnerTechnicianRow[]>([]);
+  const [selectedTechnicianId, setSelectedTechnicianId] = useState("");
   const [loading, setLoading] = useState(false);
   const [acting, setActing] = useState(false);
   const [savingUpdate, setSavingUpdate] = useState(false);
+  const [assigningTechnician, setAssigningTechnician] = useState(false);
   const [updateType, setUpdateType] = useState<PartnerAssignmentUpdateType>("note");
   const [updateBody, setUpdateBody] = useState("");
   const [message, setMessage] = useState("");
@@ -134,6 +141,7 @@ function PartnerAssignedWorkOrderDetailInner() {
       }
 
       setUpdates((updatesResult.data ?? []) as PartnerAssignmentUpdateRow[]);
+      setSelectedTechnicianId(data.assigned_technician_id ?? "");
     } catch (error: any) {
       console.warn("[PartnerAssignedWorkOrderDetail] load warning", error);
       setRow(null);
@@ -149,6 +157,26 @@ function PartnerAssignedWorkOrderDetailInner() {
       loadRow();
     }
   }, [companyId, isLoadingCompany, loadRow, partnerAssignmentId]);
+
+  useEffect(() => {
+    async function loadTechnicians() {
+      if (!companyId) return;
+
+      const { data, error } = await fetchPartnerCompanyTechnicians(companyId);
+
+      if (error) {
+        console.warn("[PartnerAssignedWorkOrderDetail] technicians warning", error);
+        setTechnicians([]);
+        return;
+      }
+
+      setTechnicians((data ?? []) as PartnerTechnicianRow[]);
+    }
+
+    if (!isLoadingCompany && companyId) {
+      loadTechnicians();
+    }
+  }, [companyId, isLoadingCompany]);
 
   useEffect(() => {
     if (!updateDraftKey) return;
@@ -268,6 +296,58 @@ function PartnerAssignedWorkOrderDetailInner() {
     },
     [loadRow, partnerAssignmentId]
   );
+
+  const handleAssignTechnician = useCallback(async () => {
+    if (!partnerAssignmentId || !selectedTechnicianId) return;
+
+    setAssigningTechnician(true);
+    setMessage("");
+
+    try {
+      const { error } = await assignPartnerAssignmentTechnician({
+        partnerAssignmentId,
+        assignedTechnicianId: selectedTechnicianId,
+      });
+
+      if (error) {
+        setMessage(error.message);
+        return;
+      }
+
+      setMessage("Internal technician assigned.");
+      await loadRow();
+    } catch (error: any) {
+      setMessage(error?.message ?? "Could not assign internal technician.");
+    } finally {
+      setAssigningTechnician(false);
+    }
+  }, [loadRow, partnerAssignmentId, selectedTechnicianId]);
+
+  const handleClearTechnician = useCallback(async () => {
+    if (!partnerAssignmentId) return;
+
+    setAssigningTechnician(true);
+    setMessage("");
+
+    try {
+      const { error } = await clearPartnerAssignmentTechnician({
+        partnerAssignmentId,
+      });
+
+      if (error) {
+        setMessage(error.message);
+        return;
+      }
+
+      setSelectedTechnicianId("");
+      setMessage("Internal technician assignment cleared.");
+      await loadRow();
+    } catch (error: any) {
+      setMessage(error?.message ?? "Could not clear internal technician.");
+    } finally {
+      setAssigningTechnician(false);
+    }
+  }, [loadRow, partnerAssignmentId]);
 
   const handleCreateUpdate = useCallback(async () => {
     if (!partnerAssignmentId) return;
@@ -635,6 +715,147 @@ function PartnerAssignedWorkOrderDetailInner() {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+
+          <div
+            style={{
+              padding: 18,
+              borderBottom: `1px solid ${MR_THEME.colors.border}`,
+            }}
+          >
+            <h3 style={{ margin: "0 0 8px", color: MR_THEME.colors.textPrimary }}>
+              Internal technician
+            </h3>
+
+            <p
+              style={{
+                margin: "0 0 12px",
+                color: MR_THEME.colors.textSecondary,
+                fontSize: 13,
+                lineHeight: 1.5,
+              }}
+            >
+              Assign this partner work to one of your own team members. The provider
+              can see the operational assignment, but cannot manage your technician.
+            </p>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "minmax(220px, 1fr) auto auto",
+                gap: 10,
+                alignItems: "end",
+              }}
+            >
+              <label
+                style={{
+                  display: "grid",
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: 800,
+                  color: MR_THEME.colors.textPrimary,
+                }}
+              >
+                Technician
+                <select
+                  value={selectedTechnicianId}
+                  onChange={(event) => setSelectedTechnicianId(event.target.value)}
+                  disabled={assigningTechnician || technicians.length === 0}
+                  style={{
+                    minHeight: 40,
+                    borderRadius: MR_THEME.radius.control,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    padding: "0 10px",
+                    color: MR_THEME.colors.textPrimary,
+                    background: "#ffffff",
+                    fontWeight: 700,
+                  }}
+                >
+                  <option value="">
+                    {technicians.length === 0
+                      ? "No technicians available"
+                      : "Select technician"}
+                  </option>
+                  {technicians.map((technician) => (
+                    <option key={technician.user_id} value={technician.user_id}>
+                      {(technician.full_name || "Unnamed team member") +
+                        ` (${technician.role})`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <button
+                type="button"
+                onClick={handleAssignTechnician}
+                disabled={
+                  assigningTechnician ||
+                  !selectedTechnicianId ||
+                  selectedTechnicianId === (row.assigned_technician_id ?? "")
+                }
+                style={{
+                  border: `1px solid ${MR_THEME.colors.primary}`,
+                  background: MR_THEME.colors.primary,
+                  color: "#ffffff",
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "9px 12px",
+                  fontSize: 13,
+                  fontWeight: 900,
+                  cursor:
+                    assigningTechnician ||
+                    !selectedTechnicianId ||
+                    selectedTechnicianId === (row.assigned_technician_id ?? "")
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity:
+                    assigningTechnician ||
+                    !selectedTechnicianId ||
+                    selectedTechnicianId === (row.assigned_technician_id ?? "")
+                      ? 0.65
+                      : 1,
+                }}
+              >
+                {assigningTechnician ? "Saving..." : "Assign"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClearTechnician}
+                disabled={assigningTechnician || !row.assigned_technician_id}
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  background: MR_THEME.colors.cardBgSoft,
+                  color: MR_THEME.colors.textSecondary,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "9px 12px",
+                  fontSize: 13,
+                  fontWeight: 900,
+                  cursor:
+                    assigningTechnician || !row.assigned_technician_id
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity: assigningTechnician || !row.assigned_technician_id ? 0.65 : 1,
+                }}
+              >
+                Clear
+              </button>
+            </div>
+
+            <div
+              style={{
+                marginTop: 12,
+                color: MR_THEME.colors.textSecondary,
+                fontSize: 13,
+              }}
+            >
+              Current assignment:{" "}
+              <strong style={{ color: MR_THEME.colors.textPrimary }}>
+                {row.assigned_technician_name || "Not assigned"}
+              </strong>
+              {row.assigned_technician_at ? (
+                <> · Assigned {formatDate(row.assigned_technician_at)}</>
+              ) : null}
             </div>
           </div>
 
