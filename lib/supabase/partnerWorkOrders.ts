@@ -91,10 +91,6 @@ export type WorkOrderPartnerAssignmentRow = {
   started_at: string | null;
   completed_at: string | null;
   cancelled_at: string | null;
-  assigned_technician_id: string | null;
-  assigned_technician_at: string | null;
-  assigned_technician_by: string | null;
-  assigned_technician_name?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -165,7 +161,7 @@ export async function fetchWorkOrderPartnerAssignments(
   const { data: assignments, error } = await supabase
     .from("work_order_partner_assignments")
     .select(
-      "partner_assignment_id, company_id, work_order_id, relationship_id, partner_company_id, assignment_status, scope_summary, partner_instructions, assigned_at, accepted_at, started_at, completed_at, cancelled_at, assigned_technician_id, assigned_technician_at, assigned_technician_by, created_at, updated_at"
+      "partner_assignment_id, company_id, work_order_id, relationship_id, partner_company_id, assignment_status, scope_summary, partner_instructions, assigned_at, accepted_at, started_at, completed_at, cancelled_at, created_at, updated_at"
     )
     .eq("company_id", providerCompanyId)
     .eq("work_order_id", workOrderId)
