@@ -525,10 +525,13 @@ function PartnerAssignedWorkOrderDetailInner() {
   const isCurrentAssignedTechnician =
     !!user?.id && !!row?.assigned_technician_id && row.assigned_technician_id === user.id;
 
-  const canEditTechnicalReport = row
-    ? ["accepted", "in_progress", "completed"].includes(row.assignment_status) &&
-      (canManageTechnicianAssignment || isCurrentAssignedTechnician)
+  const hasEditableTechnicalReportStatus = row
+    ? ["accepted", "in_progress", "completed"].includes(row.assignment_status)
     : false;
+
+  const canEditTechnicalReport =
+    hasEditableTechnicalReportStatus &&
+    (canManageTechnicianAssignment || isCurrentAssignedTechnician);
 
   const handleSaveTechnicalReport = useCallback(async () => {
     if (!partnerAssignmentId) return;
@@ -1147,12 +1150,24 @@ function PartnerAssignedWorkOrderDetailInner() {
                   padding: 12,
                 }}
               >
-                This report can be edited while the partner work is accepted, in
-                progress, or completed. Current status:{" "}
-                <strong style={{ color: MR_THEME.colors.textPrimary }}>
-                  {statusLabel(row?.assignment_status)}
-                </strong>
-                .
+                {!hasEditableTechnicalReportStatus ? (
+                  <>
+                    This report can be edited while the partner work is accepted,
+                    in progress, or completed. Current status:{" "}
+                    <strong style={{ color: MR_THEME.colors.textPrimary }}>
+                      {statusLabel(row?.assignment_status)}
+                    </strong>
+                    .
+                  </>
+                ) : !canManageTechnicianAssignment && !isCurrentAssignedTechnician ? (
+                  <>
+                    This report is locked because this partner work is not assigned
+                    to you. Ask your company owner or admin to assign it to you
+                    before completing the technical report.
+                  </>
+                ) : (
+                  <>This report is currently locked.</>
+                )}
               </div>
             ) : null}
 
