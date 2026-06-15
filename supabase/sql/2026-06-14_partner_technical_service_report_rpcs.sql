@@ -342,46 +342,39 @@ begin
 end;
 $$;
 
-revoke all on function public.get_partner_technical_service_report(uuid) from public;
-revoke all on function public.upsert_partner_technical_service_report(
-  uuid,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  boolean,
-  text
-) from public;
+do $$
+declare
+  v_get_function regprocedure;
+  v_upsert_function regprocedure;
+begin
+  select p.oid::regprocedure
+    into v_get_function
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+    and p.proname = 'get_partner_technical_service_report'
+  limit 1;
 
-grant execute on function public.get_partner_technical_service_report(uuid) to authenticated;
-grant execute on function public.upsert_partner_technical_service_report(
-  uuid,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  text,
-  boolean,
-  text
-) to authenticated;
+  select p.oid::regprocedure
+    into v_upsert_function
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+    and p.proname = 'upsert_partner_technical_service_report'
+  limit 1;
+
+  if v_get_function is null then
+    raise exception 'get_partner_technical_service_report function not found.';
+  end if;
+
+  if v_upsert_function is null then
+    raise exception 'upsert_partner_technical_service_report function not found.';
+  end if;
+
+  execute format('revoke all on function %s from public', v_get_function);
+  execute format('revoke all on function %s from public', v_upsert_function);
+
+  execute format('grant execute on function %s to authenticated', v_get_function);
+  execute format('grant execute on function %s to authenticated', v_upsert_function);
+end;
+$$;
