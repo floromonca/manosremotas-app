@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { CompanyGuard } from "../../../../components/CompanyGuard";
 import { useActiveCompany } from "../../../../../hooks/useActiveCompany";
+import { useAuthState } from "../../../../../hooks/useAuthState";
 import {
   advanceWorkOrderPartnerAssignment,
   assignPartnerAssignmentTechnician,
@@ -192,7 +193,8 @@ function PartnerAssignedWorkOrderDetailInner() {
   const params = useParams<{ partnerAssignmentId: string }>();
   const partnerAssignmentId = params?.partnerAssignmentId;
 
-  const { companyId, companyName, isLoadingCompany } = useActiveCompany();
+  const { companyId, companyName, myRole, isLoadingCompany } = useActiveCompany();
+  const { user } = useAuthState();
 
   const [row, setRow] = useState<PartnerVisibleWorkOrderRow | null>(null);
   const [updates, setUpdates] = useState<PartnerAssignmentUpdateRow[]>([]);
@@ -517,8 +519,15 @@ function PartnerAssignedWorkOrderDetailInner() {
     }
   }, [loadRow, partnerAssignmentId, updateBody, updateDraftKey, updateType]);
 
+  const canManageTechnicianAssignment =
+    myRole === "owner" || myRole === "admin";
+
+  const isCurrentAssignedTechnician =
+    !!user?.id && !!row?.assigned_technician_id && row.assigned_technician_id === user.id;
+
   const canEditTechnicalReport = row
-    ? ["accepted", "in_progress", "completed"].includes(row.assignment_status)
+    ? ["accepted", "in_progress", "completed"].includes(row.assignment_status) &&
+      (canManageTechnicianAssignment || isCurrentAssignedTechnician)
     : false;
 
   const handleSaveTechnicalReport = useCallback(async () => {
@@ -941,18 +950,20 @@ function PartnerAssignedWorkOrderDetailInner() {
                 lineHeight: 1.5,
               }}
             >
-              Assign this partner work to one of your own team members. The provider
-              can see the operational assignment, but cannot manage your technician.
+              {canManageTechnicianAssignment
+                ? "Assign this partner work to one of your own team members. The provider can see the operational assignment, but cannot manage your technician."
+                : "This partner work can only be assigned by your company owner or admin. As a technician, you can execute the work and complete the technical report only when it is assigned to you."}
             </p>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(220px, 1fr) auto auto",
-                gap: 10,
-                alignItems: "end",
-              }}
-            >
+            {canManageTechnicianAssignment ? (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "minmax(220px, 1fr) auto auto",
+                  gap: 10,
+                  alignItems: "end",
+                }}
+              >
               <label
                 style={{
                   display: "grid",
@@ -1045,7 +1056,8 @@ function PartnerAssignedWorkOrderDetailInner() {
               >
                 Clear
               </button>
-            </div>
+              </div>
+            ) : null}
 
             <div
               style={{
@@ -1060,6 +1072,9 @@ function PartnerAssignedWorkOrderDetailInner() {
               </strong>
               {row.assigned_technician_at ? (
                 <> · Assigned {formatDate(row.assigned_technician_at)}</>
+              ) : null}
+              {!canManageTechnicianAssignment && isCurrentAssignedTechnician ? (
+                <> · Assigned to you</>
               ) : null}
             </div>
           </div>
