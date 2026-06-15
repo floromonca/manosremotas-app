@@ -277,7 +277,7 @@ begin
     auth.uid(),
     auth.uid()
   )
-  on conflict (partner_assignment_id)
+  on conflict on constraint partner_technical_service_reports_unique_assignment
   do update set
     service_type = excluded.service_type,
     site_name = excluded.site_name,
