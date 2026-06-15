@@ -19,6 +19,12 @@ import {
   type PartnerTechnicianRow,
   type PartnerVisibleWorkOrderRow,
 } from "../../../../../lib/supabase/partnerWorkOrders";
+import {
+  fetchPartnerTechnicalServiceReport,
+  upsertPartnerTechnicalServiceReport,
+  type PartnerTechnicalServiceReportRow,
+  type PartnerTechnicalServiceType,
+} from "../../../../../lib/supabase/partnerTechnicalServiceReports";
 import { MR_THEME } from "../../../../../lib/theme";
 
 function formatDate(value: string | null | undefined, fallback = "Not provided") {
@@ -108,6 +114,80 @@ function getPartnerStatusMeta(value: string | null | undefined) {
   }
 }
 
+type PartnerTechnicalServiceReportFormState = {
+  serviceType: PartnerTechnicalServiceType | "";
+  siteName: string;
+  city: string;
+  contactName: string;
+  serviceArea: string;
+  systemServiced: string;
+  externalTicketNumber: string;
+  initialOperatingCondition: string;
+  reportedAlarmFailureOrEvent: string;
+  workPerformed: string;
+  diagnosisCause: string;
+  correctiveActionsSolution: string;
+  finalOperatingCondition: string;
+  materialsToolsSpareParts: string;
+  observationsRecommendations: string;
+  receivedByName: string;
+  hasPendingItems: boolean;
+  pendingItemsNotes: string;
+};
+
+const emptyTechnicalReportForm: PartnerTechnicalServiceReportFormState = {
+  serviceType: "",
+  siteName: "",
+  city: "",
+  contactName: "",
+  serviceArea: "",
+  systemServiced: "",
+  externalTicketNumber: "",
+  initialOperatingCondition: "",
+  reportedAlarmFailureOrEvent: "",
+  workPerformed: "",
+  diagnosisCause: "",
+  correctiveActionsSolution: "",
+  finalOperatingCondition: "",
+  materialsToolsSpareParts: "",
+  observationsRecommendations: "",
+  receivedByName: "",
+  hasPendingItems: false,
+  pendingItemsNotes: "",
+};
+
+function reportToForm(
+  report: PartnerTechnicalServiceReportRow | null
+): PartnerTechnicalServiceReportFormState {
+  if (!report) return emptyTechnicalReportForm;
+
+  return {
+    serviceType: report.service_type ?? "",
+    siteName: report.site_name ?? "",
+    city: report.city ?? "",
+    contactName: report.contact_name ?? "",
+    serviceArea: report.service_area ?? "",
+    systemServiced: report.system_serviced ?? "",
+    externalTicketNumber: report.external_ticket_number ?? "",
+    initialOperatingCondition: report.initial_operating_condition ?? "",
+    reportedAlarmFailureOrEvent: report.reported_alarm_failure_or_event ?? "",
+    workPerformed: report.work_performed ?? "",
+    diagnosisCause: report.diagnosis_cause ?? "",
+    correctiveActionsSolution: report.corrective_actions_solution ?? "",
+    finalOperatingCondition: report.final_operating_condition ?? "",
+    materialsToolsSpareParts: report.materials_tools_spare_parts ?? "",
+    observationsRecommendations: report.observations_recommendations ?? "",
+    receivedByName: report.received_by_name ?? "",
+    hasPendingItems: report.has_pending_items ?? false,
+    pendingItemsNotes: report.pending_items_notes ?? "",
+  };
+}
+
+function cleanReportText(value: string) {
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 function PartnerAssignedWorkOrderDetailInner() {
   const params = useParams<{ partnerAssignmentId: string }>();
   const partnerAssignmentId = params?.partnerAssignmentId;
@@ -118,9 +198,15 @@ function PartnerAssignedWorkOrderDetailInner() {
   const [updates, setUpdates] = useState<PartnerAssignmentUpdateRow[]>([]);
   const [technicians, setTechnicians] = useState<PartnerTechnicianRow[]>([]);
   const [selectedTechnicianId, setSelectedTechnicianId] = useState("");
+  const [technicalReport, setTechnicalReport] =
+    useState<PartnerTechnicalServiceReportRow | null>(null);
+  const [technicalReportForm, setTechnicalReportForm] =
+    useState<PartnerTechnicalServiceReportFormState>(emptyTechnicalReportForm);
   const [loading, setLoading] = useState(false);
   const [acting, setActing] = useState(false);
   const [savingUpdate, setSavingUpdate] = useState(false);
+  const [loadingTechnicalReport, setLoadingTechnicalReport] = useState(false);
+  const [savingTechnicalReport, setSavingTechnicalReport] = useState(false);
   const [assigningTechnician, setAssigningTechnician] = useState(false);
   const [updateType, setUpdateType] = useState<PartnerAssignmentUpdateType>("note");
   const [updateBody, setUpdateBody] = useState("");
@@ -148,6 +234,8 @@ function PartnerAssignedWorkOrderDetailInner() {
 
       if (!data) {
         setUpdates([]);
+        setTechnicalReport(null);
+        setTechnicalReportForm(emptyTechnicalReportForm);
         setMessage("Partner assignment not found or not accessible for this company.");
         return;
       }
@@ -165,10 +253,33 @@ function PartnerAssignedWorkOrderDetailInner() {
 
       setUpdates((updatesResult.data ?? []) as PartnerAssignmentUpdateRow[]);
       setSelectedTechnicianId(data.assigned_technician_id ?? "");
+
+      setLoadingTechnicalReport(true);
+
+      try {
+        const report = await fetchPartnerTechnicalServiceReport(partnerAssignmentId);
+        setTechnicalReport(report);
+        setTechnicalReportForm(reportToForm(report));
+      } catch (reportError: any) {
+        console.warn(
+          "[PartnerAssignedWorkOrderDetail] technical report warning",
+          reportError
+        );
+        setTechnicalReport(null);
+        setTechnicalReportForm(emptyTechnicalReportForm);
+        setMessage(
+          reportError?.message ??
+            "Partner assignment loaded, but the technical report could not be loaded."
+        );
+      } finally {
+        setLoadingTechnicalReport(false);
+      }
     } catch (error: any) {
       console.warn("[PartnerAssignedWorkOrderDetail] load warning", error);
       setRow(null);
       setUpdates([]);
+      setTechnicalReport(null);
+      setTechnicalReportForm(emptyTechnicalReportForm);
       setMessage(error?.message ?? "Could not load partner assignment detail.");
     } finally {
       setLoading(false);
@@ -405,6 +516,63 @@ function PartnerAssignedWorkOrderDetailInner() {
       setSavingUpdate(false);
     }
   }, [loadRow, partnerAssignmentId, updateBody, updateDraftKey, updateType]);
+
+  const canEditTechnicalReport = row
+    ? ["accepted", "in_progress", "completed"].includes(row.assignment_status)
+    : false;
+
+  const handleSaveTechnicalReport = useCallback(async () => {
+    if (!partnerAssignmentId) return;
+
+    setSavingTechnicalReport(true);
+    setMessage("");
+
+    try {
+      const savedReport = await upsertPartnerTechnicalServiceReport({
+        partnerAssignmentId,
+        serviceType: technicalReportForm.serviceType || null,
+        siteName: cleanReportText(technicalReportForm.siteName),
+        city: cleanReportText(technicalReportForm.city),
+        contactName: cleanReportText(technicalReportForm.contactName),
+        serviceArea: cleanReportText(technicalReportForm.serviceArea),
+        systemServiced: cleanReportText(technicalReportForm.systemServiced),
+        externalTicketNumber: cleanReportText(
+          technicalReportForm.externalTicketNumber
+        ),
+        initialOperatingCondition: cleanReportText(
+          technicalReportForm.initialOperatingCondition
+        ),
+        reportedAlarmFailureOrEvent: cleanReportText(
+          technicalReportForm.reportedAlarmFailureOrEvent
+        ),
+        workPerformed: cleanReportText(technicalReportForm.workPerformed),
+        diagnosisCause: cleanReportText(technicalReportForm.diagnosisCause),
+        correctiveActionsSolution: cleanReportText(
+          technicalReportForm.correctiveActionsSolution
+        ),
+        finalOperatingCondition: cleanReportText(
+          technicalReportForm.finalOperatingCondition
+        ),
+        materialsToolsSpareParts: cleanReportText(
+          technicalReportForm.materialsToolsSpareParts
+        ),
+        observationsRecommendations: cleanReportText(
+          technicalReportForm.observationsRecommendations
+        ),
+        receivedByName: cleanReportText(technicalReportForm.receivedByName),
+        hasPendingItems: technicalReportForm.hasPendingItems,
+        pendingItemsNotes: cleanReportText(technicalReportForm.pendingItemsNotes),
+      });
+
+      setTechnicalReport(savedReport);
+      setTechnicalReportForm(reportToForm(savedReport));
+      setMessage("Technical service report saved.");
+    } catch (error: any) {
+      setMessage(error?.message ?? "Could not save technical service report.");
+    } finally {
+      setSavingTechnicalReport(false);
+    }
+  }, [partnerAssignmentId, technicalReportForm]);
 
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", paddingBottom: 32 }}>
@@ -893,6 +1061,364 @@ function PartnerAssignedWorkOrderDetailInner() {
               {row.assigned_technician_at ? (
                 <> · Assigned {formatDate(row.assigned_technician_at)}</>
               ) : null}
+            </div>
+          </div>
+
+          <div
+            style={{
+              padding: 18,
+              borderBottom: `1px solid ${MR_THEME.colors.border}`,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "space-between",
+                gap: 12,
+                marginBottom: 10,
+              }}
+            >
+              <div>
+                <h3
+                  style={{
+                    margin: "0 0 6px",
+                    color: MR_THEME.colors.textPrimary,
+                  }}
+                >
+                  Technical service report
+                </h3>
+
+                <p
+                  style={{
+                    margin: 0,
+                    color: MR_THEME.colors.textSecondary,
+                    fontSize: 13,
+                    lineHeight: 1.5,
+                  }}
+                >
+                  Record the technical execution details for this partner work.
+                  This report is separate from pricing, invoices, and billing.
+                </p>
+              </div>
+
+              <span
+                style={{
+                  borderRadius: 999,
+                  background: MR_THEME.colors.cardBgSoft,
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  color: MR_THEME.colors.textSecondary,
+                  fontSize: 11,
+                  fontWeight: 900,
+                  padding: "5px 8px",
+                  textTransform: "uppercase",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {technicalReport?.status ?? "draft"}
+              </span>
+            </div>
+
+            {!canEditTechnicalReport ? (
+              <div
+                style={{
+                  background: MR_THEME.colors.cardBgSoft,
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  color: MR_THEME.colors.textSecondary,
+                  fontSize: 13,
+                  lineHeight: 1.5,
+                  marginBottom: 14,
+                  padding: 12,
+                }}
+              >
+                This report can be edited while the partner work is accepted, in
+                progress, or completed. Current status:{" "}
+                <strong style={{ color: MR_THEME.colors.textPrimary }}>
+                  {statusLabel(row?.assignment_status)}
+                </strong>
+                .
+              </div>
+            ) : null}
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: 12,
+                marginBottom: 12,
+              }}
+            >
+              <label
+                style={{
+                  display: "grid",
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: 800,
+                  color: MR_THEME.colors.textPrimary,
+                }}
+              >
+                Service type
+                <select
+                  value={technicalReportForm.serviceType}
+                  onChange={(event) =>
+                    setTechnicalReportForm((previous) => ({
+                      ...previous,
+                      serviceType: event.target.value as PartnerTechnicalServiceType | "",
+                    }))
+                  }
+                  disabled={!canEditTechnicalReport || savingTechnicalReport}
+                  style={{
+                    minHeight: 40,
+                    borderRadius: MR_THEME.radius.control,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    padding: "0 10px",
+                    color: MR_THEME.colors.textPrimary,
+                    background: "#ffffff",
+                    fontWeight: 700,
+                  }}
+                >
+                  <option value="">Select type</option>
+                  <option value="preventive_maintenance">
+                    Preventive maintenance
+                  </option>
+                  <option value="corrective_maintenance">
+                    Corrective maintenance
+                  </option>
+                  <option value="technical_assistance">
+                    Technical assistance
+                  </option>
+                  <option value="emergency_attention">
+                    Emergency attention
+                  </option>
+                </select>
+              </label>
+
+              {[
+                ["Site", "siteName"],
+                ["City", "city"],
+                ["Contact", "contactName"],
+                ["Area / Room", "serviceArea"],
+                ["System", "systemServiced"],
+                ["External ticket", "externalTicketNumber"],
+                ["Received by", "receivedByName"],
+              ].map(([label, field]) => (
+                <label
+                  key={field}
+                  style={{
+                    display: "grid",
+                    gap: 6,
+                    fontSize: 13,
+                    fontWeight: 800,
+                    color: MR_THEME.colors.textPrimary,
+                  }}
+                >
+                  {label}
+                  <input
+                    value={
+                      technicalReportForm[
+                        field as keyof PartnerTechnicalServiceReportFormState
+                      ] as string
+                    }
+                    onChange={(event) =>
+                      setTechnicalReportForm((previous) => ({
+                        ...previous,
+                        [field]: event.target.value,
+                      }))
+                    }
+                    disabled={!canEditTechnicalReport || savingTechnicalReport}
+                    style={{
+                      minHeight: 40,
+                      borderRadius: MR_THEME.radius.control,
+                      border: `1px solid ${MR_THEME.colors.border}`,
+                      padding: "0 10px",
+                      color: MR_THEME.colors.textPrimary,
+                      background: "#ffffff",
+                      fontWeight: 700,
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div style={{ display: "grid", gap: 12 }}>
+              {[
+                ["Initial operating condition", "initialOperatingCondition"],
+                [
+                  "Reported alarm, failure, or event",
+                  "reportedAlarmFailureOrEvent",
+                ],
+                ["Work performed", "workPerformed"],
+                ["Diagnosis / Cause", "diagnosisCause"],
+                [
+                  "Corrective actions and solution",
+                  "correctiveActionsSolution",
+                ],
+                ["Final operating condition", "finalOperatingCondition"],
+                [
+                  "Materials, tools, and spare parts",
+                  "materialsToolsSpareParts",
+                ],
+                [
+                  "Observations and recommendations",
+                  "observationsRecommendations",
+                ],
+              ].map(([label, field]) => (
+                <label
+                  key={field}
+                  style={{
+                    display: "grid",
+                    gap: 6,
+                    fontSize: 13,
+                    fontWeight: 800,
+                    color: MR_THEME.colors.textPrimary,
+                  }}
+                >
+                  {label}
+                  <textarea
+                    value={
+                      technicalReportForm[
+                        field as keyof PartnerTechnicalServiceReportFormState
+                      ] as string
+                    }
+                    onChange={(event) =>
+                      setTechnicalReportForm((previous) => ({
+                        ...previous,
+                        [field]: event.target.value,
+                      }))
+                    }
+                    disabled={!canEditTechnicalReport || savingTechnicalReport}
+                    rows={3}
+                    style={{
+                      borderRadius: MR_THEME.radius.control,
+                      border: `1px solid ${MR_THEME.colors.border}`,
+                      padding: 10,
+                      color: MR_THEME.colors.textPrimary,
+                      background: "#ffffff",
+                      fontWeight: 650,
+                      resize: "vertical",
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                marginTop: 12,
+                color: MR_THEME.colors.textPrimary,
+                fontSize: 13,
+                fontWeight: 800,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={technicalReportForm.hasPendingItems}
+                onChange={(event) =>
+                  setTechnicalReportForm((previous) => ({
+                    ...previous,
+                    hasPendingItems: event.target.checked,
+                  }))
+                }
+                disabled={!canEditTechnicalReport || savingTechnicalReport}
+              />
+              Has pending items
+            </label>
+
+            {technicalReportForm.hasPendingItems ? (
+              <label
+                style={{
+                  display: "grid",
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: 800,
+                  color: MR_THEME.colors.textPrimary,
+                  marginTop: 12,
+                }}
+              >
+                Pending items notes
+                <textarea
+                  value={technicalReportForm.pendingItemsNotes}
+                  onChange={(event) =>
+                    setTechnicalReportForm((previous) => ({
+                      ...previous,
+                      pendingItemsNotes: event.target.value,
+                    }))
+                  }
+                  disabled={!canEditTechnicalReport || savingTechnicalReport}
+                  rows={3}
+                  style={{
+                    borderRadius: MR_THEME.radius.control,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    padding: 10,
+                    color: MR_THEME.colors.textPrimary,
+                    background: "#ffffff",
+                    fontWeight: 650,
+                    resize: "vertical",
+                  }}
+                />
+              </label>
+            ) : null}
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                marginTop: 14,
+                flexWrap: "wrap",
+              }}
+            >
+              <div
+                style={{
+                  color: MR_THEME.colors.textSecondary,
+                  fontSize: 12,
+                  lineHeight: 1.5,
+                }}
+              >
+                {loadingTechnicalReport
+                  ? "Loading report..."
+                  : technicalReport?.updated_at
+                    ? `Last saved ${formatDate(technicalReport.updated_at)}`
+                    : "No report saved yet."}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSaveTechnicalReport}
+                disabled={
+                  !canEditTechnicalReport ||
+                  savingTechnicalReport ||
+                  loadingTechnicalReport
+                }
+                style={{
+                  border: `1px solid ${MR_THEME.colors.primary}`,
+                  background: MR_THEME.colors.primary,
+                  color: "#ffffff",
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "10px 14px",
+                  fontSize: 13,
+                  fontWeight: 900,
+                  cursor:
+                    !canEditTechnicalReport ||
+                    savingTechnicalReport ||
+                    loadingTechnicalReport
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity:
+                    !canEditTechnicalReport ||
+                    savingTechnicalReport ||
+                    loadingTechnicalReport
+                      ? 0.65
+                      : 1,
+                }}
+              >
+                {savingTechnicalReport ? "Saving..." : "Save technical report"}
+              </button>
             </div>
           </div>
 
