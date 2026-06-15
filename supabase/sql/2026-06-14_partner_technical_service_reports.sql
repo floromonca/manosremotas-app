@@ -63,7 +63,7 @@ create table if not exists public.partner_technical_service_reports (
   started_at timestamptz,
   completed_at timestamptz,
 
-  performed_by uuid references public.profiles(id),
+  performed_by uuid references auth.users(id),
   received_by_name text,
 
   has_pending_items boolean default false,
@@ -74,8 +74,8 @@ create table if not exists public.partner_technical_service_reports (
   rejected_at timestamptz,
   rejection_reason text,
 
-  created_by uuid references public.profiles(id),
-  updated_by uuid references public.profiles(id),
+  created_by uuid references auth.users(id),
+  updated_by uuid references auth.users(id),
 
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -113,7 +113,7 @@ create table if not exists public.partner_technical_service_report_photos (
     references public.companies(company_id)
     on delete cascade,
 
-  uploaded_by uuid not null references public.profiles(id),
+  uploaded_by uuid not null references auth.users(id),
 
   category text not null
     check (category in ('before', 'during', 'after', 'issue', 'material', 'other')),
