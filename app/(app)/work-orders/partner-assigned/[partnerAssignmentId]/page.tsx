@@ -622,36 +622,31 @@ function PartnerAssignedWorkOrderDetailInner() {
 
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", paddingBottom: 32 }}>
-      <div style={{ marginBottom: 16 }}>
+      <section
+        style={{
+          marginBottom: 16,
+        }}
+      >
         <Link
           href="/work-orders/partner-assigned"
           style={{
+            display: "inline-flex",
             color: MR_THEME.colors.primary,
             fontWeight: 900,
             textDecoration: "none",
             fontSize: 13,
+            marginBottom: 12,
           }}
         >
           ← Back to assigned Work Orders
         </Link>
-      </div>
 
-      <section
-        style={{
-          border: `1px solid ${MR_THEME.colors.border}`,
-          background: MR_THEME.colors.cardBg,
-          borderRadius: MR_THEME.radius.card,
-          padding: 18,
-          boxShadow: MR_THEME.shadows.card,
-          marginBottom: 16,
-        }}
-      >
         <div
           style={{
             fontSize: 12,
-            fontWeight: 900,
+            fontWeight: 950,
             textTransform: "uppercase",
-            letterSpacing: 0.8,
+            letterSpacing: "0.08em",
             color: MR_THEME.colors.textMuted,
             marginBottom: 6,
           }}
@@ -662,9 +657,10 @@ function PartnerAssignedWorkOrderDetailInner() {
         <h1
           style={{
             margin: 0,
-            fontSize: 28,
-            lineHeight: 1.15,
+            fontSize: 30,
+            lineHeight: 1.1,
             color: MR_THEME.colors.textPrimary,
+            letterSpacing: "-0.02em",
           }}
         >
           {row?.work_order_number ?? "Assigned Work Order"}
@@ -675,12 +671,12 @@ function PartnerAssignedWorkOrderDetailInner() {
             margin: "8px 0 0",
             color: MR_THEME.colors.textSecondary,
             fontSize: 14,
-            maxWidth: 720,
+            maxWidth: 760,
+            lineHeight: 1.45,
           }}
         >
-          This page shows only operational information assigned to{" "}
-          {companyName || "this partner company"}. It does not show prices,
-          invoices, margins, or customer billing information.
+          Operational work assigned to {companyName || "this partner company"}. This
+          view hides prices, invoices, margins, and customer billing information.
         </p>
       </section>
 
@@ -738,18 +734,46 @@ function PartnerAssignedWorkOrderDetailInner() {
             boxShadow: MR_THEME.shadows.card,
           }}
         >
-          <div style={{ padding: 18, borderBottom: `1px solid ${MR_THEME.colors.border}` }}>
+          <div
+            style={{
+              padding: 18,
+              borderBottom: `1px solid ${MR_THEME.colors.border}`,
+              background: MR_THEME.colors.cardBg,
+            }}
+          >
             <div
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                gap: 14,
+                gap: 16,
                 flexWrap: "wrap",
                 alignItems: "flex-start",
               }}
             >
-              <div>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+              <div style={{ minWidth: 0, flex: "1 1 520px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    flexWrap: "wrap",
+                    marginBottom: 10,
+                  }}
+                >
+                  <span
+                    style={{
+                      padding: "5px 10px",
+                      borderRadius: MR_THEME.radius.pill,
+                      background: MR_THEME.colors.primarySoft,
+                      color: MR_THEME.colors.primary,
+                      fontSize: 12,
+                      fontWeight: 950,
+                      lineHeight: 1,
+                    }}
+                  >
+                    {row.work_order_number || "Work Order"}
+                  </span>
+
                   {(() => {
                     const statusMeta = getPartnerStatusMeta(row.assignment_status);
 
@@ -757,13 +781,14 @@ function PartnerAssignedWorkOrderDetailInner() {
                       <span
                         style={{
                           padding: "5px 10px",
-                          borderRadius: 999,
+                          borderRadius: MR_THEME.radius.pill,
                           background: statusMeta.background,
                           color: statusMeta.color,
                           fontSize: 12,
-                          fontWeight: 900,
+                          fontWeight: 950,
                           textTransform: "uppercase",
                           letterSpacing: "0.04em",
+                          lineHeight: 1,
                         }}
                       >
                         {statusMeta.label}
@@ -773,12 +798,14 @@ function PartnerAssignedWorkOrderDetailInner() {
 
                   <span
                     style={{
-                      padding: "4px 9px",
-                      borderRadius: 999,
+                      padding: "5px 10px",
+                      borderRadius: MR_THEME.radius.pill,
                       background: MR_THEME.colors.cardBgSoft,
                       color: MR_THEME.colors.textSecondary,
+                      border: `1px solid ${MR_THEME.colors.border}`,
                       fontSize: 12,
-                      fontWeight: 900,
+                      fontWeight: 850,
+                      lineHeight: 1,
                     }}
                   >
                     WO status: {row.work_order_status}
@@ -788,19 +815,35 @@ function PartnerAssignedWorkOrderDetailInner() {
                 <h2
                   style={{
                     margin: 0,
-                    fontSize: 20,
+                    fontSize: 24,
+                    lineHeight: 1.15,
                     color: MR_THEME.colors.textPrimary,
+                    fontWeight: 950,
+                    letterSpacing: "-0.02em",
                   }}
                 >
                   {row.job_type || "Assigned work"}
                 </h2>
 
+                <div
+                  style={{
+                    marginTop: 6,
+                    color: MR_THEME.colors.textSecondary,
+                    fontSize: 13,
+                    fontWeight: 800,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {row.service_address || "No service address provided"}
+                </div>
+
                 <p
                   style={{
-                    margin: "8px 0 0",
+                    margin: "10px 0 0",
                     color: MR_THEME.colors.textSecondary,
                     fontSize: 14,
                     lineHeight: 1.5,
+                    maxWidth: 780,
                   }}
                 >
                   {row.description || "No description provided."}
@@ -814,16 +857,17 @@ function PartnerAssignedWorkOrderDetailInner() {
                 style={{
                   border: `1px solid ${MR_THEME.colors.border}`,
                   background: MR_THEME.colors.cardBgSoft,
-                  color: MR_THEME.colors.textSecondary,
+                  color: MR_THEME.colors.textPrimary,
                   borderRadius: MR_THEME.radius.control,
-                  padding: "8px 12px",
+                  padding: "10px 14px",
                   fontSize: 13,
-                  fontWeight: 800,
+                  fontWeight: 900,
                   cursor: loading ? "not-allowed" : "pointer",
                   opacity: loading ? 0.65 : 1,
+                  alignSelf: "flex-start",
                 }}
               >
-                Refresh
+                {loading ? "Refreshing..." : "Refresh"}
               </button>
             </div>
           </div>
