@@ -32,6 +32,7 @@ function PartnerAssignedWorkOrdersInner() {
   const [loading, setLoading] = useState(false);
   const [respondingId, setRespondingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [isCompactLayout, setIsCompactLayout] = useState(false);
 
   const loadRows = useCallback(async () => {
     if (!companyId) return;
@@ -59,6 +60,21 @@ function PartnerAssignedWorkOrdersInner() {
       loadRows();
     }
   }, [companyId, isLoadingCompany, loadRows]);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 760px)");
+
+    const updateLayout = () => {
+      setIsCompactLayout(mediaQuery.matches);
+    };
+
+    updateLayout();
+    mediaQuery.addEventListener("change", updateLayout);
+
+    return () => {
+      mediaQuery.removeEventListener("change", updateLayout);
+    };
+  }, []);
 
   const handleRespond = useCallback(
     async (
@@ -132,71 +148,113 @@ function PartnerAssignedWorkOrdersInner() {
 
   return (
     <div style={{ maxWidth: 1120, margin: "0 auto", paddingBottom: 32 }}>
-      <div
+      <section
         style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          gap: 16,
-          marginBottom: 18,
+          border: `1px solid ${MR_THEME.colors.border}`,
+          background: MR_THEME.colors.cardBg,
+          borderRadius: MR_THEME.radius.card,
+          boxShadow: MR_THEME.shadows.cardSoft,
+          padding: 18,
+          marginBottom: 16,
         }}
       >
-        <div>
-          <div
-            style={{
-              fontSize: 12,
-              fontWeight: 900,
-              textTransform: "uppercase",
-              letterSpacing: 0.8,
-              color: MR_THEME.colors.textMuted,
-              marginBottom: 6,
-            }}
-          >
-            Partner Work
-          </div>
-
-          <h1
-            style={{
-              margin: 0,
-              fontSize: 28,
-              lineHeight: 1.15,
-              color: MR_THEME.colors.textPrimary,
-            }}
-          >
-            Assigned Work Orders
-          </h1>
-
-          <p
-            style={{
-              margin: "8px 0 0",
-              color: MR_THEME.colors.textSecondary,
-              fontSize: 14,
-              maxWidth: 720,
-            }}
-          >
-            Work Orders assigned to {companyName || "this company"} by another provider company.
-            This view only shows operational scope. It does not show prices, invoices, margins, or
-            customer billing information.
-          </p>
-        </div>
-
-        <button
-          onClick={loadRows}
-          disabled={loading || !companyId}
+        <div
           style={{
-            border: `1px solid ${MR_THEME.colors.border}`,
-            background: MR_THEME.colors.cardBg,
-            color: MR_THEME.colors.textPrimary,
-            borderRadius: MR_THEME.radius.control,
-            padding: "10px 14px",
-            fontWeight: 800,
-            cursor: loading ? "not-allowed" : "pointer",
-            opacity: loading ? 0.65 : 1,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: 16,
+            flexWrap: "wrap",
           }}
         >
-          {loading ? "Refreshing..." : "Refresh"}
-        </button>
-      </div>
+          <div style={{ minWidth: 0 }}>
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 950,
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: MR_THEME.colors.textMuted,
+                marginBottom: 6,
+              }}
+            >
+              Partner Work
+            </div>
+
+            <h1
+              style={{
+                margin: 0,
+                fontSize: 28,
+                lineHeight: 1.15,
+                color: MR_THEME.colors.textPrimary,
+                letterSpacing: "-0.02em",
+              }}
+            >
+              Assigned Work Orders
+            </h1>
+
+            <p
+              style={{
+                margin: "8px 0 0",
+                color: MR_THEME.colors.textSecondary,
+                fontSize: 14,
+                maxWidth: 720,
+                lineHeight: 1.45,
+              }}
+            >
+              {companyName || "This company"} · Operational work assigned by provider companies.
+              This view only shows operational scope and hides prices, invoices, margins, and
+              customer billing information.
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              flexWrap: "wrap",
+            }}
+          >
+            <Link
+              href="/work-orders"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                border: `1px solid ${MR_THEME.colors.border}`,
+                background: MR_THEME.colors.cardBgSoft,
+                color: MR_THEME.colors.primary,
+                borderRadius: MR_THEME.radius.control,
+                padding: "10px 14px",
+                fontSize: 13,
+                fontWeight: 900,
+                textDecoration: "none",
+              }}
+            >
+              Back to Work Orders
+            </Link>
+
+            <button
+              onClick={loadRows}
+              disabled={loading || !companyId}
+              style={{
+                border: `1px solid ${MR_THEME.colors.border}`,
+                background: MR_THEME.colors.cardBgSoft,
+                color: MR_THEME.colors.textPrimary,
+                borderRadius: MR_THEME.radius.control,
+                padding: "10px 14px",
+                fontSize: 13,
+                fontWeight: 900,
+                cursor: loading ? "not-allowed" : "pointer",
+                opacity: loading ? 0.65 : 1,
+              }}
+            >
+              {loading ? "Refreshing..." : "Refresh"}
+            </button>
+          </div>
+        </div>
+      </section>
 
       {message ? (
         <div
@@ -216,11 +274,8 @@ function PartnerAssignedWorkOrdersInner() {
 
       <div
         style={{
-          border: `1px solid ${MR_THEME.colors.border}`,
-          background: MR_THEME.colors.cardBg,
-          borderRadius: MR_THEME.radius.card,
-          overflow: "hidden",
-          boxShadow: MR_THEME.shadows.card,
+          display: "grid",
+          gap: 12,
         }}
       >
         {loading ? (
@@ -237,297 +292,406 @@ function PartnerAssignedWorkOrdersInner() {
             </p>
           </div>
         ) : (
-          <div style={{ display: "grid", gap: 0 }}>
-            {rows.map((row) => (
-              <div
-                key={row.partner_assignment_id}
-                style={{
-                  padding: 16,
-                  borderBottom: `1px solid ${MR_THEME.colors.border}`,
-                }}
-              >
-                <div
+          <div style={{ display: "grid", gap: 12 }}>
+            {rows.map((row) => {
+              const isActing = respondingId === row.partner_assignment_id;
+              const statusText = row.assignment_status.replace("_", " ");
+              const isPending = row.assignment_status === "pending";
+              const isAccepted = row.assignment_status === "accepted";
+              const isInProgress = row.assignment_status === "in_progress";
+
+              return (
+                <article
+                  key={row.partner_assignment_id}
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 16,
-                    alignItems: "flex-start",
-                    flexWrap: "wrap",
+                    padding: 16,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderRadius: MR_THEME.radius.card,
+                    background: MR_THEME.colors.cardBg,
+                    boxShadow: MR_THEME.shadows.cardSoft,
                   }}
                 >
-                  <div>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        flexWrap: "wrap",
-                        marginBottom: 6,
-                      }}
-                    >
-                      <span
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: isCompactLayout
+                        ? "1fr"
+                        : "minmax(0, 1fr) auto",
+                      gap: isCompactLayout ? 12 : 16,
+                      alignItems: "stretch",
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div
                         style={{
-                          fontWeight: 950,
-                          fontSize: 18,
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          flexWrap: "wrap",
+                          marginBottom: 8,
+                        }}
+                      >
+                        <h2
+                          style={{
+                            margin: 0,
+                            color: MR_THEME.colors.textPrimary,
+                            fontSize: 18,
+                            lineHeight: 1.2,
+                            fontWeight: 950,
+                            letterSpacing: "-0.01em",
+                          }}
+                        >
+                          {row.job_type || "Operational work"}
+                        </h2>
+
+                        <span
+                          style={{
+                            padding: "4px 9px",
+                            borderRadius: MR_THEME.radius.pill,
+                            background:
+                              row.assignment_status === "approved"
+                                ? "#dcfce7"
+                                : row.assignment_status === "in_progress"
+                                  ? MR_THEME.colors.primarySoft
+                                  : row.assignment_status === "completed"
+                                    ? "#e0f2fe"
+                                    : row.assignment_status === "cancelled"
+                                      ? "#fee2e2"
+                                      : MR_THEME.colors.cardBgSoft,
+                            color:
+                              row.assignment_status === "approved"
+                                ? "#15803d"
+                                : row.assignment_status === "in_progress"
+                                  ? MR_THEME.colors.primary
+                                  : row.assignment_status === "completed"
+                                    ? "#0369a1"
+                                    : row.assignment_status === "cancelled"
+                                      ? "#b91c1c"
+                                      : MR_THEME.colors.textSecondary,
+                            fontSize: 11,
+                            fontWeight: 950,
+                            textTransform: "uppercase",
+                            lineHeight: 1,
+                          }}
+                        >
+                          {statusText}
+                        </span>
+
+                        <span
+                          style={{
+                            padding: "4px 9px",
+                            borderRadius: MR_THEME.radius.pill,
+                            background: MR_THEME.colors.cardBgSoft,
+                            color: MR_THEME.colors.textSecondary,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            fontSize: 11,
+                            fontWeight: 850,
+                            lineHeight: 1,
+                          }}
+                        >
+                          WO status: {row.work_order_status}
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
                           color: MR_THEME.colors.textPrimary,
+                          fontSize: 13,
+                          lineHeight: 1.35,
+                          fontWeight: 900,
+                          marginBottom: 4,
                         }}
                       >
                         {row.work_order_number || "Work Order"}
-                      </span>
+                        {row.service_address ? (
+                          <span
+                            style={{
+                              color: MR_THEME.colors.textSecondary,
+                              fontWeight: 750,
+                            }}
+                          >
+                            {" "}
+                            · {row.service_address}
+                          </span>
+                        ) : null}
+                      </div>
 
-                      <span
+                      <p
                         style={{
-                          padding: "3px 8px",
-                          borderRadius: 999,
-                          background: MR_THEME.colors.primarySoft,
-                          color: MR_THEME.colors.primary,
-                          fontSize: 12,
-                          fontWeight: 900,
-                          textTransform: "uppercase",
-                        }}
-                      >
-                        {row.assignment_status.replace("_", " ")}
-                      </span>
-
-                      <span
-                        style={{
-                          padding: "3px 8px",
-                          borderRadius: 999,
-                          background: MR_THEME.colors.cardBgSoft,
+                          margin: "0 0 12px",
                           color: MR_THEME.colors.textSecondary,
-                          border: `1px solid ${MR_THEME.colors.border}`,
-                          fontSize: 12,
-                          fontWeight: 800,
+                          fontSize: 14,
+                          lineHeight: 1.45,
+                          maxWidth: 760,
                         }}
                       >
-                        WO status: {row.work_order_status}
-                      </span>
+                        {row.description || "No description provided."}
+                      </p>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          flexWrap: "wrap",
+                          marginBottom: 12,
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                            padding: "6px 10px",
+                            maxWidth: isCompactLayout ? "100%" : "none",
+                            borderRadius: MR_THEME.radius.pill,
+                            background: MR_THEME.colors.primarySoft,
+                            color: MR_THEME.colors.primary,
+                            fontSize: 12,
+                            fontWeight: 950,
+                            lineHeight: 1,
+                          }}
+                        >
+                          {row.work_order_number || "Work Order"}
+                        </span>
+
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                            padding: "6px 10px",
+                            maxWidth: isCompactLayout ? "100%" : "none",
+                            borderRadius: MR_THEME.radius.pill,
+                            background: "#fff7ed",
+                            color: "#9a3412",
+                            border: "1px solid #fed7aa",
+                            fontSize: 12,
+                            fontWeight: 850,
+                            lineHeight: 1,
+                          }}
+                        >
+                          Priority <strong>{row.priority || "Not provided"}</strong>
+                        </span>
+
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                            padding: "6px 10px",
+                            maxWidth: isCompactLayout ? "100%" : "none",
+                            borderRadius: MR_THEME.radius.pill,
+                            background: MR_THEME.colors.cardBgSoft,
+                            color: MR_THEME.colors.textSecondary,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            fontSize: 12,
+                            fontWeight: 850,
+                            lineHeight: 1,
+                          }}
+                        >
+                          Scheduled <strong>{formatDate(row.scheduled_for)}</strong>
+                        </span>
+
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                            padding: "6px 10px",
+                            maxWidth: isCompactLayout ? "100%" : "none",
+                            borderRadius: MR_THEME.radius.pill,
+                            background: MR_THEME.colors.cardBgSoft,
+                            color: MR_THEME.colors.textSecondary,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            fontSize: 12,
+                            fontWeight: 850,
+                            lineHeight: 1,
+                          }}
+                        >
+                          Assigned <strong>{formatDate(row.assigned_at)}</strong>
+                        </span>
+                      </div>
+
+                      {row.scope_summary ? (
+                        <div
+                          style={{
+                            marginBottom: 8,
+                            color: MR_THEME.colors.textPrimary,
+                            fontSize: 14,
+                            lineHeight: 1.45,
+                            fontWeight: 850,
+                          }}
+                        >
+                          <span style={{ color: MR_THEME.colors.textMuted }}>
+                            Scope:
+                          </span>{" "}
+                          {row.scope_summary}
+                        </div>
+                      ) : null}
+
+                      {row.partner_instructions ? (
+                        <div
+                          style={{
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 14,
+                            lineHeight: 1.45,
+                            maxWidth: 760,
+                          }}
+                        >
+                          <span
+                            style={{
+                              color: MR_THEME.colors.textMuted,
+                              fontWeight: 850,
+                            }}
+                          >
+                            Instructions:
+                          </span>{" "}
+                          {row.partner_instructions}
+                        </div>
+                      ) : null}
                     </div>
 
                     <div
                       style={{
-                        fontWeight: 850,
-                        color: MR_THEME.colors.textPrimary,
-                        marginBottom: 4,
+                        minWidth: isCompactLayout ? "100%" : 150,
+                        width: isCompactLayout ? "100%" : "auto",
+                        display: "flex",
+                        flexDirection: isCompactLayout ? "row" : "column",
+                        alignItems: "stretch",
+                        justifyContent: isCompactLayout ? "flex-start" : "flex-end",
+                        alignSelf: "stretch",
+                        gap: 8,
                       }}
                     >
-                      {row.job_type || "Operational work"}
-                    </div>
-
-                    <p
-                      style={{
-                        margin: "0 0 10px",
-                        color: MR_THEME.colors.textSecondary,
-                        maxWidth: 760,
-                      }}
-                    >
-                      {row.description || "No description provided."}
-                    </p>
-
-                    {row.scope_summary ? (
-                      <p
-                        style={{
-                          margin: "0 0 8px",
-                          color: MR_THEME.colors.textPrimary,
-                          fontWeight: 750,
-                        }}
-                      >
-                        Scope: {row.scope_summary}
-                      </p>
-                    ) : null}
-
-                    {row.partner_instructions ? (
-                      <p
-                        style={{
-                          margin: 0,
-                          color: MR_THEME.colors.textSecondary,
-                        }}
-                      >
-                        Instructions: {row.partner_instructions}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div
-                    style={{
-                      minWidth: 220,
-                      color: MR_THEME.colors.textSecondary,
-                      fontSize: 13,
-                      lineHeight: 1.7,
-                    }}
-                  >
-                    <div>
-                      <strong>Priority:</strong> {row.priority}
-                    </div>
-                    <div>
-                      <strong>Scheduled:</strong> {formatDate(row.scheduled_for)}
-                    </div>
-                    <div>
-                      <strong>Address:</strong> {row.service_address || "Not provided"}
-                    </div>
-                    <div>
-                      <strong>Assigned:</strong> {formatDate(row.assigned_at)}
-                    </div>
-
-                    <div style={{ marginTop: 12 }}>
                       <Link
                         href={`/work-orders/partner-assigned/${row.partner_assignment_id}`}
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          border: `1px solid ${MR_THEME.colors.border}`,
-                          background: MR_THEME.colors.cardBgSoft,
-                          color: MR_THEME.colors.textPrimary,
+                          border: `1px solid ${MR_THEME.colors.primary}`,
+                          background: MR_THEME.colors.primary,
+                          color: "#ffffff",
                           borderRadius: MR_THEME.radius.control,
-                          padding: "8px 11px",
+                          padding: "9px 14px",
                           fontSize: 12,
-                          fontWeight: 900,
+                          fontWeight: 950,
                           textDecoration: "none",
+                          whiteSpace: "nowrap",
+                          minWidth: isCompactLayout ? 0 : 92,
+                          flex: isCompactLayout ? 1 : "initial",
                         }}
                       >
-                        View details
+                        Open
                       </Link>
-                    </div>
 
-                    {row.assignment_status === "pending" ? (
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: 8,
-                          flexWrap: "wrap",
-                          marginTop: 12,
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleRespond(row.partner_assignment_id, "accepted")
-                          }
-                          disabled={respondingId === row.partner_assignment_id}
+                      {isPending ? (
+                        <div
                           style={{
-                            border: `1px solid ${MR_THEME.colors.primary}`,
-                            background: MR_THEME.colors.primary,
-                            color: "#ffffff",
-                            borderRadius: MR_THEME.radius.control,
-                            padding: "8px 11px",
-                            fontSize: 12,
-                            fontWeight: 900,
-                            cursor:
-                              respondingId === row.partner_assignment_id
-                                ? "not-allowed"
-                                : "pointer",
-                            opacity:
-                              respondingId === row.partner_assignment_id ? 0.65 : 1,
+                            display: "grid",
+                            gridTemplateColumns: "1fr 1fr",
+                            gap: 8,
                           }}
                         >
-                          Accept
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRespond(row.partner_assignment_id, "accepted")
+                            }
+                            disabled={isActing}
+                            style={{
+                              border: `1px solid ${MR_THEME.colors.primary}`,
+                              background: MR_THEME.colors.primarySoft,
+                              color: MR_THEME.colors.primary,
+                              borderRadius: MR_THEME.radius.control,
+                              padding: "8px 10px",
+                              fontSize: 12,
+                              fontWeight: 950,
+                              cursor: isActing ? "not-allowed" : "pointer",
+                              opacity: isActing ? 0.65 : 1,
+                            }}
+                          >
+                            Accept
+                          </button>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleRespond(row.partner_assignment_id, "cancelled")
-                          }
-                          disabled={respondingId === row.partner_assignment_id}
-                          style={{
-                            border: `1px solid ${MR_THEME.colors.border}`,
-                            background: MR_THEME.colors.cardBgSoft,
-                            color: MR_THEME.colors.textSecondary,
-                            borderRadius: MR_THEME.radius.control,
-                            padding: "8px 11px",
-                            fontSize: 12,
-                            fontWeight: 900,
-                            cursor:
-                              respondingId === row.partner_assignment_id
-                                ? "not-allowed"
-                                : "pointer",
-                            opacity:
-                              respondingId === row.partner_assignment_id ? 0.65 : 1,
-                          }}
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    ) : null}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRespond(row.partner_assignment_id, "cancelled")
+                            }
+                            disabled={isActing}
+                            style={{
+                              border: `1px solid ${MR_THEME.colors.border}`,
+                              background: MR_THEME.colors.cardBgSoft,
+                              color: MR_THEME.colors.textSecondary,
+                              borderRadius: MR_THEME.radius.control,
+                              padding: "8px 10px",
+                              fontSize: 12,
+                              fontWeight: 950,
+                              cursor: isActing ? "not-allowed" : "pointer",
+                              opacity: isActing ? 0.65 : 1,
+                            }}
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      ) : null}
 
-                    {row.assignment_status === "accepted" ? (
-                      <div style={{ marginTop: 12 }}>
+                      {isAccepted ? (
                         <button
                           type="button"
                           onClick={() =>
                             handleAdvance(row.partner_assignment_id, "in_progress")
                           }
-                          disabled={respondingId === row.partner_assignment_id}
+                          disabled={isActing}
                           style={{
                             border: `1px solid ${MR_THEME.colors.primary}`,
-                            background: MR_THEME.colors.primary,
-                            color: "#ffffff",
+                            background: MR_THEME.colors.primarySoft,
+                            color: MR_THEME.colors.primary,
                             borderRadius: MR_THEME.radius.control,
-                            padding: "8px 11px",
+                            padding: "9px 12px",
                             fontSize: 12,
-                            fontWeight: 900,
-                            cursor:
-                              respondingId === row.partner_assignment_id
-                                ? "not-allowed"
-                                : "pointer",
-                            opacity:
-                              respondingId === row.partner_assignment_id ? 0.65 : 1,
+                            fontWeight: 950,
+                            cursor: isActing ? "not-allowed" : "pointer",
+                            opacity: isActing ? 0.65 : 1,
                           }}
                         >
                           Start work
                         </button>
-                      </div>
-                    ) : null}
+                      ) : null}
 
-                    {row.assignment_status === "in_progress" ? (
-                      <div style={{ marginTop: 12 }}>
+                      {isInProgress ? (
                         <button
                           type="button"
                           onClick={() =>
                             handleAdvance(row.partner_assignment_id, "completed")
                           }
-                          disabled={respondingId === row.partner_assignment_id}
+                          disabled={isActing}
                           style={{
                             border: "1px solid #111827",
                             background: "#111827",
                             color: "#ffffff",
                             borderRadius: MR_THEME.radius.control,
-                            padding: "8px 11px",
+                            padding: "9px 12px",
                             fontSize: 12,
-                            fontWeight: 900,
-                            cursor:
-                              respondingId === row.partner_assignment_id
-                                ? "not-allowed"
-                                : "pointer",
-                            opacity:
-                              respondingId === row.partner_assignment_id ? 0.65 : 1,
+                            fontWeight: 950,
+                            cursor: isActing ? "not-allowed" : "pointer",
+                            opacity: isActing ? 0.65 : 1,
+                            flex: isCompactLayout ? 1 : "initial",
                           }}
                         >
                           Mark completed
                         </button>
-                      </div>
-                    ) : null}
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              </div>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
       </div>
 
-      <div style={{ marginTop: 16 }}>
-        <Link
-          href="/work-orders"
-          style={{
-            color: MR_THEME.colors.primary,
-            fontWeight: 850,
-            textDecoration: "none",
-          }}
-        >
-          Back to Work Orders
-        </Link>
-      </div>
     </div>
   );
 }
