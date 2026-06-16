@@ -193,6 +193,38 @@ function cleanReportText(value: string) {
 
 const MAX_PARTNER_TECHNICAL_REPORT_PHOTOS = 24;
 
+function serializeTechnicalReportForm(
+  form: PartnerTechnicalServiceReportFormState
+) {
+  return JSON.stringify(form);
+}
+
+function technicalReportFormsEqual(
+  first: PartnerTechnicalServiceReportFormState,
+  second: PartnerTechnicalServiceReportFormState
+) {
+  return serializeTechnicalReportForm(first) === serializeTechnicalReportForm(second);
+}
+
+function parseStoredTechnicalReportDraft(value: string | null) {
+  if (!value) return null;
+
+  try {
+    const parsed = JSON.parse(value);
+    const form = parsed?.form ?? parsed;
+
+    if (!form || typeof form !== "object") return null;
+
+    return {
+      ...emptyTechnicalReportForm,
+      ...form,
+      hasPendingItems: Boolean(form.hasPendingItems),
+    } as PartnerTechnicalServiceReportFormState;
+  } catch {
+    return null;
+  }
+}
+
 function PartnerAssignedWorkOrderDetailInner() {
   const params = useParams<{ partnerAssignmentId: string }>();
   const partnerAssignmentId = params?.partnerAssignmentId;
@@ -218,9 +250,15 @@ function PartnerAssignedWorkOrderDetailInner() {
   const [updateBody, setUpdateBody] = useState("");
   const [message, setMessage] = useState("");
   const [isTechnicalReportOpen, setIsTechnicalReportOpen] = useState(false);
+  const [restoredTechnicalReportDraftKey, setRestoredTechnicalReportDraftKey] =
+    useState("");
 
   const updateDraftKey = partnerAssignmentId
     ? `mr_partner_assignment_update_draft_${partnerAssignmentId}`
+    : "";
+
+  const technicalReportDraftKey = partnerAssignmentId
+    ? `mr_partner_technical_report_draft_${partnerAssignmentId}`
     : "";
 
   const {
@@ -284,7 +322,27 @@ function PartnerAssignedWorkOrderDetailInner() {
       try {
         const report = await fetchPartnerTechnicalServiceReport(partnerAssignmentId);
         setTechnicalReport(report);
-        setTechnicalReportForm(reportToForm(report));
+
+        const savedForm = reportToForm(report);
+        const localDraftForm = parseStoredTechnicalReportDraft(
+          technicalReportDraftKey
+            ? window.localStorage.getItem(technicalReportDraftKey)
+            : null
+        );
+
+        if (
+          localDraftForm &&
+          !technicalReportFormsEqual(localDraftForm, savedForm)
+        ) {
+          setTechnicalReportForm(localDraftForm);
+          setIsTechnicalReportOpen(true);
+          setMessage((previous) =>
+            previous ||
+            "Unsaved technical report draft restored from this device."
+          );
+        } else {
+          setTechnicalReportForm(savedForm);
+        }
       } catch (reportError: any) {
         console.warn(
           "[PartnerAssignedWorkOrderDetail] technical report warning",
@@ -309,7 +367,7 @@ function PartnerAssignedWorkOrderDetailInner() {
     } finally {
       setLoading(false);
     }
-  }, [companyId, partnerAssignmentId]);
+  }, [companyId, partnerAssignmentId, technicalReportDraftKey]);
 
   useEffect(() => {
     if (!isLoadingCompany && companyId && partnerAssignmentId) {
@@ -567,6 +625,91 @@ function PartnerAssignedWorkOrderDetailInner() {
     hasEditableTechnicalReportStatus &&
     (canManageTechnicianAssignment || isCurrentAssignedTechnician);
 
+  const savedTechnicalReportForm = reportToForm(technicalReport);
+  const hasUnsavedTechnicalReportChanges =
+    canEditTechnicalReport &&
+    !technicalReportFormsEqual(technicalReportForm, savedTechnicalReportForm);
+
+  useEffect(() => {
+    if (
+      !technicalReportDraftKey ||
+      !row ||
+      loadingTechnicalReport ||
+      restoredTechnicalReportDraftKey === technicalReportDraftKey
+    ) {
+      return;
+    }
+
+    const draftForm = parseStoredTechnicalReportDraft(
+      window.localStorage.getItem(technicalReportDraftKey)
+    );
+
+    if (draftForm && !technicalReportFormsEqual(draftForm, savedTechnicalReportForm)) {
+      setTechnicalReportForm(draftForm);
+      setIsTechnicalReportOpen(true);
+      setMessage((previous) =>
+        previous || "Unsaved technical report draft restored from this device."
+      );
+    }
+
+    setRestoredTechnicalReportDraftKey(technicalReportDraftKey);
+  }, [
+    loadingTechnicalReport,
+    restoredTechnicalReportDraftKey,
+    row,
+    savedTechnicalReportForm,
+    technicalReportDraftKey,
+  ]);
+
+  useEffect(() => {
+    if (!hasUnsavedTechnicalReportChanges) return;
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [hasUnsavedTechnicalReportChanges]);
+
+  const persistTechnicalReportDraft = useCallback(
+    (form: PartnerTechnicalServiceReportFormState) => {
+      if (!technicalReportDraftKey) return;
+
+      try {
+        window.localStorage.setItem(
+          technicalReportDraftKey,
+          JSON.stringify({
+            form,
+            updatedAt: new Date().toISOString(),
+          })
+        );
+      } catch {
+        // Keep the form usable even if localStorage is unavailable.
+      }
+    },
+    [technicalReportDraftKey]
+  );
+
+  const updateTechnicalReportForm = useCallback(
+    (patch: Partial<PartnerTechnicalServiceReportFormState>) => {
+      setTechnicalReportForm((previous) => {
+        const next = {
+          ...previous,
+          ...patch,
+        };
+
+        persistTechnicalReportDraft(next);
+        return next;
+      });
+    },
+    [persistTechnicalReportDraft]
+  );
+
   const handleSaveTechnicalReport = useCallback(async () => {
     if (!partnerAssignmentId) return;
 
@@ -612,6 +755,12 @@ function PartnerAssignedWorkOrderDetailInner() {
 
       setTechnicalReport(savedReport);
       setTechnicalReportForm(reportToForm(savedReport));
+
+      if (technicalReportDraftKey) {
+        window.localStorage.removeItem(technicalReportDraftKey);
+        setRestoredTechnicalReportDraftKey("");
+      }
+
       await refreshTechnicalReportPhotos();
       setMessage("Technical service report saved.");
     } catch (error: any) {
@@ -619,7 +768,12 @@ function PartnerAssignedWorkOrderDetailInner() {
     } finally {
       setSavingTechnicalReport(false);
     }
-  }, [partnerAssignmentId, refreshTechnicalReportPhotos, technicalReportForm]);
+  }, [
+    partnerAssignmentId,
+    refreshTechnicalReportPhotos,
+    technicalReportDraftKey,
+    technicalReportForm,
+  ]);
 
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", paddingBottom: 32 }}>
@@ -1429,30 +1583,25 @@ function PartnerAssignedWorkOrderDetailInner() {
                 display: isTechnicalReportOpen ? "block" : "none",
               }}
             >
-              {!isTechnicalReportOpen ? (
-              <div
-                style={{
-                  border: `1px solid ${MR_THEME.colors.border}`,
-                  background: MR_THEME.colors.cardBgSoft,
-                  borderRadius: MR_THEME.radius.control,
-                  padding: 14,
-                  color: MR_THEME.colors.textSecondary,
-                  fontSize: 13,
-                  lineHeight: 1.5,
-                  fontWeight: 750,
-                }}
-              >
-                The technical report is collapsed to keep this page easier to scan.
-                Open it when you need to fill service details, attach evidence photos,
-                or review the saved report.
-              </div>
-            ) : null}
+              {hasUnsavedTechnicalReportChanges ? (
+                <div
+                  style={{
+                    background: "#fff7ed",
+                    border: `1px solid ${MR_THEME.colors.warning}`,
+                    borderRadius: MR_THEME.radius.control,
+                    color: MR_THEME.colors.textPrimary,
+                    fontSize: 13,
+                    fontWeight: 850,
+                    lineHeight: 1.5,
+                    marginBottom: 14,
+                    padding: 12,
+                  }}
+                >
+                  Unsaved draft is protected on this device. Use Save technical
+                  report to store it permanently.
+                </div>
+              ) : null}
 
-            <div
-              style={{
-                display: isTechnicalReportOpen ? "block" : "none",
-              }}
-            >
               {!canEditTechnicalReport ? (
               <div
                 style={{
@@ -1508,10 +1657,9 @@ function PartnerAssignedWorkOrderDetailInner() {
                 <select
                   value={technicalReportForm.serviceType}
                   onChange={(event) =>
-                    setTechnicalReportForm((previous) => ({
-                      ...previous,
+                    updateTechnicalReportForm({
                       serviceType: event.target.value as PartnerTechnicalServiceType | "",
-                    }))
+                    })
                   }
                   disabled={!canEditTechnicalReport || savingTechnicalReport}
                   style={{
@@ -1567,10 +1715,9 @@ function PartnerAssignedWorkOrderDetailInner() {
                       ] as string
                     }
                     onChange={(event) =>
-                      setTechnicalReportForm((previous) => ({
-                        ...previous,
+                      updateTechnicalReportForm({
                         [field]: event.target.value,
-                      }))
+                      } as Partial<PartnerTechnicalServiceReportFormState>)
                     }
                     disabled={!canEditTechnicalReport || savingTechnicalReport}
                     style={{
@@ -1628,10 +1775,9 @@ function PartnerAssignedWorkOrderDetailInner() {
                       ] as string
                     }
                     onChange={(event) =>
-                      setTechnicalReportForm((previous) => ({
-                        ...previous,
+                      updateTechnicalReportForm({
                         [field]: event.target.value,
-                      }))
+                      } as Partial<PartnerTechnicalServiceReportFormState>)
                     }
                     disabled={!canEditTechnicalReport || savingTechnicalReport}
                     rows={3}
@@ -1664,10 +1810,9 @@ function PartnerAssignedWorkOrderDetailInner() {
                 type="checkbox"
                 checked={technicalReportForm.hasPendingItems}
                 onChange={(event) =>
-                  setTechnicalReportForm((previous) => ({
-                    ...previous,
+                  updateTechnicalReportForm({
                     hasPendingItems: event.target.checked,
-                  }))
+                  })
                 }
                 disabled={!canEditTechnicalReport || savingTechnicalReport}
               />
@@ -1689,10 +1834,9 @@ function PartnerAssignedWorkOrderDetailInner() {
                 <textarea
                   value={technicalReportForm.pendingItemsNotes}
                   onChange={(event) =>
-                    setTechnicalReportForm((previous) => ({
-                      ...previous,
+                    updateTechnicalReportForm({
                       pendingItemsNotes: event.target.value,
-                    }))
+                    })
                   }
                   disabled={!canEditTechnicalReport || savingTechnicalReport}
                   rows={3}
@@ -1778,7 +1922,6 @@ function PartnerAssignedWorkOrderDetailInner() {
               >
                 {savingTechnicalReport ? "Saving..." : "Save technical report"}
               </button>
-            </div>
             </div>
             </div>
           </div>
