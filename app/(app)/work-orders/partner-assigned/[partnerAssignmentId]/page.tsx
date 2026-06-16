@@ -954,209 +954,364 @@ function PartnerAssignedWorkOrderDetailInner() {
           >
             <div
               style={{
-                marginBottom: 10,
-                color: MR_THEME.colors.textPrimary,
-                fontSize: 13,
-                fontWeight: 900,
-              }}
-            >
-              Partner execution timeline
-            </div>
-
-            <div
-              style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                gap: 10,
+                gap: 16,
               }}
             >
-              {[
-                ["Accepted", row.accepted_at],
-                ["Started", row.started_at],
-                ["Completed", row.completed_at],
-                ["Approved", row.approved_at],
-                ["Duration", formatExecutionDuration(row.started_at, row.completed_at)],
-              ].map(([label, value]) => (
+              <section>
                 <div
-                  key={label}
                   style={{
-                    border: `1px solid ${MR_THEME.colors.border}`,
-                    background: MR_THEME.colors.cardBg,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    marginBottom: 10,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: 950,
+                        marginBottom: 3,
+                      }}
+                    >
+                      Partner execution timeline
+                    </div>
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: 750,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      Track when the partner accepted, started, completed, and was approved.
+                    </div>
+                  </div>
+
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: MR_THEME.radius.pill,
+                      background: MR_THEME.colors.cardBg,
+                      border: `1px solid ${MR_THEME.colors.border}`,
+                      color: MR_THEME.colors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: 900,
+                      padding: "6px 10px",
+                      lineHeight: 1,
+                    }}
+                  >
+                    Duration: {formatExecutionDuration(row.started_at, row.completed_at)}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+                    gap: 8,
+                  }}
+                >
+                  {[
+                    ["Accepted", row.accepted_at],
+                    ["Started", row.started_at],
+                    ["Completed", row.completed_at],
+                    ["Approved", row.approved_at],
+                  ].map(([label, value]) => {
+                    const isDone = Boolean(value);
+
+                    return (
+                      <div
+                        key={label}
+                        style={{
+                          border: `1px solid ${isDone ? "#bbf7d0" : MR_THEME.colors.border}`,
+                          background: isDone ? "#f0fdf4" : MR_THEME.colors.cardBg,
+                          borderRadius: MR_THEME.radius.control,
+                          padding: "10px 11px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 7,
+                            marginBottom: 5,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: 999,
+                              background: isDone ? "#22c55e" : MR_THEME.colors.border,
+                              flexShrink: 0,
+                            }}
+                          />
+
+                          <div
+                            style={{
+                              color: MR_THEME.colors.textMuted,
+                              fontSize: 11,
+                              fontWeight: 950,
+                              textTransform: "uppercase",
+                              letterSpacing: "0.06em",
+                            }}
+                          >
+                            {label}
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            color: isDone
+                              ? MR_THEME.colors.textPrimary
+                              : MR_THEME.colors.textSecondary,
+                            fontSize: 13,
+                            fontWeight: 800,
+                            lineHeight: 1.35,
+                          }}
+                        >
+                          {formatDate(value, "—")}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  background: MR_THEME.colors.cardBg,
+                  borderRadius: MR_THEME.radius.card,
+                  padding: 14,
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    flexWrap: "wrap",
+                    marginBottom: 12,
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: 950,
+                        marginBottom: 3,
+                      }}
+                    >
+                      Internal technician
+                    </div>
+
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: 750,
+                        lineHeight: 1.4,
+                        maxWidth: 720,
+                      }}
+                    >
+                      {canManageTechnicianAssignment
+                        ? "Assign this partner work to one of your own team members. The provider can see the operational assignment, but cannot manage your technician."
+                        : "This partner work can only be assigned by your company owner or admin. As a technician, you can execute the work and complete the technical report only when it is assigned to you."}
+                    </div>
+                  </div>
+
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: MR_THEME.radius.pill,
+                      background: row.assigned_technician_id ? "#dcfce7" : MR_THEME.colors.cardBgSoft,
+                      color: row.assigned_technician_id ? "#15803d" : MR_THEME.colors.textSecondary,
+                      border: row.assigned_technician_id
+                        ? "1px solid #bbf7d0"
+                        : `1px solid ${MR_THEME.colors.border}`,
+                      fontSize: 11,
+                      fontWeight: 950,
+                      padding: "6px 10px",
+                      textTransform: "uppercase",
+                      lineHeight: 1,
+                    }}
+                  >
+                    {row.assigned_technician_id ? "Assigned" : "Unassigned"}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    padding: "12px 13px",
                     borderRadius: MR_THEME.radius.control,
-                    padding: 10,
+                    background: MR_THEME.colors.cardBgSoft,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    marginBottom: canManageTechnicianAssignment ? 12 : 0,
                   }}
                 >
                   <div
                     style={{
                       color: MR_THEME.colors.textMuted,
                       fontSize: 11,
-                      fontWeight: 900,
+                      fontWeight: 950,
                       textTransform: "uppercase",
                       letterSpacing: "0.06em",
                       marginBottom: 4,
                     }}
                   >
-                    {label}
+                    Current assignment
                   </div>
 
                   <div
                     style={{
                       color: MR_THEME.colors.textPrimary,
-                      fontSize: 13,
-                      fontWeight: 750,
+                      fontSize: 14,
+                      fontWeight: 900,
+                      lineHeight: 1.4,
                     }}
                   >
-                    {label === "Duration" ? value : formatDate(value, "—")}
+                    {row.assigned_technician_name || "Not assigned"}
+                    {row.assigned_technician_at ? (
+                      <span
+                        style={{
+                          color: MR_THEME.colors.textSecondary,
+                          fontWeight: 750,
+                        }}
+                      >
+                        {" "}
+                        · Assigned {formatDate(row.assigned_technician_at)}
+                      </span>
+                    ) : null}
+                    {!canManageTechnicianAssignment && isCurrentAssignedTechnician ? (
+                      <span
+                        style={{
+                          color: MR_THEME.colors.primary,
+                          fontWeight: 900,
+                        }}
+                      >
+                        {" "}
+                        · Assigned to you
+                      </span>
+                    ) : null}
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
 
-          <div
-            style={{
-              padding: 18,
-              borderBottom: `1px solid ${MR_THEME.colors.border}`,
-            }}
-          >
-            <h3 style={{ margin: "0 0 8px", color: MR_THEME.colors.textPrimary }}>
-              Internal technician
-            </h3>
+                {canManageTechnicianAssignment ? (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "minmax(220px, 1fr) auto auto",
+                      gap: 10,
+                      alignItems: "end",
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: "grid",
+                        gap: 6,
+                        fontSize: 13,
+                        fontWeight: 800,
+                        color: MR_THEME.colors.textPrimary,
+                      }}
+                    >
+                      Technician
+                      <select
+                        value={selectedTechnicianId}
+                        onChange={(event) => setSelectedTechnicianId(event.target.value)}
+                        disabled={assigningTechnician || technicians.length === 0}
+                        style={{
+                          minHeight: 40,
+                          borderRadius: MR_THEME.radius.control,
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          padding: "0 10px",
+                          color: MR_THEME.colors.textPrimary,
+                          background: "#ffffff",
+                          fontWeight: 700,
+                        }}
+                      >
+                        <option value="">
+                          {technicians.length === 0
+                            ? "No technicians available"
+                            : "Select technician"}
+                        </option>
+                        {technicians.map((technician) => (
+                          <option key={technician.user_id} value={technician.user_id}>
+                            {(technician.full_name || "Unnamed team member") +
+                              ` (${technician.role})`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-            <p
-              style={{
-                margin: "0 0 12px",
-                color: MR_THEME.colors.textSecondary,
-                fontSize: 13,
-                lineHeight: 1.5,
-              }}
-            >
-              {canManageTechnicianAssignment
-                ? "Assign this partner work to one of your own team members. The provider can see the operational assignment, but cannot manage your technician."
-                : "This partner work can only be assigned by your company owner or admin. As a technician, you can execute the work and complete the technical report only when it is assigned to you."}
-            </p>
+                    <button
+                      type="button"
+                      onClick={handleAssignTechnician}
+                      disabled={
+                        assigningTechnician ||
+                        !selectedTechnicianId ||
+                        selectedTechnicianId === (row.assigned_technician_id ?? "")
+                      }
+                      style={{
+                        border: `1px solid ${MR_THEME.colors.primary}`,
+                        background: MR_THEME.colors.primary,
+                        color: "#ffffff",
+                        borderRadius: MR_THEME.radius.control,
+                        padding: "9px 12px",
+                        fontSize: 13,
+                        fontWeight: 900,
+                        cursor:
+                          assigningTechnician ||
+                          !selectedTechnicianId ||
+                          selectedTechnicianId === (row.assigned_technician_id ?? "")
+                            ? "not-allowed"
+                            : "pointer",
+                        opacity:
+                          assigningTechnician ||
+                          !selectedTechnicianId ||
+                          selectedTechnicianId === (row.assigned_technician_id ?? "")
+                            ? 0.65
+                            : 1,
+                      }}
+                    >
+                      {assigningTechnician ? "Saving..." : "Assign"}
+                    </button>
 
-            {canManageTechnicianAssignment ? (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "minmax(220px, 1fr) auto auto",
-                  gap: 10,
-                  alignItems: "end",
-                }}
-              >
-              <label
-                style={{
-                  display: "grid",
-                  gap: 6,
-                  fontSize: 13,
-                  fontWeight: 800,
-                  color: MR_THEME.colors.textPrimary,
-                }}
-              >
-                Technician
-                <select
-                  value={selectedTechnicianId}
-                  onChange={(event) => setSelectedTechnicianId(event.target.value)}
-                  disabled={assigningTechnician || technicians.length === 0}
-                  style={{
-                    minHeight: 40,
-                    borderRadius: MR_THEME.radius.control,
-                    border: `1px solid ${MR_THEME.colors.border}`,
-                    padding: "0 10px",
-                    color: MR_THEME.colors.textPrimary,
-                    background: "#ffffff",
-                    fontWeight: 700,
-                  }}
-                >
-                  <option value="">
-                    {technicians.length === 0
-                      ? "No technicians available"
-                      : "Select technician"}
-                  </option>
-                  {technicians.map((technician) => (
-                    <option key={technician.user_id} value={technician.user_id}>
-                      {(technician.full_name || "Unnamed team member") +
-                        ` (${technician.role})`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <button
-                type="button"
-                onClick={handleAssignTechnician}
-                disabled={
-                  assigningTechnician ||
-                  !selectedTechnicianId ||
-                  selectedTechnicianId === (row.assigned_technician_id ?? "")
-                }
-                style={{
-                  border: `1px solid ${MR_THEME.colors.primary}`,
-                  background: MR_THEME.colors.primary,
-                  color: "#ffffff",
-                  borderRadius: MR_THEME.radius.control,
-                  padding: "9px 12px",
-                  fontSize: 13,
-                  fontWeight: 900,
-                  cursor:
-                    assigningTechnician ||
-                    !selectedTechnicianId ||
-                    selectedTechnicianId === (row.assigned_technician_id ?? "")
-                      ? "not-allowed"
-                      : "pointer",
-                  opacity:
-                    assigningTechnician ||
-                    !selectedTechnicianId ||
-                    selectedTechnicianId === (row.assigned_technician_id ?? "")
-                      ? 0.65
-                      : 1,
-                }}
-              >
-                {assigningTechnician ? "Saving..." : "Assign"}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleClearTechnician}
-                disabled={assigningTechnician || !row.assigned_technician_id}
-                style={{
-                  border: `1px solid ${MR_THEME.colors.border}`,
-                  background: MR_THEME.colors.cardBgSoft,
-                  color: MR_THEME.colors.textSecondary,
-                  borderRadius: MR_THEME.radius.control,
-                  padding: "9px 12px",
-                  fontSize: 13,
-                  fontWeight: 900,
-                  cursor:
-                    assigningTechnician || !row.assigned_technician_id
-                      ? "not-allowed"
-                      : "pointer",
-                  opacity: assigningTechnician || !row.assigned_technician_id ? 0.65 : 1,
-                }}
-              >
-                Clear
-              </button>
-              </div>
-            ) : null}
-
-            <div
-              style={{
-                marginTop: 12,
-                color: MR_THEME.colors.textSecondary,
-                fontSize: 13,
-              }}
-            >
-              Current assignment:{" "}
-              <strong style={{ color: MR_THEME.colors.textPrimary }}>
-                {row.assigned_technician_name || "Not assigned"}
-              </strong>
-              {row.assigned_technician_at ? (
-                <> · Assigned {formatDate(row.assigned_technician_at)}</>
-              ) : null}
-              {!canManageTechnicianAssignment && isCurrentAssignedTechnician ? (
-                <> · Assigned to you</>
-              ) : null}
+                    <button
+                      type="button"
+                      onClick={handleClearTechnician}
+                      disabled={assigningTechnician || !row.assigned_technician_id}
+                      style={{
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        background: MR_THEME.colors.cardBgSoft,
+                        color: MR_THEME.colors.textSecondary,
+                        borderRadius: MR_THEME.radius.control,
+                        padding: "9px 12px",
+                        fontSize: 13,
+                        fontWeight: 900,
+                        cursor:
+                          assigningTechnician || !row.assigned_technician_id
+                            ? "not-allowed"
+                            : "pointer",
+                        opacity: assigningTechnician || !row.assigned_technician_id ? 0.65 : 1,
+                      }}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                ) : null}
+              </section>
             </div>
           </div>
 
