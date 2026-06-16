@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import PartnerTechnicalReportPhotosSection from "../../components/PartnerTechnicalReportPhotosSection";
 import { CompanyGuard } from "../../../../components/CompanyGuard";
 import { useActiveCompany } from "../../../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../../../hooks/useAuthState";
+import { usePartnerTechnicalReportPhotos } from "../../hooks/usePartnerTechnicalReportPhotos";
 import {
   advanceWorkOrderPartnerAssignment,
   assignPartnerAssignmentTechnician,
@@ -189,6 +191,8 @@ function cleanReportText(value: string) {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+const MAX_PARTNER_TECHNICAL_REPORT_PHOTOS = 24;
+
 function PartnerAssignedWorkOrderDetailInner() {
   const params = useParams<{ partnerAssignmentId: string }>();
   const partnerAssignmentId = params?.partnerAssignmentId;
@@ -217,6 +221,24 @@ function PartnerAssignedWorkOrderDetailInner() {
   const updateDraftKey = partnerAssignmentId
     ? `mr_partner_assignment_update_draft_${partnerAssignmentId}`
     : "";
+
+  const {
+    photos: technicalReportPhotos,
+    activePhotoTab: technicalReportPhotoTab,
+    setActivePhotoTab: setTechnicalReportPhotoTab,
+    uploadingPhoto: uploadingTechnicalReportPhoto,
+    photoError: technicalReportPhotoError,
+    refreshPhotos: refreshTechnicalReportPhotos,
+    handlePhotoUpload: handleTechnicalReportPhotoUpload,
+    handleDeletePhoto: handleTechnicalReportPhotoDelete,
+    setSelectedPhotoId: setSelectedTechnicalReportPhotoId,
+  } = usePartnerTechnicalReportPhotos({
+    partnerAssignmentId: partnerAssignmentId ?? "",
+    partnerCompanyId: row?.partner_company_id ?? companyId,
+    reportId: technicalReport?.partner_technical_service_report_id ?? null,
+    userId: user?.id ?? null,
+    maxPhotosPerReport: MAX_PARTNER_TECHNICAL_REPORT_PHOTOS,
+  });
 
   const loadRow = useCallback(async () => {
     if (!companyId || !partnerAssignmentId) return;
@@ -293,6 +315,17 @@ function PartnerAssignedWorkOrderDetailInner() {
       loadRow();
     }
   }, [companyId, isLoadingCompany, loadRow, partnerAssignmentId]);
+
+  useEffect(() => {
+    if (technicalReport?.partner_technical_service_report_id) {
+      refreshTechnicalReportPhotos().catch((error) => {
+        console.warn(
+          "[PartnerAssignedWorkOrderDetail] technical report photos warning",
+          error
+        );
+      });
+    }
+  }, [refreshTechnicalReportPhotos, technicalReport?.partner_technical_service_report_id]);
 
   useEffect(() => {
     async function loadTechnicians() {
@@ -578,13 +611,14 @@ function PartnerAssignedWorkOrderDetailInner() {
 
       setTechnicalReport(savedReport);
       setTechnicalReportForm(reportToForm(savedReport));
+      await refreshTechnicalReportPhotos();
       setMessage("Technical service report saved.");
     } catch (error: any) {
       setMessage(error?.message ?? "Could not save technical service report.");
     } finally {
       setSavingTechnicalReport(false);
     }
-  }, [partnerAssignmentId, technicalReportForm]);
+  }, [partnerAssignmentId, refreshTechnicalReportPhotos, technicalReportForm]);
 
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", paddingBottom: 32 }}>
@@ -1392,6 +1426,19 @@ function PartnerAssignedWorkOrderDetailInner() {
                 />
               </label>
             ) : null}
+
+            <PartnerTechnicalReportPhotosSection
+              photos={technicalReportPhotos}
+              activePhotoTab={technicalReportPhotoTab}
+              setActivePhotoTab={setTechnicalReportPhotoTab}
+              onUploadPhoto={handleTechnicalReportPhotoUpload}
+              onDeletePhoto={handleTechnicalReportPhotoDelete}
+              onOpenPhoto={setSelectedTechnicalReportPhotoId}
+              maxPhotosPerReport={MAX_PARTNER_TECHNICAL_REPORT_PHOTOS}
+              disabled={!canEditTechnicalReport || !technicalReport}
+              uploadingPhoto={uploadingTechnicalReportPhoto}
+              photoError={technicalReportPhotoError}
+            />
 
             <div
               style={{
