@@ -217,6 +217,7 @@ function PartnerAssignedWorkOrderDetailInner() {
   const [updateType, setUpdateType] = useState<PartnerAssignmentUpdateType>("note");
   const [updateBody, setUpdateBody] = useState("");
   const [message, setMessage] = useState("");
+  const [isTechnicalReportOpen, setIsTechnicalReportOpen] = useState(false);
 
   const updateDraftKey = partnerAssignmentId
     ? `mr_partner_assignment_update_draft_${partnerAssignmentId}`
@@ -1353,24 +1354,106 @@ function PartnerAssignedWorkOrderDetailInner() {
                 </p>
               </div>
 
-              <span
+              <div
                 style={{
-                  borderRadius: 999,
-                  background: MR_THEME.colors.cardBgSoft,
-                  border: `1px solid ${MR_THEME.colors.border}`,
-                  color: MR_THEME.colors.textSecondary,
-                  fontSize: 11,
-                  fontWeight: 900,
-                  padding: "5px 8px",
-                  textTransform: "uppercase",
-                  whiteSpace: "nowrap",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  justifyContent: "flex-end",
                 }}
               >
-                {technicalReport?.status ?? "draft"}
-              </span>
+                <span
+                  style={{
+                    borderRadius: 999,
+                    background: MR_THEME.colors.cardBgSoft,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    color: MR_THEME.colors.textSecondary,
+                    fontSize: 11,
+                    fontWeight: 900,
+                    padding: "5px 8px",
+                    textTransform: "uppercase",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {technicalReport?.status ?? "draft"}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setIsTechnicalReportOpen((previous) => !previous)
+                  }
+                  style={{
+                    border: `1px solid ${MR_THEME.colors.primary}`,
+                    background: isTechnicalReportOpen
+                      ? MR_THEME.colors.cardBg
+                      : MR_THEME.colors.primary,
+                    color: isTechnicalReportOpen
+                      ? MR_THEME.colors.primary
+                      : "#ffffff",
+                    borderRadius: MR_THEME.radius.control,
+                    padding: "7px 11px",
+                    fontSize: 12,
+                    fontWeight: 900,
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {isTechnicalReportOpen ? "Hide report" : "Open report"}
+                </button>
+              </div>
             </div>
 
-            {!canEditTechnicalReport ? (
+            {!isTechnicalReportOpen ? (
+              <div
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  background: MR_THEME.colors.cardBgSoft,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: 14,
+                  color: MR_THEME.colors.textSecondary,
+                  fontSize: 13,
+                  lineHeight: 1.5,
+                  fontWeight: 750,
+                }}
+              >
+                The technical report is collapsed to keep this page easier to scan.
+                Open it when you need to fill service details, attach evidence photos,
+                or review the saved report.
+              </div>
+            ) : null}
+
+            <div
+              style={{
+                display: isTechnicalReportOpen ? "block" : "none",
+              }}
+            >
+              {!isTechnicalReportOpen ? (
+              <div
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  background: MR_THEME.colors.cardBgSoft,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: 14,
+                  color: MR_THEME.colors.textSecondary,
+                  fontSize: 13,
+                  lineHeight: 1.5,
+                  fontWeight: 750,
+                }}
+              >
+                The technical report is collapsed to keep this page easier to scan.
+                Open it when you need to fill service details, attach evidence photos,
+                or review the saved report.
+              </div>
+            ) : null}
+
+            <div
+              style={{
+                display: isTechnicalReportOpen ? "block" : "none",
+              }}
+            >
+              {!canEditTechnicalReport ? (
               <div
                 style={{
                   background: MR_THEME.colors.cardBgSoft,
@@ -1695,6 +1778,8 @@ function PartnerAssignedWorkOrderDetailInner() {
               >
                 {savingTechnicalReport ? "Saving..." : "Save technical report"}
               </button>
+            </div>
+            </div>
             </div>
           </div>
 
