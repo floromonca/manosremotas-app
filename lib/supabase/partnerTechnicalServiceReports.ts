@@ -51,6 +51,27 @@ export type PartnerTechnicalServiceReportRow = {
   updated_at: string;
 };
 
+export type PartnerTechnicalReportPhotoCategory =
+  | "before"
+  | "during"
+  | "after"
+  | "issue"
+  | "material"
+  | "other";
+
+export type PartnerTechnicalReportPhotoRow = {
+  photo_id: string;
+  partner_technical_service_report_id: string;
+  partner_assignment_id: string;
+  company_id: string;
+  partner_company_id: string;
+  uploaded_by: string;
+  category: PartnerTechnicalReportPhotoCategory;
+  file_url: string;
+  caption?: string | null;
+  created_at?: string | null;
+};
+
 export type UpsertPartnerTechnicalServiceReportInput = {
   partnerAssignmentId: string;
   serviceType?: PartnerTechnicalServiceType | null;
@@ -88,6 +109,23 @@ export async function fetchPartnerTechnicalServiceReport(
   }
 
   return (data?.[0] ?? null) as PartnerTechnicalServiceReportRow | null;
+}
+
+export async function fetchPartnerTechnicalReportPhotos(
+  partnerAssignmentId: string
+): Promise<PartnerTechnicalReportPhotoRow[]> {
+  const { data, error } = await supabase.rpc(
+    "get_partner_technical_service_report_photos",
+    {
+      p_partner_assignment_id: partnerAssignmentId,
+    }
+  );
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data ?? []) as PartnerTechnicalReportPhotoRow[];
 }
 
 export async function upsertPartnerTechnicalServiceReport(
