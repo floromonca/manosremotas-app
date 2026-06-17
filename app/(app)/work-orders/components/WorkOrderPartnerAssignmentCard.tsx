@@ -79,6 +79,37 @@ function getAssignmentStatusMeta(status: string) {
     }
 }
 
+function getProviderReviewMessage(status: string) {
+    switch (status) {
+        case "pending":
+            return "Waiting for the partner to accept or decline this work.";
+        case "accepted":
+            return "The partner accepted this work. Waiting for the partner to start execution.";
+        case "in_progress":
+            return "Partner execution is in progress. The partner can complete the technical report and evidence package.";
+        case "completed":
+            return "Partner work has been submitted. Review the partner package before approving.";
+        case "approved":
+            return "Partner work has been reviewed and approved by the provider.";
+        case "cancelled":
+            return "This partner assignment was cancelled.";
+        default:
+            return "Partner assignment status is available for review.";
+    }
+}
+
+function getTimelineDotStyle(isDone: boolean): React.CSSProperties {
+    return {
+        width: 10,
+        height: 10,
+        borderRadius: 999,
+        background: isDone ? MR_THEME.colors.success : MR_THEME.colors.borderStrong,
+        boxShadow: isDone ? "0 0 0 4px rgba(34, 197, 94, 0.12)" : "none",
+        flex: "0 0 auto",
+        marginTop: 4,
+    };
+}
+
 
 export default function WorkOrderPartnerAssignmentCard({
     providerCompanyId,
@@ -570,12 +601,74 @@ export default function WorkOrderPartnerAssignmentCard({
 
                                 <div
                                     style={{
-                                        color: MR_THEME.colors.textMuted,
-                                        fontSize: 12,
-                                        fontWeight: 700,
+                                        marginTop: 10,
+                                        border: `1px solid ${MR_THEME.colors.border}`,
+                                        borderRadius: 12,
+                                        background: MR_THEME.colors.cardBgSoft,
+                                        padding: 12,
                                     }}
                                 >
-                                    Assigned: {formatDate(assignment.assigned_at)}
+                                    <div
+                                        style={{
+                                            color: MR_THEME.colors.textPrimary,
+                                            fontSize: 13,
+                                            fontWeight: 850,
+                                            lineHeight: 1.45,
+                                            marginBottom: 10,
+                                        }}
+                                    >
+                                        {getProviderReviewMessage(assignment.assignment_status)}
+                                    </div>
+
+                                    <div
+                                        style={{
+                                            display: "grid",
+                                            gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))",
+                                            gap: 10,
+                                        }}
+                                    >
+                                        {[
+                                            ["Assigned", assignment.assigned_at],
+                                            ["Accepted", assignment.accepted_at],
+                                            ["Started", assignment.started_at],
+                                            ["Completed", assignment.completed_at],
+                                            ["Approved", assignment.approved_at],
+                                        ].map(([label, value]) => (
+                                            <div
+                                                key={label}
+                                                style={{
+                                                    display: "flex",
+                                                    gap: 8,
+                                                    alignItems: "flex-start",
+                                                }}
+                                            >
+                                                <span style={getTimelineDotStyle(Boolean(value))} />
+                                                <div>
+                                                    <div
+                                                        style={{
+                                                            color: MR_THEME.colors.textMuted,
+                                                            fontSize: 11,
+                                                            fontWeight: 900,
+                                                            textTransform: "uppercase",
+                                                            letterSpacing: "0.06em",
+                                                        }}
+                                                    >
+                                                        {label}
+                                                    </div>
+                                                    <div
+                                                        style={{
+                                                            color: MR_THEME.colors.textPrimary,
+                                                            fontSize: 12,
+                                                            fontWeight: 750,
+                                                            lineHeight: 1.35,
+                                                        }}
+                                                    >
+                                                        {formatDate(value as string | null)}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
 
                                 {(updatesByAssignmentId[assignment.partner_assignment_id] ?? []).length > 0 ? (
