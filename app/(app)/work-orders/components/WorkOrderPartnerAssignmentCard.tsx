@@ -885,6 +885,122 @@ export default function WorkOrderPartnerAssignmentCard({
                                                 ))}
                                             </div>
 
+                                            {partnerPhotos.length > 0 ? (
+                                                <div
+                                                    style={{
+                                                        marginTop: 12,
+                                                        display: "grid",
+                                                        gap: 12,
+                                                    }}
+                                                >
+                                                    <div
+                                                        style={{
+                                                            color: MR_THEME.colors.textPrimary,
+                                                            fontSize: 13,
+                                                            fontWeight: 900,
+                                                        }}
+                                                    >
+                                                        Partner photo evidence
+                                                    </div>
+
+                                                    {photoCategories
+                                                        .map((category) => ({
+                                                            category,
+                                                            photos: partnerPhotos.filter(
+                                                                (photo) => photo.category === category
+                                                            ),
+                                                        }))
+                                                        .filter((group) => group.photos.length > 0)
+                                                        .map((group) => (
+                                                            <div
+                                                                key={group.category}
+                                                                style={{
+                                                                    display: "grid",
+                                                                    gap: 8,
+                                                                }}
+                                                            >
+                                                                <div
+                                                                    style={{
+                                                                        color: MR_THEME.colors.textMuted,
+                                                                        fontSize: 11,
+                                                                        fontWeight: 900,
+                                                                        textTransform: "uppercase",
+                                                                        letterSpacing: "0.06em",
+                                                                    }}
+                                                                >
+                                                                    {group.category} · {group.photos.length}
+                                                                </div>
+
+                                                                <div
+                                                                    style={{
+                                                                        display: "grid",
+                                                                        gridTemplateColumns:
+                                                                            "repeat(auto-fill, minmax(120px, 1fr))",
+                                                                        gap: 10,
+                                                                    }}
+                                                                >
+                                                                    {group.photos.map((photo) => (
+                                                                        <a
+                                                                            key={photo.photo_id}
+                                                                            href={photo.file_url}
+                                                                            target="_blank"
+                                                                            rel="noreferrer"
+                                                                            style={{
+                                                                                display: "block",
+                                                                                border: `1px solid ${MR_THEME.colors.border}`,
+                                                                                borderRadius: 12,
+                                                                                overflow: "hidden",
+                                                                                background: MR_THEME.colors.cardBgSoft,
+                                                                                textDecoration: "none",
+                                                                            }}
+                                                                        >
+                                                                            <img
+                                                                                src={photo.file_url}
+                                                                                alt={`${group.category} partner evidence`}
+                                                                                style={{
+                                                                                    display: "block",
+                                                                                    width: "100%",
+                                                                                    aspectRatio: "4 / 3",
+                                                                                    objectFit: "cover",
+                                                                                    background: MR_THEME.colors.cardBgSoft,
+                                                                                }}
+                                                                            />
+                                                                            {photo.caption ? (
+                                                                                <div
+                                                                                    style={{
+                                                                                        padding: "7px 8px",
+                                                                                        color: MR_THEME.colors.textSecondary,
+                                                                                        fontSize: 11,
+                                                                                        fontWeight: 700,
+                                                                                        lineHeight: 1.35,
+                                                                                    }}
+                                                                                >
+                                                                                    {photo.caption}
+                                                                                </div>
+                                                                            ) : null}
+                                                                        </a>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                </div>
+                                            ) : (
+                                                <div
+                                                    style={{
+                                                        marginTop: 12,
+                                                        border: `1px dashed ${MR_THEME.colors.borderStrong}`,
+                                                        borderRadius: 12,
+                                                        background: MR_THEME.colors.cardBgSoft,
+                                                        padding: 12,
+                                                        color: MR_THEME.colors.textSecondary,
+                                                        fontSize: 12,
+                                                        fontWeight: 750,
+                                                    }}
+                                                >
+                                                    No partner photos have been uploaded yet.
+                                                </div>
+                                            )}
+
                                             <div
                                                 style={{
                                                     display: "flex",
