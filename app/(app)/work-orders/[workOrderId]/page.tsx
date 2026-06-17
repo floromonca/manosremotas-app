@@ -169,6 +169,7 @@ export default function WorkOrderDetailPage() {
         isAdmin &&
         hasPlanFeature(companyPlan, "work_report");
     const [wo, setWo] = useState<WorkOrder | null>(null);
+    const [hasActivePartnerAssignment, setHasActivePartnerAssignment] = useState(false);
     const [checkIns, setCheckIns] = useState<WorkOrderCheckIn[]>([]);
     const {
         photos,
@@ -1075,6 +1076,7 @@ export default function WorkOrderDetailPage() {
                                     providerCompanyId={wo.company_id}
                                     workOrderId={workOrderId}
                                     isAdmin={isAdmin}
+                                    onActiveAssignmentChange={setHasActivePartnerAssignment}
                                 />
                             ) : null}
 
@@ -1171,6 +1173,55 @@ export default function WorkOrderDetailPage() {
                                     invoiceStatus={invoiceStatus}
                                 />
                             </div>
+                            {hasActivePartnerAssignment ? (
+                                <section
+                                    style={{
+                                        border: `1px solid ${MR_THEME.colors.border}`,
+                                        borderRadius: 18,
+                                        background: "#f8fafc",
+                                        padding: 16,
+                                        boxShadow: "0 10px 24px rgba(15, 23, 42, 0.04)",
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            fontSize: 12,
+                                            fontWeight: 900,
+                                            color: MR_THEME.colors.textMuted,
+                                            textTransform: "uppercase",
+                                            letterSpacing: "0.08em",
+                                            marginBottom: 6,
+                                        }}
+                                    >
+                                        Partner execution active
+                                    </div>
+                                    <h2
+                                        style={{
+                                            margin: "0 0 6px",
+                                            fontSize: 17,
+                                            fontWeight: 900,
+                                            color: MR_THEME.colors.textPrimary,
+                                        }}
+                                    >
+                                        Review the partner package above
+                                    </h2>
+                                    <p
+                                        style={{
+                                            margin: 0,
+                                            color: MR_THEME.colors.textSecondary,
+                                            fontSize: 13,
+                                            lineHeight: 1.45,
+                                            maxWidth: 760,
+                                        }}
+                                    >
+                                        This Work Order is being executed by a partner. Partner report,
+                                        partner photo evidence, and approval are managed in Current
+                                        partner assignments. The normal provider photo evidence and
+                                        site report are not required for this partner-executed work.
+                                    </p>
+                                </section>
+                            ) : (
+                                <>
                             <WorkOrderPhotosSection
                                 photos={photos}
                                 activePhotoTab={activePhotoTab}
@@ -1362,6 +1413,8 @@ export default function WorkOrderDetailPage() {
                                 onChangeDraft={setSiteReportDraft}
                                 onSave={saveSiteReport}
                             />
+                                </>
+                            )}
 
 
                             <WorkOrderCheckInsSection checkIns={checkIns} />

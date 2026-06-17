@@ -23,6 +23,7 @@ type Props = {
     providerCompanyId: string;
     workOrderId: string;
     isAdmin: boolean;
+    onActiveAssignmentChange?: (hasActiveAssignment: boolean) => void;
 };
 
 function formatDate(value: string | null) {
@@ -121,6 +122,7 @@ export default function WorkOrderPartnerAssignmentCard({
     providerCompanyId,
     workOrderId,
     isAdmin,
+    onActiveAssignmentChange,
 }: Props) {
     const [partners, setPartners] = useState<ProviderPartnerCompanyRow[]>([]);
     const [assignments, setAssignments] = useState<WorkOrderPartnerAssignmentRow[]>([]);
@@ -219,6 +221,11 @@ export default function WorkOrderPartnerAssignmentCard({
 
             setPartners(nextPartners);
             setAssignments(nextAssignments);
+            onActiveAssignmentChange?.(
+                nextAssignments.some(
+                    (assignment) => assignment.assignment_status !== "cancelled"
+                )
+            );
 
             const nextUpdatesByAssignmentId: Record<string, PartnerAssignmentUpdateRow[]> = {};
             const nextReportsByAssignmentId: Record<string, PartnerTechnicalServiceReportRow | null> = {};
@@ -274,11 +281,12 @@ export default function WorkOrderPartnerAssignmentCard({
             setUpdatesByAssignmentId({});
             setReportsByAssignmentId({});
             setPhotosByAssignmentId({});
+            onActiveAssignmentChange?.(false);
             setMessage(error?.message ?? "Could not load partner assignments.");
         } finally {
             setLoading(false);
         }
-    }, [providerCompanyId, workOrderId, isAdmin]);
+    }, [providerCompanyId, workOrderId, isAdmin, onActiveAssignmentChange]);
 
     useEffect(() => {
         loadData();
