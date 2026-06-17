@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useActiveCompany } from "../../../hooks/useActiveCompany";
@@ -595,8 +596,34 @@ export default function CustomerRequestsPage() {
                     </p>
                   ) : null}
 
-                  <div style={{ color: MR_THEME.colors.textSecondary, fontSize: 12, fontWeight: 700 }}>
-                    Submitted: {formatDate(request.submitted_at)}
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div style={{ color: MR_THEME.colors.textSecondary, fontSize: 12, fontWeight: 700 }}>
+                      Submitted: {formatDate(request.submitted_at)}
+                    </div>
+
+                    <Link
+                      href={`/customer-requests/${request.customer_request_id}`}
+                      style={{
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        borderRadius: 999,
+                        background: "white",
+                        color: MR_THEME.colors.textPrimary,
+                        fontWeight: 800,
+                        fontSize: 13,
+                        padding: "8px 12px",
+                        textDecoration: "none",
+                      }}
+                    >
+                      Open Request
+                    </Link>
                   </div>
                 </article>
               ))}
