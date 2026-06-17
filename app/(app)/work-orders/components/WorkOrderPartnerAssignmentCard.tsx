@@ -139,6 +139,8 @@ export default function WorkOrderPartnerAssignmentCard({
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [approvingId, setApprovingId] = useState<string | null>(null);
+    const [expandedReportAssignmentId, setExpandedReportAssignmentId] =
+        useState<string | null>(null);
     const [message, setMessage] = useState("");
 
     const selectedPartner = useMemo(() => {
@@ -164,6 +166,37 @@ export default function WorkOrderPartnerAssignmentCard({
     function formatReportStatus(report: PartnerTechnicalServiceReportRow | null) {
         if (!report) return "Not started";
         return String(report.status ?? "draft").replaceAll("_", " ").toUpperCase();
+    }
+
+    function formatReportDetail(value: string | null | undefined) {
+        const normalized = String(value ?? "").trim();
+        return normalized || "—";
+    }
+
+    function getReportDetailRows(report: PartnerTechnicalServiceReportRow | null) {
+        if (!report) return [];
+
+        return [
+            ["Service type", report.service_type?.replaceAll("_", " ") ?? null],
+            ["Site name", report.site_name],
+            ["City", report.city],
+            ["Contact", report.contact_name],
+            ["Service area", report.service_area],
+            ["System serviced", report.system_serviced],
+            ["External ticket", report.external_ticket_number],
+            ["Initial condition", report.initial_operating_condition],
+            ["Reported alarm / failure / event", report.reported_alarm_failure_or_event],
+            ["Work performed", report.work_performed],
+            ["Diagnosis / cause", report.diagnosis_cause],
+            ["Corrective actions / solution", report.corrective_actions_solution],
+            ["Final condition", report.final_operating_condition],
+            ["Materials / tools / spare parts", report.materials_tools_spare_parts],
+            ["Observations / recommendations", report.observations_recommendations],
+            ["Performed by", report.performed_by],
+            ["Received by", report.received_by_name],
+            ["Pending items", report.has_pending_items ? "Yes" : "No"],
+            ["Pending items notes", report.pending_items_notes],
+        ];
     }
 
     const loadData = useCallback(async () => {
@@ -851,6 +884,111 @@ export default function WorkOrderPartnerAssignmentCard({
                                                     </div>
                                                 ))}
                                             </div>
+
+                                            <div
+                                                style={{
+                                                    display: "flex",
+                                                    justifyContent: "flex-end",
+                                                    marginTop: 12,
+                                                }}
+                                            >
+                                                <button
+                                                    type="button"
+                                                    disabled={!report}
+                                                    onClick={() =>
+                                                        setExpandedReportAssignmentId((current) =>
+                                                            current === assignment.partner_assignment_id
+                                                                ? null
+                                                                : assignment.partner_assignment_id
+                                                        )
+                                                    }
+                                                    style={{
+                                                        border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                                        background: report ? "#ffffff" : MR_THEME.colors.cardBgSoft,
+                                                        color: report
+                                                            ? MR_THEME.colors.textPrimary
+                                                            : MR_THEME.colors.textMuted,
+                                                        borderRadius: MR_THEME.radius.control,
+                                                        padding: "8px 11px",
+                                                        fontSize: 12,
+                                                        fontWeight: 900,
+                                                        cursor: report ? "pointer" : "not-allowed",
+                                                        opacity: report ? 1 : 0.65,
+                                                    }}
+                                                >
+                                                    {expandedReportAssignmentId === assignment.partner_assignment_id
+                                                        ? "Hide partner report"
+                                                        : "View partner report"}
+                                                </button>
+                                            </div>
+
+                                            {report &&
+                                            expandedReportAssignmentId ===
+                                                assignment.partner_assignment_id ? (
+                                                <div
+                                                    style={{
+                                                        marginTop: 12,
+                                                        borderTop: `1px solid ${MR_THEME.colors.border}`,
+                                                        paddingTop: 12,
+                                                    }}
+                                                >
+                                                    <div
+                                                        style={{
+                                                            color: MR_THEME.colors.textPrimary,
+                                                            fontSize: 13,
+                                                            fontWeight: 900,
+                                                            marginBottom: 8,
+                                                        }}
+                                                    >
+                                                        Partner technical report details
+                                                    </div>
+
+                                                    <div
+                                                        style={{
+                                                            display: "grid",
+                                                            gridTemplateColumns:
+                                                                "repeat(auto-fit, minmax(220px, 1fr))",
+                                                            gap: 8,
+                                                        }}
+                                                    >
+                                                        {getReportDetailRows(report).map(([label, value]) => (
+                                                            <div
+                                                                key={label}
+                                                                style={{
+                                                                    border: `1px solid ${MR_THEME.colors.border}`,
+                                                                    borderRadius: 10,
+                                                                    background: MR_THEME.colors.cardBgSoft,
+                                                                    padding: 10,
+                                                                }}
+                                                            >
+                                                                <div
+                                                                    style={{
+                                                                        color: MR_THEME.colors.textMuted,
+                                                                        fontSize: 10,
+                                                                        fontWeight: 900,
+                                                                        textTransform: "uppercase",
+                                                                        letterSpacing: "0.06em",
+                                                                        marginBottom: 4,
+                                                                    }}
+                                                                >
+                                                                    {label}
+                                                                </div>
+                                                                <div
+                                                                    style={{
+                                                                        color: MR_THEME.colors.textPrimary,
+                                                                        fontSize: 12,
+                                                                        fontWeight: 750,
+                                                                        lineHeight: 1.45,
+                                                                        whiteSpace: "pre-wrap",
+                                                                    }}
+                                                                >
+                                                                    {formatReportDetail(value)}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            ) : null}
                                         </div>
                                     );
                                 })()}
