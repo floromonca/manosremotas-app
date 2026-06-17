@@ -617,8 +617,11 @@ function PartnerAssignedWorkOrderDetailInner() {
   const isCurrentAssignedTechnician =
     !!user?.id && !!row?.assigned_technician_id && row.assigned_technician_id === user.id;
 
+  const requiresWorkStartBeforeReporting =
+    row?.assignment_status === "accepted";
+
   const hasEditableTechnicalReportStatus = row
-    ? ["accepted", "in_progress", "completed"].includes(row.assignment_status)
+    ? ["in_progress", "completed"].includes(row.assignment_status)
     : false;
 
   const canEditTechnicalReport =
@@ -1559,6 +1562,26 @@ function PartnerAssignedWorkOrderDetailInner() {
               </div>
             </div>
 
+            {requiresWorkStartBeforeReporting ? (
+              <div
+                style={{
+                  border: `1px solid ${MR_THEME.colors.warning}`,
+                  background: "#fff7ed",
+                  borderRadius: MR_THEME.radius.control,
+                  padding: 14,
+                  color: MR_THEME.colors.textPrimary,
+                  fontSize: 13,
+                  lineHeight: 1.5,
+                  fontWeight: 850,
+                  marginBottom: 12,
+                }}
+              >
+                Start work is required before completing this report. Press
+                <strong> Start work</strong> first; then the technical report,
+                evidence photos, and completion action will be available.
+              </div>
+            ) : null}
+
             {!isTechnicalReportOpen ? (
               <div
                 style={{
@@ -1615,10 +1638,16 @@ function PartnerAssignedWorkOrderDetailInner() {
                   padding: 12,
                 }}
               >
-                {!hasEditableTechnicalReportStatus ? (
+                {requiresWorkStartBeforeReporting ? (
                   <>
-                    This report can be edited while the partner work is accepted,
-                    in progress, or completed. Current status:{" "}
+                    Start this work order before reporting technical work. The
+                    technical report and photo evidence are unlocked after the
+                    work is in progress.
+                  </>
+                ) : !hasEditableTechnicalReportStatus ? (
+                  <>
+                    This report can be edited while the partner work is in
+                    progress or completed. Current status:{" "}
                     <strong style={{ color: MR_THEME.colors.textPrimary }}>
                       {statusLabel(row?.assignment_status)}
                     </strong>
