@@ -12,6 +12,12 @@ import {
     type ProviderPartnerCompanyRow,
     type WorkOrderPartnerAssignmentRow,
 } from "../../../../lib/supabase/partnerWorkOrders";
+import {
+    fetchPartnerTechnicalReportPhotos,
+    fetchPartnerTechnicalServiceReport,
+    type PartnerTechnicalReportPhotoRow,
+    type PartnerTechnicalServiceReportRow,
+} from "../../../../lib/supabase/partnerTechnicalServiceReports";
 
 type Props = {
     providerCompanyId: string;
@@ -121,6 +127,12 @@ export default function WorkOrderPartnerAssignmentCard({
     const [updatesByAssignmentId, setUpdatesByAssignmentId] = useState<
         Record<string, PartnerAssignmentUpdateRow[]>
     >({});
+    const [reportsByAssignmentId, setReportsByAssignmentId] = useState<
+        Record<string, PartnerTechnicalServiceReportRow | null>
+    >({});
+    const [photosByAssignmentId, setPhotosByAssignmentId] = useState<
+        Record<string, PartnerTechnicalReportPhotoRow[]>
+    >({});
     const [selectedRelationshipId, setSelectedRelationshipId] = useState("");
     const [scopeSummary, setScopeSummary] = useState("");
     const [partnerInstructions, setPartnerInstructions] = useState("");
@@ -132,6 +144,27 @@ export default function WorkOrderPartnerAssignmentCard({
     const selectedPartner = useMemo(() => {
         return partners.find((partner) => partner.relationship_id === selectedRelationshipId) ?? null;
     }, [partners, selectedRelationshipId]);
+
+    const photoCategories = [
+        "before",
+        "during",
+        "after",
+        "issue",
+        "material",
+        "other",
+    ] as const;
+
+    function getPhotoCategoryCount(
+        photos: PartnerTechnicalReportPhotoRow[],
+        category: (typeof photoCategories)[number]
+    ) {
+        return photos.filter((photo) => photo.category === category).length;
+    }
+
+    function formatReportStatus(report: PartnerTechnicalServiceReportRow | null) {
+        if (!report) return "Not started";
+        return String(report.status ?? "draft").replaceAll("_", " ").toUpperCase();
+    }
 
     const loadData = useCallback(async () => {
         if (!providerCompanyId || !workOrderId || !isAdmin) return;
@@ -155,21 +188,44 @@ export default function WorkOrderPartnerAssignmentCard({
             setAssignments(nextAssignments);
 
             const nextUpdatesByAssignmentId: Record<string, PartnerAssignmentUpdateRow[]> = {};
+            const nextReportsByAssignmentId: Record<string, PartnerTechnicalServiceReportRow | null> = {};
+            const nextPhotosByAssignmentId: Record<string, PartnerTechnicalReportPhotoRow[]> = {};
 
             await Promise.all(
                 nextAssignments.map(async (assignment) => {
-                    const updatesResult = await fetchPartnerAssignmentUpdates(
-                        assignment.partner_assignment_id
-                    );
+                    const partnerAssignmentId = assignment.partner_assignment_id;
 
-                    if (!updatesResult.error) {
-                        nextUpdatesByAssignmentId[assignment.partner_assignment_id] =
-                            (updatesResult.data ?? []) as PartnerAssignmentUpdateRow[];
+                    const [updatesResult, reportResult, photosResult] = await Promise.allSettled([
+                        fetchPartnerAssignmentUpdates(partnerAssignmentId),
+                        fetchPartnerTechnicalServiceReport(partnerAssignmentId),
+                        fetchPartnerTechnicalReportPhotos(partnerAssignmentId),
+                    ]);
+
+                    if (
+                        updatesResult.status === "fulfilled" &&
+                        !updatesResult.value.error
+                    ) {
+                        nextUpdatesByAssignmentId[partnerAssignmentId] =
+                            (updatesResult.value.data ?? []) as PartnerAssignmentUpdateRow[];
+                    }
+
+                    if (reportResult.status === "fulfilled") {
+                        nextReportsByAssignmentId[partnerAssignmentId] = reportResult.value;
+                    } else {
+                        nextReportsByAssignmentId[partnerAssignmentId] = null;
+                    }
+
+                    if (photosResult.status === "fulfilled") {
+                        nextPhotosByAssignmentId[partnerAssignmentId] = photosResult.value;
+                    } else {
+                        nextPhotosByAssignmentId[partnerAssignmentId] = [];
                     }
                 })
             );
 
             setUpdatesByAssignmentId(nextUpdatesByAssignmentId);
+            setReportsByAssignmentId(nextReportsByAssignmentId);
+            setPhotosByAssignmentId(nextPhotosByAssignmentId);
 
             setSelectedRelationshipId((current) => {
                 if (current && nextPartners.some((partner) => partner.relationship_id === current)) {
@@ -183,6 +239,8 @@ export default function WorkOrderPartnerAssignmentCard({
             setPartners([]);
             setAssignments([]);
             setUpdatesByAssignmentId({});
+            setReportsByAssignmentId({});
+            setPhotosByAssignmentId({});
             setMessage(error?.message ?? "Could not load partner assignments.");
         } finally {
             setLoading(false);
@@ -670,6 +728,132 @@ export default function WorkOrderPartnerAssignmentCard({
                                         ))}
                                     </div>
                                 </div>
+
+                                {(() => {
+                                    const report =
+                                        reportsByAssignmentId[assignment.partner_assignment_id] ?? null;
+                                    const partnerPhotos =
+                                        photosByAssignmentId[assignment.partner_assignment_id] ?? [];
+                                    const totalPhotos = partnerPhotos.length;
+
+                                    return (
+                                        <div
+                                            style={{
+                                                marginTop: 10,
+                                                border: `1px solid ${MR_THEME.colors.border}`,
+                                                borderRadius: 12,
+                                                background: "#ffffff",
+                                                padding: 12,
+                                            }}
+                                        >
+                                            <div
+                                                style={{
+                                                    display: "flex",
+                                                    justifyContent: "space-between",
+                                                    alignItems: "flex-start",
+                                                    gap: 10,
+                                                    flexWrap: "wrap",
+                                                    marginBottom: 10,
+                                                }}
+                                            >
+                                                <div>
+                                                    <div
+                                                        style={{
+                                                            color: MR_THEME.colors.textMuted,
+                                                            fontSize: 11,
+                                                            fontWeight: 900,
+                                                            textTransform: "uppercase",
+                                                            letterSpacing: "0.06em",
+                                                        }}
+                                                    >
+                                                        Partner package
+                                                    </div>
+                                                    <div
+                                                        style={{
+                                                            color: MR_THEME.colors.textPrimary,
+                                                            fontSize: 14,
+                                                            fontWeight: 900,
+                                                            marginTop: 2,
+                                                        }}
+                                                    >
+                                                        Technical report: {formatReportStatus(report)}
+                                                    </div>
+                                                </div>
+
+                                                <span
+                                                    style={{
+                                                        padding: "5px 9px",
+                                                        borderRadius: 999,
+                                                        background: totalPhotos > 0 ? "#dcfce7" : "#f3f4f6",
+                                                        color: totalPhotos > 0 ? "#166534" : MR_THEME.colors.textMuted,
+                                                        fontSize: 11,
+                                                        fontWeight: 900,
+                                                        textTransform: "uppercase",
+                                                        letterSpacing: "0.04em",
+                                                    }}
+                                                >
+                                                    {totalPhotos} partner photos
+                                                </span>
+                                            </div>
+
+                                            {report?.work_performed ? (
+                                                <div
+                                                    style={{
+                                                        color: MR_THEME.colors.textSecondary,
+                                                        fontSize: 12,
+                                                        lineHeight: 1.45,
+                                                        marginBottom: 10,
+                                                        whiteSpace: "pre-wrap",
+                                                    }}
+                                                >
+                                                    {report.work_performed}
+                                                </div>
+                                            ) : null}
+
+                                            <div
+                                                style={{
+                                                    display: "grid",
+                                                    gridTemplateColumns:
+                                                        "repeat(auto-fit, minmax(92px, 1fr))",
+                                                    gap: 8,
+                                                }}
+                                            >
+                                                {photoCategories.map((category) => (
+                                                    <div
+                                                        key={category}
+                                                        style={{
+                                                            border: `1px solid ${MR_THEME.colors.border}`,
+                                                            borderRadius: 10,
+                                                            background: MR_THEME.colors.cardBgSoft,
+                                                            padding: "8px 9px",
+                                                        }}
+                                                    >
+                                                        <div
+                                                            style={{
+                                                                color: MR_THEME.colors.textMuted,
+                                                                fontSize: 10,
+                                                                fontWeight: 900,
+                                                                textTransform: "uppercase",
+                                                                letterSpacing: "0.06em",
+                                                            }}
+                                                        >
+                                                            {category}
+                                                        </div>
+                                                        <div
+                                                            style={{
+                                                                color: MR_THEME.colors.textPrimary,
+                                                                fontSize: 14,
+                                                                fontWeight: 900,
+                                                            }}
+                                                        >
+                                                            {getPhotoCategoryCount(partnerPhotos, category)}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
 
                                 {(updatesByAssignmentId[assignment.partner_assignment_id] ?? []).length > 0 ? (
                                     <div style={{ marginTop: 10 }}>
