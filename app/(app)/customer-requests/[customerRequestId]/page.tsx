@@ -1,0 +1,749 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useActiveCompany } from "../../../../hooks/useActiveCompany";
+import { useAuthState } from "../../../../hooks/useAuthState";
+import { MR_THEME } from "../../../../lib/theme";
+import { supabase } from "../../../../lib/supabaseClient";
+import {
+  fetchCustomerRequestById,
+  updateCustomerRequestStatus,
+  updateCustomerRequestWorkOrderLink,
+  type CustomerRequestRow,
+  type CustomerRequestStatus,
+} from "../../../../lib/supabase/customerRequests";
+import { insertWorkOrder } from "../../../../lib/supabase/workOrders";
+
+const CUSTOMER_REQUEST_ACCESS_ROLES = ["owner", "admin", "office_staff", "viewer"];
+const CUSTOMER_REQUEST_WRITE_ROLES = ["owner", "admin", "office_staff"];
+
+function formatDateTime(value: string | null) {
+  if (!value) return "—";
+
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(value));
+  } catch {
+    return "—";
+  }
+}
+
+function statusLabel(status: string) {
+  return status.replaceAll("_", " ").toUpperCase();
+}
+
+function priorityLabel(priority: string) {
+  return priority.toUpperCase();
+}
+
+export default function CustomerRequestDetailPage() {
+  const router = useRouter();
+  const params = useParams();
+
+  const customerRequestId =
+    typeof params?.customerRequestId === "string"
+      ? params.customerRequestId
+      : Array.isArray(params?.customerRequestId)
+        ? params.customerRequestId[0]
+        : "";
+
+  const { user, authLoading } = useAuthState();
+  const { companyId, companyName, myRole, isLoadingCompany } = useActiveCompany();
+
+  const [request, setRequest] = useState<CustomerRequestRow | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [savingStatus, setSavingStatus] = useState<CustomerRequestStatus | null>(null);
+  const [creatingWorkOrder, setCreatingWorkOrder] = useState(false);
+  const [convertedWorkOrderNumber, setConvertedWorkOrderNumber] = useState<string | null>(null);
+  const [providerNotes, setProviderNotes] = useState("");
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [isCompactDesktop, setIsCompactDesktop] = useState(false);
+
+  const canAccessCustomerRequests = useMemo(() => {
+    return !!myRole && CUSTOMER_REQUEST_ACCESS_ROLES.includes(myRole);
+  }, [myRole]);
+
+  const canUpdateCustomerRequests = useMemo(() => {
+    return !!myRole && CUSTOMER_REQUEST_WRITE_ROLES.includes(myRole);
+  }, [myRole]);
+
+  const convertedWorkOrderLabel =
+    convertedWorkOrderNumber || request?.converted_work_order_id || "—";
+
+  const loadRequest = useCallback(async () => {
+    if (!customerRequestId) return;
+
+    setLoading(true);
+
+    try {
+      const { data, error } = await fetchCustomerRequestById(customerRequestId);
+
+      if (error) throw error;
+
+      const typedRequest = data as unknown as CustomerRequestRow;
+
+      setRequest(typedRequest);
+      setProviderNotes(typedRequest.provider_notes || "");
+      setRejectionReason(typedRequest.rejection_reason || "");
+
+      if (typedRequest.converted_work_order_id) {
+        const { data: workOrderRow, error: workOrderError } = await supabase
+          .from("work_orders")
+          .select("work_order_number")
+          .eq("work_order_id", typedRequest.converted_work_order_id)
+          .maybeSingle();
+
+        if (workOrderError) {
+          console.warn("Could not load converted Work Order number", workOrderError);
+          setConvertedWorkOrderNumber(null);
+        } else {
+          setConvertedWorkOrderNumber((workOrderRow as any)?.work_order_number ?? null);
+        }
+      } else {
+        setConvertedWorkOrderNumber(null);
+      }
+    } catch (error: any) {
+      console.error("Error loading customer request:", error);
+      alert(error.message || "Error loading customer request");
+      setRequest(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [customerRequestId]);
+
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!user) {
+      router.replace("/auth");
+      return;
+    }
+
+    if (isLoadingCompany) return;
+
+    if (!canAccessCustomerRequests) {
+      router.replace("/work-orders");
+      return;
+    }
+  }, [authLoading, user, isLoadingCompany, canAccessCustomerRequests, router]);
+
+  useEffect(() => {
+    if (!customerRequestId) return;
+    if (!canAccessCustomerRequests) return;
+
+    queueMicrotask(() => {
+      void loadRequest();
+    });
+  }, [customerRequestId, canAccessCustomerRequests, loadRequest]);
+
+  useEffect(() => {
+    const checkViewport = () => {
+      setIsCompactDesktop(window.innerWidth >= 900);
+    };
+
+    checkViewport();
+    window.addEventListener("resize", checkViewport);
+
+    return () => {
+      window.removeEventListener("resize", checkViewport);
+    };
+  }, []);
+
+  async function handleStatusUpdate(status: CustomerRequestStatus) {
+    if (!request) return;
+
+    setSavingStatus(status);
+
+    try {
+      const { data, error } = await updateCustomerRequestStatus(
+        request.customer_request_id,
+        status,
+        {
+          reviewed_by: user?.id || null,
+          provider_notes: providerNotes.trim() || null,
+          rejection_reason:
+            status === "rejected" ? rejectionReason.trim() || null : null,
+        },
+      );
+
+      if (error) throw error;
+
+      const updatedRequest = data as unknown as CustomerRequestRow;
+      setRequest(updatedRequest);
+      setProviderNotes(updatedRequest.provider_notes || "");
+      setRejectionReason(updatedRequest.rejection_reason || "");
+    } catch (error: any) {
+      console.error("Error updating customer request status:", error);
+      alert(error.message || "Error updating customer request status");
+    } finally {
+      setSavingStatus(null);
+    }
+  }
+
+  async function handleCreateWorkOrderFromRequest() {
+    if (!request) return;
+
+    if (request.converted_work_order_id) {
+      router.push(`/work-orders/${encodeURIComponent(request.converted_work_order_id)}`);
+      return;
+    }
+
+    if (request.status !== "accepted") {
+      alert("Accept the customer request before creating a Work Order.");
+      return;
+    }
+
+    setCreatingWorkOrder(true);
+
+    try {
+      const customerName =
+        request.customers?.name ||
+        request.customer_contact_name ||
+        null;
+
+      const serviceAddress =
+        request.locations?.address ||
+        request.service_address ||
+        null;
+
+      const { data: createdWorkOrder, error: createError } = await insertWorkOrder({
+        company_id: request.company_id || companyId,
+        customer_id: request.customer_id || null,
+        location_id: request.location_id || null,
+        customer_name: customerName,
+        customer_phone: request.customers?.phone || request.customer_contact_phone || null,
+        customer_email: request.customers?.email || request.customer_contact_email || null,
+        service_address: serviceAddress,
+        job_type: request.request_title,
+        description: request.request_description || request.request_title,
+        priority: request.priority || "medium",
+        scheduled_for: request.requested_for || null,
+        status: "new",
+      });
+
+      if (createError) throw createError;
+
+      const workOrderId = createdWorkOrder?.work_order_id;
+
+      if (!workOrderId) {
+        throw new Error("Work Order was created but no ID was returned.");
+      }
+
+      setConvertedWorkOrderNumber(createdWorkOrder?.work_order_number ?? null);
+
+      const { data: updatedRequest, error: linkError } =
+        await updateCustomerRequestWorkOrderLink(
+          request.customer_request_id,
+          workOrderId,
+        );
+
+      if (linkError) throw linkError;
+
+      setRequest(updatedRequest as unknown as CustomerRequestRow);
+      router.push(`/work-orders/${encodeURIComponent(workOrderId)}`);
+    } catch (error: any) {
+      console.error("Error creating Work Order from customer request:", error);
+      alert(error.message || "Error creating Work Order from customer request");
+    } finally {
+      setCreatingWorkOrder(false);
+    }
+  }
+
+  if (authLoading || isLoadingCompany) {
+    return (
+      <main
+        style={{
+          minHeight: "100vh",
+          background: MR_THEME.colors.appBg,
+          padding: "24px",
+        }}
+      >
+        <div style={{ color: MR_THEME.colors.textSecondary }}>
+          Loading customer request...
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background: MR_THEME.colors.appBg,
+        padding: isCompactDesktop ? "16px 20px 32px" : "24px",
+      }}
+    >
+      <div
+        style={{
+          maxWidth: 1180,
+          margin: "0 auto",
+          display: "grid",
+          gap: 16,
+        }}
+      >
+        <section
+          style={{
+            border: `1px solid ${MR_THEME.colors.border}`,
+            borderRadius: MR_THEME.radius.card,
+            background: MR_THEME.colors.cardBg,
+            boxShadow: MR_THEME.shadows.card,
+            padding: 16,
+            display: "grid",
+            gap: 12,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              gap: 12,
+              alignItems: "flex-start",
+              flexWrap: "wrap",
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontSize: 12,
+                  textTransform: "uppercase",
+                  letterSpacing: 1,
+                  color: MR_THEME.colors.primary,
+                  fontWeight: 800,
+                  marginBottom: 6,
+                }}
+              >
+                Customer Request Detail
+              </div>
+
+              <h1
+                style={{
+                  ...MR_THEME.typography.pageTitle,
+                  margin: 0,
+                  color: MR_THEME.colors.textPrimary,
+                }}
+              >
+                {request?.request_title || "Customer Request"}
+              </h1>
+
+              <div
+                style={{
+                  marginTop: 6,
+                  color: MR_THEME.colors.textSecondary,
+                  fontSize: 14,
+                  lineHeight: 1.5,
+                  fontWeight: 600,
+                }}
+              >
+                Review customer intake before creating a Work Order.
+                {companyName ? ` Active company: ${companyName}.` : ""}
+              </div>
+            </div>
+
+            <Link
+              href="/customer-requests"
+              style={{
+                border: `1px solid ${MR_THEME.colors.border}`,
+                borderRadius: 999,
+                background: "white",
+                color: MR_THEME.colors.textPrimary,
+                fontWeight: 800,
+                padding: "10px 14px",
+                textDecoration: "none",
+              }}
+            >
+              Back to Requests
+            </Link>
+          </div>
+        </section>
+
+        {loading ? (
+          <section
+            style={{
+              border: `1px solid ${MR_THEME.colors.border}`,
+              borderRadius: MR_THEME.radius.card,
+              background: MR_THEME.colors.cardBg,
+              boxShadow: MR_THEME.shadows.card,
+              padding: 16,
+              color: MR_THEME.colors.textSecondary,
+            }}
+          >
+            Loading request...
+          </section>
+        ) : !request ? (
+          <section
+            style={{
+              border: `1px solid ${MR_THEME.colors.border}`,
+              borderRadius: MR_THEME.radius.card,
+              background: MR_THEME.colors.cardBg,
+              boxShadow: MR_THEME.shadows.card,
+              padding: 16,
+              color: MR_THEME.colors.textSecondary,
+            }}
+          >
+            Customer request not found.
+          </section>
+        ) : (
+          <>
+            <section
+              style={{
+                border: `1px solid ${MR_THEME.colors.border}`,
+                borderRadius: MR_THEME.radius.card,
+                background: MR_THEME.colors.cardBg,
+                boxShadow: MR_THEME.shadows.card,
+                padding: 16,
+                display: "grid",
+                gap: 14,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div>
+                  <h2
+                    style={{
+                      margin: 0,
+                      color: MR_THEME.colors.textPrimary,
+                      fontSize: 20,
+                    }}
+                  >
+                    {request.request_title}
+                  </h2>
+
+                  <div
+                    style={{
+                      marginTop: 6,
+                      color: MR_THEME.colors.textSecondary,
+                      fontSize: 14,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {request.customers?.name || request.customer_contact_name || "No customer"} ·{" "}
+                    {request.locations?.label || request.site_label || request.service_address || "No location"}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <span
+                    style={{
+                      borderRadius: 999,
+                      background: "#EEF2FF",
+                      color: "#3730A3",
+                      fontSize: 12,
+                      fontWeight: 900,
+                      padding: "6px 8px",
+                    }}
+                  >
+                    {statusLabel(request.status)}
+                  </span>
+
+                  <span
+                    style={{
+                      borderRadius: 999,
+                      background: "#F8FAFC",
+                      color: MR_THEME.colors.textPrimary,
+                      border: `1px solid ${MR_THEME.colors.border}`,
+                      fontSize: 12,
+                      fontWeight: 900,
+                      padding: "6px 8px",
+                    }}
+                  >
+                    {priorityLabel(request.priority)}
+                  </span>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: isCompactDesktop ? "1fr 1fr" : "1fr",
+                  gap: 12,
+                }}
+              >
+                <InfoBlock label="Customer" value={request.customers?.name || request.customer_contact_name || "—"} />
+                <InfoBlock label="Location" value={request.locations?.label || request.site_label || "—"} />
+                <InfoBlock label="Service address" value={request.locations?.address || request.service_address || "—"} />
+                <InfoBlock label="Submitted" value={formatDateTime(request.submitted_at)} />
+                <InfoBlock label="Reviewed" value={formatDateTime(request.reviewed_at)} />
+                <InfoBlock label="Converted Work Order" value={convertedWorkOrderLabel} />
+              </div>
+
+              <div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 900,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.6,
+                    color: MR_THEME.colors.textMuted,
+                    marginBottom: 6,
+                  }}
+                >
+                  Description
+                </div>
+
+                <div
+                  style={{
+                    color: MR_THEME.colors.textPrimary,
+                    fontSize: 14,
+                    lineHeight: 1.6,
+                    whiteSpace: "pre-wrap",
+                  }}
+                >
+                  {request.request_description || "—"}
+                </div>
+              </div>
+            </section>
+
+            {canUpdateCustomerRequests ? (
+              <section
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.card,
+                  background: MR_THEME.colors.cardBg,
+                  boxShadow: MR_THEME.shadows.card,
+                  padding: 16,
+                  display: "grid",
+                  gap: 12,
+                }}
+              >
+                <h2
+                  style={{
+                    margin: 0,
+                    color: MR_THEME.colors.textPrimary,
+                    fontSize: 18,
+                  }}
+                >
+                  Provider Review
+                </h2>
+
+                <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
+                  Provider notes
+                  <textarea
+                    value={providerNotes}
+                    onChange={(event) => setProviderNotes(event.target.value)}
+                    rows={4}
+                    placeholder="Internal notes about this customer request..."
+                    style={{
+                      padding: 10,
+                      borderRadius: 10,
+                      border: `1px solid ${MR_THEME.colors.border}`,
+                      resize: "vertical",
+                    }}
+                  />
+                </label>
+
+                <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
+                  Rejection reason
+                  <textarea
+                    value={rejectionReason}
+                    onChange={(event) => setRejectionReason(event.target.value)}
+                    rows={3}
+                    placeholder="Only needed if the request is rejected..."
+                    style={{
+                      padding: 10,
+                      borderRadius: 10,
+                      border: `1px solid ${MR_THEME.colors.border}`,
+                      resize: "vertical",
+                    }}
+                  />
+                </label>
+
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <StatusButton
+                    label="Mark Under Review"
+                    disabled={!!savingStatus}
+                    loading={savingStatus === "under_review"}
+                    onClick={() => handleStatusUpdate("under_review")}
+                  />
+
+                  <StatusButton
+                    label="Accept"
+                    disabled={!!savingStatus}
+                    loading={savingStatus === "accepted"}
+                    onClick={() => handleStatusUpdate("accepted")}
+                  />
+
+                  <StatusButton
+                    label="Needs More Info"
+                    disabled={!!savingStatus}
+                    loading={savingStatus === "needs_more_info"}
+                    onClick={() => handleStatusUpdate("needs_more_info")}
+                  />
+
+                  <StatusButton
+                    label="Reject"
+                    disabled={!!savingStatus}
+                    loading={savingStatus === "rejected"}
+                    onClick={() => handleStatusUpdate("rejected")}
+                  />
+                </div>
+
+                <div
+                  style={{
+                    borderTop: `1px solid ${MR_THEME.colors.border}`,
+                    paddingTop: 12,
+                    display: "grid",
+                    gap: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 900,
+                      textTransform: "uppercase",
+                      letterSpacing: 0.6,
+                      color: MR_THEME.colors.textMuted,
+                    }}
+                  >
+                    Work Order conversion
+                  </div>
+
+                  <div
+                    style={{
+                      color: MR_THEME.colors.textSecondary,
+                      fontSize: 13,
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    Accept the customer request first, then create a Work Order for the provider team.
+                  </div>
+
+                  {request.converted_work_order_id ? (
+                    <Link
+                      href={`/work-orders/${encodeURIComponent(request.converted_work_order_id)}`}
+                      style={{
+                        display: "inline-flex",
+                        justifyContent: "center",
+                        alignItems: "center",
+                        width: "fit-content",
+                        border: `1px solid ${MR_THEME.colors.primary}`,
+                        borderRadius: 999,
+                        background: MR_THEME.colors.primary,
+                        color: "#ffffff",
+                        fontWeight: 900,
+                        padding: "10px 14px",
+                        textDecoration: "none",
+                      }}
+                    >
+                      Open converted Work Order{convertedWorkOrderNumber ? ` ${convertedWorkOrderNumber}` : ""}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleCreateWorkOrderFromRequest}
+                      disabled={creatingWorkOrder || request.status !== "accepted"}
+                      style={{
+                        border: `1px solid ${MR_THEME.colors.primary}`,
+                        borderRadius: 999,
+                        background:
+                          request.status === "accepted"
+                            ? MR_THEME.colors.primary
+                            : MR_THEME.colors.cardBgSoft,
+                        color:
+                          request.status === "accepted"
+                            ? "#ffffff"
+                            : MR_THEME.colors.textMuted,
+                        fontWeight: 900,
+                        padding: "10px 14px",
+                        cursor:
+                          creatingWorkOrder || request.status !== "accepted"
+                            ? "not-allowed"
+                            : "pointer",
+                        opacity: creatingWorkOrder ? 0.7 : 1,
+                        width: "fit-content",
+                      }}
+                    >
+                      {creatingWorkOrder ? "Creating Work Order..." : "Create Work Order"}
+                    </button>
+                  )}
+                </div>
+              </section>
+            ) : null}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function InfoBlock({ label, value }: { label: string; value: string }) {
+  return (
+    <div
+      style={{
+        border: `1px solid ${MR_THEME.colors.border}`,
+        borderRadius: MR_THEME.radius.control,
+        background: "#F8FAFC",
+        padding: 12,
+      }}
+    >
+      <div
+        style={{
+          fontSize: 12,
+          fontWeight: 900,
+          textTransform: "uppercase",
+          letterSpacing: 0.6,
+          color: MR_THEME.colors.textMuted,
+          marginBottom: 4,
+        }}
+      >
+        {label}
+      </div>
+
+      <div
+        style={{
+          color: MR_THEME.colors.textPrimary,
+          fontSize: 14,
+          fontWeight: 800,
+          lineHeight: 1.4,
+          wordBreak: "break-word",
+        }}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function StatusButton({
+  label,
+  disabled,
+  loading,
+  onClick,
+}: {
+  label: string;
+  disabled: boolean;
+  loading: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      style={{
+        border: `1px solid ${MR_THEME.colors.border}`,
+        borderRadius: 999,
+        background: "white",
+        color: MR_THEME.colors.textPrimary,
+        fontWeight: 800,
+        padding: "10px 14px",
+        cursor: disabled ? "not-allowed" : "pointer",
+        opacity: disabled ? 0.7 : 1,
+      }}
+    >
+      {loading ? "Saving..." : label}
+    </button>
+  );
+}
