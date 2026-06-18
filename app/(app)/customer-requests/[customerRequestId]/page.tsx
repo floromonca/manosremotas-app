@@ -9,9 +9,11 @@ import { MR_THEME } from "../../../../lib/theme";
 import {
   fetchCustomerRequestById,
   updateCustomerRequestStatus,
+  updateCustomerRequestWorkOrderLink,
   type CustomerRequestRow,
   type CustomerRequestStatus,
 } from "../../../../lib/supabase/customerRequests";
+import { insertWorkOrder } from "../../../../lib/supabase/workOrders";
 
 const CUSTOMER_REQUEST_ACCESS_ROLES = ["owner", "admin", "office_staff", "viewer"];
 const CUSTOMER_REQUEST_WRITE_ROLES = ["owner", "admin", "office_staff"];
@@ -57,6 +59,7 @@ export default function CustomerRequestDetailPage() {
   const [request, setRequest] = useState<CustomerRequestRow | null>(null);
   const [loading, setLoading] = useState(false);
   const [savingStatus, setSavingStatus] = useState<CustomerRequestStatus | null>(null);
+  const [creatingWorkOrder, setCreatingWorkOrder] = useState(false);
   const [providerNotes, setProviderNotes] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
   const [isCompactDesktop, setIsCompactDesktop] = useState(false);
@@ -159,6 +162,73 @@ export default function CustomerRequestDetailPage() {
       alert(error.message || "Error updating customer request status");
     } finally {
       setSavingStatus(null);
+    }
+  }
+
+  async function handleCreateWorkOrderFromRequest() {
+    if (!request) return;
+
+    if (request.converted_work_order_id) {
+      router.push(`/work-orders/${encodeURIComponent(request.converted_work_order_id)}`);
+      return;
+    }
+
+    if (request.status !== "accepted") {
+      alert("Accept the customer request before creating a Work Order.");
+      return;
+    }
+
+    setCreatingWorkOrder(true);
+
+    try {
+      const customerName =
+        request.customers?.name ||
+        request.customer_contact_name ||
+        null;
+
+      const serviceAddress =
+        request.locations?.address ||
+        request.service_address ||
+        null;
+
+      const { data: createdWorkOrder, error: createError } = await insertWorkOrder({
+        company_id: request.company_id || companyId,
+        customer_id: request.customer_id || null,
+        location_id: request.location_id || null,
+        customer_name: customerName,
+        customer_phone: request.customers?.phone || request.customer_contact_phone || null,
+        customer_email: request.customers?.email || request.customer_contact_email || null,
+        service_address: serviceAddress,
+        job_type: request.request_title,
+        description: request.request_description || request.request_title,
+        priority: request.priority || "medium",
+        scheduled_for: request.requested_for || null,
+        status: "new",
+      });
+
+      if (createError) throw createError;
+
+      const workOrderId = createdWorkOrder?.work_order_id;
+
+      if (!workOrderId) {
+        throw new Error("Work Order was created but no ID was returned.");
+      }
+
+      const { data: updatedRequest, error: linkError } =
+        await updateCustomerRequestWorkOrderLink(
+          request.customer_request_id,
+          workOrderId,
+        );
+
+      if (linkError) throw linkError;
+
+      setRequest(updatedRequest as unknown as CustomerRequestRow);
+      router.push(`/work-orders/${encodeURIComponent(workOrderId)}`);
+    } catch (error: any) {
+      console.error("Error creating Work Order from customer request:", error);
+      alert(error.message || "Error creating Work Order from customer request");
+    } finally {
+      setCreatingWorkOrder(false);
     }
   }
 
@@ -494,6 +564,86 @@ export default function CustomerRequestDetailPage() {
                     loading={savingStatus === "rejected"}
                     onClick={() => handleStatusUpdate("rejected")}
                   />
+                </div>
+
+                <div
+                  style={{
+                    borderTop: `1px solid ${MR_THEME.colors.border}`,
+                    paddingTop: 12,
+                    display: "grid",
+                    gap: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 900,
+                      textTransform: "uppercase",
+                      letterSpacing: 0.6,
+                      color: MR_THEME.colors.textMuted,
+                    }}
+                  >
+                    Work Order conversion
+                  </div>
+
+                  <div
+                    style={{
+                      color: MR_THEME.colors.textSecondary,
+                      fontSize: 13,
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    Accept the customer request first, then create a Work Order for the provider team.
+                  </div>
+
+                  {request.converted_work_order_id ? (
+                    <Link
+                      href={`/work-orders/${encodeURIComponent(request.converted_work_order_id)}`}
+                      style={{
+                        display: "inline-flex",
+                        justifyContent: "center",
+                        alignItems: "center",
+                        width: "fit-content",
+                        border: `1px solid ${MR_THEME.colors.primary}`,
+                        borderRadius: 999,
+                        background: MR_THEME.colors.primary,
+                        color: "#ffffff",
+                        fontWeight: 900,
+                        padding: "10px 14px",
+                        textDecoration: "none",
+                      }}
+                    >
+                      Open converted Work Order
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleCreateWorkOrderFromRequest}
+                      disabled={creatingWorkOrder || request.status !== "accepted"}
+                      style={{
+                        border: `1px solid ${MR_THEME.colors.primary}`,
+                        borderRadius: 999,
+                        background:
+                          request.status === "accepted"
+                            ? MR_THEME.colors.primary
+                            : MR_THEME.colors.cardBgSoft,
+                        color:
+                          request.status === "accepted"
+                            ? "#ffffff"
+                            : MR_THEME.colors.textMuted,
+                        fontWeight: 900,
+                        padding: "10px 14px",
+                        cursor:
+                          creatingWorkOrder || request.status !== "accepted"
+                            ? "not-allowed"
+                            : "pointer",
+                        opacity: creatingWorkOrder ? 0.7 : 1,
+                        width: "fit-content",
+                      }}
+                    >
+                      {creatingWorkOrder ? "Creating Work Order..." : "Create Work Order"}
+                    </button>
+                  )}
                 </div>
               </section>
             ) : null}
