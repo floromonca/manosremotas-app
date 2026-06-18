@@ -261,6 +261,58 @@ function PartnerAssignedWorkOrderDetailInner() {
     ? `mr_partner_technical_report_draft_${partnerAssignmentId}`
     : "";
 
+  const saveTechnicalReportDraftForPhotos = useCallback(async () => {
+    if (!partnerAssignmentId) return null;
+
+    const savedReport = await upsertPartnerTechnicalServiceReport({
+      partnerAssignmentId,
+      serviceType: technicalReportForm.serviceType || null,
+      siteName: cleanReportText(technicalReportForm.siteName),
+      city: cleanReportText(technicalReportForm.city),
+      contactName: cleanReportText(technicalReportForm.contactName),
+      serviceArea: cleanReportText(technicalReportForm.serviceArea),
+      systemServiced: cleanReportText(technicalReportForm.systemServiced),
+      externalTicketNumber: cleanReportText(
+        technicalReportForm.externalTicketNumber
+      ),
+      initialOperatingCondition: cleanReportText(
+        technicalReportForm.initialOperatingCondition
+      ),
+      reportedAlarmFailureOrEvent: cleanReportText(
+        technicalReportForm.reportedAlarmFailureOrEvent
+      ),
+      workPerformed: cleanReportText(technicalReportForm.workPerformed),
+      diagnosisCause: cleanReportText(technicalReportForm.diagnosisCause),
+      correctiveActionsSolution: cleanReportText(
+        technicalReportForm.correctiveActionsSolution
+      ),
+      finalOperatingCondition: cleanReportText(
+        technicalReportForm.finalOperatingCondition
+      ),
+      materialsToolsSpareParts: cleanReportText(
+        technicalReportForm.materialsToolsSpareParts
+      ),
+      observationsRecommendations: cleanReportText(
+        technicalReportForm.observationsRecommendations
+      ),
+      receivedByName: cleanReportText(technicalReportForm.receivedByName),
+      hasPendingItems: technicalReportForm.hasPendingItems,
+      pendingItemsNotes: cleanReportText(technicalReportForm.pendingItemsNotes),
+    });
+
+    setTechnicalReport(savedReport);
+    setTechnicalReportForm(reportToForm(savedReport));
+
+    if (technicalReportDraftKey) {
+      window.localStorage.removeItem(technicalReportDraftKey);
+      setRestoredTechnicalReportDraftKey("");
+    }
+
+    setMessage("Technical report draft created automatically for photo evidence.");
+
+    return savedReport.partner_technical_service_report_id;
+  }, [partnerAssignmentId, technicalReportDraftKey, technicalReportForm]);
+
   const {
     photos: technicalReportPhotos,
     activePhotoTab: technicalReportPhotoTab,
@@ -277,6 +329,7 @@ function PartnerAssignedWorkOrderDetailInner() {
     reportId: technicalReport?.partner_technical_service_report_id ?? null,
     userId: user?.id ?? null,
     maxPhotosPerReport: MAX_PARTNER_TECHNICAL_REPORT_PHOTOS,
+    ensureReportId: saveTechnicalReportDraftForPhotos,
   });
 
   const loadRow = useCallback(async () => {
@@ -1890,7 +1943,7 @@ function PartnerAssignedWorkOrderDetailInner() {
               onDeletePhoto={handleTechnicalReportPhotoDelete}
               onOpenPhoto={setSelectedTechnicalReportPhotoId}
               maxPhotosPerReport={MAX_PARTNER_TECHNICAL_REPORT_PHOTOS}
-              disabled={!canEditTechnicalReport || !technicalReport}
+              disabled={!canEditTechnicalReport}
               uploadingPhoto={uploadingTechnicalReportPhoto}
               photoError={technicalReportPhotoError}
             />

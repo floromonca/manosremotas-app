@@ -28,6 +28,7 @@ type UsePartnerTechnicalReportPhotosParams = {
   reportId: string | null;
   userId: string | null;
   maxPhotosPerReport: number;
+  ensureReportId?: () => Promise<string | null>;
 };
 
 export function usePartnerTechnicalReportPhotos({
@@ -36,6 +37,7 @@ export function usePartnerTechnicalReportPhotos({
   reportId,
   userId,
   maxPhotosPerReport,
+  ensureReportId,
 }: UsePartnerTechnicalReportPhotosParams) {
   const [photos, setPhotos] = useState<PartnerTechnicalReportPhoto[]>([]);
   const [activePhotoTab, setActivePhotoTab] =
@@ -162,8 +164,16 @@ export function usePartnerTechnicalReportPhotos({
       category: PartnerTechnicalReportPhotoCategory
     ) => {
       try {
-        if (!file || !partnerAssignmentId || !partnerCompanyId || !reportId || !userId) {
-          setPhotoError("Save the technical report before adding photos.");
+        if (!file || !partnerAssignmentId || !partnerCompanyId || !userId) {
+          setPhotoError("Start work before adding photos.");
+          return;
+        }
+
+        const effectiveReportId =
+          reportId ?? (ensureReportId ? await ensureReportId() : null);
+
+        if (!effectiveReportId) {
+          setPhotoError("Could not prepare the technical report for photos.");
           return;
         }
 
@@ -184,7 +194,7 @@ export function usePartnerTechnicalReportPhotos({
             : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
         const fileName = `${safeRandomId}.${ext}`;
-        const filePath = `partner-technical-service-reports/${partnerCompanyId}/${partnerAssignmentId}/${reportId}/${fileName}`;
+        const filePath = `partner-technical-service-reports/${partnerCompanyId}/${partnerAssignmentId}/${effectiveReportId}/${fileName}`;
 
         const { error: uploadError } = await supabase.storage
           .from("work-order-photos")
@@ -230,6 +240,7 @@ export function usePartnerTechnicalReportPhotos({
       photos.length,
       maxPhotosPerReport,
       refreshPhotos,
+      ensureReportId,
     ]
   );
 
