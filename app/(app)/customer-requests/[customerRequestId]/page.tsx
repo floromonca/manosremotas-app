@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../../hooks/useAuthState";
 import { MR_THEME } from "../../../../lib/theme";
+import { supabase } from "../../../../lib/supabaseClient";
 import {
   fetchCustomerRequestById,
   updateCustomerRequestStatus,
@@ -60,6 +61,7 @@ export default function CustomerRequestDetailPage() {
   const [loading, setLoading] = useState(false);
   const [savingStatus, setSavingStatus] = useState<CustomerRequestStatus | null>(null);
   const [creatingWorkOrder, setCreatingWorkOrder] = useState(false);
+  const [convertedWorkOrderNumber, setConvertedWorkOrderNumber] = useState<string | null>(null);
   const [providerNotes, setProviderNotes] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
   const [isCompactDesktop, setIsCompactDesktop] = useState(false);
@@ -71,6 +73,9 @@ export default function CustomerRequestDetailPage() {
   const canUpdateCustomerRequests = useMemo(() => {
     return !!myRole && CUSTOMER_REQUEST_WRITE_ROLES.includes(myRole);
   }, [myRole]);
+
+  const convertedWorkOrderLabel =
+    convertedWorkOrderNumber || request?.converted_work_order_id || "—";
 
   const loadRequest = useCallback(async () => {
     if (!customerRequestId) return;
@@ -87,6 +92,23 @@ export default function CustomerRequestDetailPage() {
       setRequest(typedRequest);
       setProviderNotes(typedRequest.provider_notes || "");
       setRejectionReason(typedRequest.rejection_reason || "");
+
+      if (typedRequest.converted_work_order_id) {
+        const { data: workOrderRow, error: workOrderError } = await supabase
+          .from("work_orders")
+          .select("work_order_number")
+          .eq("work_order_id", typedRequest.converted_work_order_id)
+          .maybeSingle();
+
+        if (workOrderError) {
+          console.warn("Could not load converted Work Order number", workOrderError);
+          setConvertedWorkOrderNumber(null);
+        } else {
+          setConvertedWorkOrderNumber((workOrderRow as any)?.work_order_number ?? null);
+        }
+      } else {
+        setConvertedWorkOrderNumber(null);
+      }
     } catch (error: any) {
       console.error("Error loading customer request:", error);
       alert(error.message || "Error loading customer request");
@@ -213,6 +235,8 @@ export default function CustomerRequestDetailPage() {
       if (!workOrderId) {
         throw new Error("Work Order was created but no ID was returned.");
       }
+
+      setConvertedWorkOrderNumber(createdWorkOrder?.work_order_number ?? null);
 
       const { data: updatedRequest, error: linkError } =
         await updateCustomerRequestWorkOrderLink(
@@ -452,7 +476,7 @@ export default function CustomerRequestDetailPage() {
                 <InfoBlock label="Service address" value={request.locations?.address || request.service_address || "—"} />
                 <InfoBlock label="Submitted" value={formatDateTime(request.submitted_at)} />
                 <InfoBlock label="Reviewed" value={formatDateTime(request.reviewed_at)} />
-                <InfoBlock label="Converted Work Order" value={request.converted_work_order_id || "—"} />
+                <InfoBlock label="Converted Work Order" value={convertedWorkOrderLabel} />
               </div>
 
               <div>
@@ -613,7 +637,7 @@ export default function CustomerRequestDetailPage() {
                         textDecoration: "none",
                       }}
                     >
-                      Open converted Work Order
+                      Open converted Work Order{convertedWorkOrderNumber ? ` ${convertedWorkOrderNumber}` : ""}
                     </Link>
                   ) : (
                     <button
