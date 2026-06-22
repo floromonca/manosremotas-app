@@ -1,0 +1,937 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useActiveCompany } from "../../../../hooks/useActiveCompany";
+import { useAuthState } from "../../../../hooks/useAuthState";
+import { MR_THEME } from "../../../../lib/theme";
+import {
+  fetchEstimateById,
+  insertEstimateItem,
+  recalculateEstimateTotals,
+  updateEstimateStatus,
+  type EstimatePriority,
+  type EstimateRow,
+  type EstimateStatus,
+} from "../../../../lib/supabase/estimates";
+
+const ESTIMATE_ACCESS_ROLES = ["owner", "admin", "office_staff", "viewer"];
+const ESTIMATE_WRITE_ROLES = ["owner", "admin", "office_staff"];
+
+function formatDateTime(value: string | null) {
+  if (!value) return "—";
+
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(value));
+  } catch {
+    return "—";
+  }
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "—";
+
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+    }).format(new Date(value));
+  } catch {
+    return "—";
+  }
+}
+
+function formatMoney(value: number | null | undefined) {
+  const amount = typeof value === "number" && Number.isFinite(value) ? value : 0;
+
+  return new Intl.NumberFormat("en-CA", {
+    style: "currency",
+    currency: "CAD",
+  }).format(amount);
+}
+
+function statusLabel(status: string) {
+  return status.replaceAll("_", " ").toUpperCase();
+}
+
+function priorityLabel(priority: EstimatePriority | string) {
+  return priority.toUpperCase();
+}
+
+function parseMoneyInput(value: string) {
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export default function EstimateDetailPage() {
+  const router = useRouter();
+  const params = useParams();
+
+  const estimateId =
+    typeof params?.estimateId === "string"
+      ? params.estimateId
+      : Array.isArray(params?.estimateId)
+        ? params.estimateId[0]
+        : "";
+
+  const { user, authLoading } = useAuthState();
+  const { companyName, myRole, isLoadingCompany } = useActiveCompany();
+
+  const [estimate, setEstimate] = useState<EstimateRow | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [savingStatus, setSavingStatus] = useState<EstimateStatus | null>(null);
+  const [savingItem, setSavingItem] = useState(false);
+  const [isCompactDesktop, setIsCompactDesktop] = useState(false);
+
+  const [newItemDescription, setNewItemDescription] = useState("");
+  const [newItemQuantity, setNewItemQuantity] = useState("1");
+  const [newItemUnit, setNewItemUnit] = useState("each");
+  const [newItemUnitPrice, setNewItemUnitPrice] = useState("0");
+  const [newItemTaxRate, setNewItemTaxRate] = useState("0");
+  const [newItemNotes, setNewItemNotes] = useState("");
+  const [rejectionReason, setRejectionReason] = useState("");
+
+  const canAccessEstimates = useMemo(() => {
+    return !!myRole && ESTIMATE_ACCESS_ROLES.includes(myRole);
+  }, [myRole]);
+
+  const canUpdateEstimates = useMemo(() => {
+    return !!myRole && ESTIMATE_WRITE_ROLES.includes(myRole);
+  }, [myRole]);
+
+  const estimateItems = useMemo(() => {
+    return [...(estimate?.estimate_items || [])].sort(
+      (a, b) => (a.item_order || 0) - (b.item_order || 0),
+    );
+  }, [estimate?.estimate_items]);
+
+  const nextItemOrder = estimateItems.length + 1;
+
+  const loadEstimate = useCallback(async () => {
+    if (!estimateId) return;
+
+    setLoading(true);
+
+    try {
+      const { data, error } = await fetchEstimateById(estimateId);
+
+      if (error) throw error;
+
+      const typedEstimate = data as unknown as EstimateRow;
+
+      setEstimate(typedEstimate);
+      setRejectionReason(typedEstimate.rejection_reason || "");
+    } catch (error: any) {
+      console.error("Error loading estimate:", error);
+      alert(error.message || "Error loading estimate");
+      setEstimate(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [estimateId]);
+
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!user) {
+      router.replace("/auth");
+      return;
+    }
+
+    if (isLoadingCompany) return;
+
+    if (!canAccessEstimates) {
+      router.replace("/work-orders");
+      return;
+    }
+  }, [authLoading, user, isLoadingCompany, canAccessEstimates, router]);
+
+  useEffect(() => {
+    if (!estimateId) return;
+    if (!canAccessEstimates) return;
+
+    queueMicrotask(() => {
+      void loadEstimate();
+    });
+  }, [estimateId, canAccessEstimates, loadEstimate]);
+
+  useEffect(() => {
+    const checkViewport = () => {
+      setIsCompactDesktop(window.innerWidth >= 900);
+    };
+
+    checkViewport();
+    window.addEventListener("resize", checkViewport);
+
+    return () => {
+      window.removeEventListener("resize", checkViewport);
+    };
+  }, []);
+
+  async function handleStatusUpdate(status: EstimateStatus) {
+    if (!estimate) return;
+
+    if (status === "rejected" && !rejectionReason.trim()) {
+      alert("Add a rejection reason before rejecting the estimate.");
+      return;
+    }
+
+    setSavingStatus(status);
+
+    try {
+      const { data, error } = await updateEstimateStatus(
+        estimate.estimate_id,
+        status,
+        {
+          sent_by: user?.id || null,
+          approved_by: user?.id || null,
+          rejected_by: user?.id || null,
+          rejection_reason: status === "rejected" ? rejectionReason.trim() : null,
+        },
+      );
+
+      if (error) throw error;
+
+      setEstimate(data as unknown as EstimateRow);
+    } catch (error: any) {
+      console.error("Error updating estimate status:", error);
+      alert(error.message || "Error updating estimate status");
+    } finally {
+      setSavingStatus(null);
+    }
+  }
+
+  async function handleAddItem() {
+    if (!estimate) return;
+
+    if (!newItemDescription.trim()) {
+      alert("Item description is required");
+      return;
+    }
+
+    setSavingItem(true);
+
+    try {
+      const { error } = await insertEstimateItem({
+        estimate_id: estimate.estimate_id,
+        item_order: nextItemOrder,
+        description: newItemDescription,
+        quantity: parseMoneyInput(newItemQuantity),
+        unit: newItemUnit || "each",
+        unit_price: parseMoneyInput(newItemUnitPrice),
+        tax_rate: parseMoneyInput(newItemTaxRate),
+        notes: newItemNotes || null,
+      });
+
+      if (error) throw error;
+
+      const { error: recalcError } = await recalculateEstimateTotals(
+        estimate.estimate_id,
+      );
+
+      if (recalcError) throw recalcError;
+
+      setNewItemDescription("");
+      setNewItemQuantity("1");
+      setNewItemUnit("each");
+      setNewItemUnitPrice("0");
+      setNewItemTaxRate("0");
+      setNewItemNotes("");
+
+      await loadEstimate();
+    } catch (error: any) {
+      console.error("Error adding estimate item:", error);
+      alert(error.message || "Error adding estimate item");
+    } finally {
+      setSavingItem(false);
+    }
+  }
+
+  if (authLoading || isLoadingCompany) {
+    return (
+      <main
+        style={{
+          minHeight: "100vh",
+          background: MR_THEME.colors.appBg,
+          padding: "24px",
+        }}
+      >
+        <div style={{ color: MR_THEME.colors.textSecondary }}>Loading estimate...</div>
+      </main>
+    );
+  }
+
+  if (!estimate && !loading) {
+    return (
+      <main
+        style={{
+          minHeight: "100vh",
+          background: MR_THEME.colors.appBg,
+          padding: "24px",
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 980,
+            margin: "0 auto",
+            background: MR_THEME.colors.cardBg,
+            border: `1px solid ${MR_THEME.colors.border}`,
+            borderRadius: MR_THEME.radius.card,
+            padding: 18,
+          }}
+        >
+          <Link href="/estimates" style={{ color: MR_THEME.colors.primary, fontWeight: 850 }}>
+            ← Back to estimates
+          </Link>
+          <h1 style={{ color: MR_THEME.colors.textPrimary }}>Estimate not found</h1>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background: MR_THEME.colors.appBg,
+        padding: isCompactDesktop ? "16px 20px 32px" : "24px",
+      }}
+    >
+      <div
+        style={{
+          maxWidth: 1180,
+          margin: "0 auto",
+          display: "grid",
+          gap: 16,
+        }}
+      >
+        <section
+          style={{
+            background: MR_THEME.colors.cardBg,
+            border: `1px solid ${MR_THEME.colors.border}`,
+            borderRadius: MR_THEME.radius.card,
+            padding: 18,
+            boxShadow: MR_THEME.shadows.card,
+            display: "grid",
+            gap: 14,
+          }}
+        >
+          <div>
+            <Link
+              href="/estimates"
+              style={{
+                color: MR_THEME.colors.primary,
+                fontWeight: 850,
+                textDecoration: "none",
+              }}
+            >
+              ← Back to estimates
+            </Link>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              gap: 14,
+              alignItems: "flex-start",
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 900,
+                  letterSpacing: 1,
+                  textTransform: "uppercase",
+                  color: MR_THEME.colors.textMuted,
+                  marginBottom: 4,
+                }}
+              >
+                Estimate detail
+              </div>
+              <h1
+                style={{
+                  margin: 0,
+                  color: MR_THEME.colors.textPrimary,
+                  fontSize: 28,
+                  lineHeight: "34px",
+                }}
+              >
+                {estimate?.title || "Estimate"}
+              </h1>
+              <p
+                style={{
+                  margin: "8px 0 0",
+                  color: MR_THEME.colors.textSecondary,
+                  maxWidth: 760,
+                  lineHeight: "22px",
+                }}
+              >
+                {estimate?.description || "No description provided."}
+              </p>
+              <div
+                style={{
+                  marginTop: 10,
+                  color: MR_THEME.colors.textMuted,
+                  fontSize: 13,
+                }}
+              >
+                Active company: <strong>{companyName || "—"}</strong>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gap: 8,
+                minWidth: 220,
+              }}
+            >
+              <div
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "10px 12px",
+                  background: MR_THEME.colors.cardBgSoft,
+                }}
+              >
+                <div style={{ fontSize: 12, color: MR_THEME.colors.textMuted, fontWeight: 900 }}>
+                  Status
+                </div>
+                <div style={{ color: MR_THEME.colors.textPrimary, fontWeight: 900 }}>
+                  {statusLabel(estimate?.status || "draft")}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "10px 12px",
+                  background: MR_THEME.colors.cardBgSoft,
+                }}
+              >
+                <div style={{ fontSize: 12, color: MR_THEME.colors.textMuted, fontWeight: 900 }}>
+                  Total
+                </div>
+                <div style={{ color: MR_THEME.colors.textPrimary, fontWeight: 950, fontSize: 20 }}>
+                  {formatMoney(estimate?.total_amount)}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section
+          style={{
+            display: "grid",
+            gridTemplateColumns: isCompactDesktop ? "1.2fr 0.8fr" : "1fr",
+            gap: 16,
+          }}
+        >
+          <div
+            style={{
+              background: MR_THEME.colors.cardBg,
+              border: `1px solid ${MR_THEME.colors.border}`,
+              borderRadius: MR_THEME.radius.card,
+              padding: 18,
+              boxShadow: MR_THEME.shadows.card,
+            }}
+          >
+            <h2
+              style={{
+                margin: 0,
+                color: MR_THEME.colors.textPrimary,
+                fontSize: 20,
+              }}
+            >
+              Customer and site
+            </h2>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: isCompactDesktop ? "1fr 1fr" : "1fr",
+                gap: 12,
+                marginTop: 14,
+              }}
+            >
+              {[
+                ["Customer", estimate?.customer_name || estimate?.customers?.name || "—"],
+                ["Email", estimate?.customer_email || estimate?.customers?.email || "—"],
+                ["Phone", estimate?.customer_phone || estimate?.customers?.phone || "—"],
+                ["Priority", priorityLabel(estimate?.priority || "medium")],
+                ["Site", estimate?.site_label || estimate?.locations?.label || "—"],
+                ["Address", estimate?.service_address || estimate?.locations?.address || "—"],
+                ["Valid until", formatDate(estimate?.valid_until || null)],
+                ["Created", formatDateTime(estimate?.created_at || null)],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  style={{
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderRadius: MR_THEME.radius.control,
+                    padding: "10px 12px",
+                    background: MR_THEME.colors.cardBgSoft,
+                  }}
+                >
+                  <div style={{ fontSize: 12, color: MR_THEME.colors.textMuted, fontWeight: 900 }}>
+                    {label}
+                  </div>
+                  <div style={{ color: MR_THEME.colors.textPrimary, fontWeight: 750 }}>
+                    {value}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div
+            style={{
+              background: MR_THEME.colors.cardBg,
+              border: `1px solid ${MR_THEME.colors.border}`,
+              borderRadius: MR_THEME.radius.card,
+              padding: 18,
+              boxShadow: MR_THEME.shadows.card,
+              display: "grid",
+              gap: 12,
+            }}
+          >
+            <h2
+              style={{
+                margin: 0,
+                color: MR_THEME.colors.textPrimary,
+                fontSize: 20,
+              }}
+            >
+              Estimate actions
+            </h2>
+
+            <p style={{ margin: 0, color: MR_THEME.colors.textSecondary, lineHeight: "21px" }}>
+              Send, approve, or reject the estimate. Conversion to Work Order will be added in the next step.
+            </p>
+
+            <textarea
+              value={rejectionReason}
+              onChange={(event) => setRejectionReason(event.target.value)}
+              placeholder="Rejection reason, required only when rejecting."
+              rows={3}
+              disabled={!canUpdateEstimates}
+              style={{
+                border: `1px solid ${MR_THEME.colors.border}`,
+                borderRadius: MR_THEME.radius.control,
+                padding: "10px 12px",
+                background: MR_THEME.colors.cardBg,
+                color: MR_THEME.colors.textPrimary,
+                resize: "vertical",
+              }}
+            />
+
+            <div style={{ display: "grid", gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => void handleStatusUpdate("sent")}
+                disabled={!canUpdateEstimates || savingStatus !== null}
+                style={{
+                  border: "none",
+                  borderRadius: MR_THEME.radius.control,
+                  background: MR_THEME.colors.primary,
+                  color: "white",
+                  fontWeight: 900,
+                  padding: "10px 14px",
+                  cursor: !canUpdateEstimates || savingStatus ? "not-allowed" : "pointer",
+                  opacity: !canUpdateEstimates || savingStatus ? 0.7 : 1,
+                }}
+              >
+                {savingStatus === "sent" ? "Sending..." : "Mark as Sent"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleStatusUpdate("approved")}
+                disabled={!canUpdateEstimates || savingStatus !== null}
+                style={{
+                  border: "none",
+                  borderRadius: MR_THEME.radius.control,
+                  background: MR_THEME.colors.success,
+                  color: "white",
+                  fontWeight: 900,
+                  padding: "10px 14px",
+                  cursor: !canUpdateEstimates || savingStatus ? "not-allowed" : "pointer",
+                  opacity: !canUpdateEstimates || savingStatus ? 0.7 : 1,
+                }}
+              >
+                {savingStatus === "approved" ? "Approving..." : "Approve Estimate"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleStatusUpdate("rejected")}
+                disabled={!canUpdateEstimates || savingStatus !== null}
+                style={{
+                  border: "none",
+                  borderRadius: MR_THEME.radius.control,
+                  background: MR_THEME.colors.danger,
+                  color: "white",
+                  fontWeight: 900,
+                  padding: "10px 14px",
+                  cursor: !canUpdateEstimates || savingStatus ? "not-allowed" : "pointer",
+                  opacity: !canUpdateEstimates || savingStatus ? 0.7 : 1,
+                }}
+              >
+                {savingStatus === "rejected" ? "Rejecting..." : "Reject Estimate"}
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section
+          style={{
+            background: MR_THEME.colors.cardBg,
+            border: `1px solid ${MR_THEME.colors.border}`,
+            borderRadius: MR_THEME.radius.card,
+            padding: 18,
+            boxShadow: MR_THEME.shadows.card,
+            display: "grid",
+            gap: 14,
+          }}
+        >
+          <div>
+            <h2
+              style={{
+                margin: 0,
+                color: MR_THEME.colors.textPrimary,
+                fontSize: 20,
+              }}
+            >
+              Add estimate item
+            </h2>
+            <p
+              style={{
+                margin: "6px 0 0",
+                color: MR_THEME.colors.textSecondary,
+                fontSize: 14,
+              }}
+            >
+              Add scope and price items. Totals are recalculated after each item.
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: isCompactDesktop ? "2fr 0.6fr 0.7fr 0.8fr 0.7fr" : "1fr",
+              gap: 12,
+            }}
+          >
+            <label style={{ display: "grid", gap: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
+                Description
+              </span>
+              <input
+                value={newItemDescription}
+                onChange={(event) => setNewItemDescription(event.target.value)}
+                placeholder="Bathtub replacement"
+                disabled={!canUpdateEstimates}
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "10px 12px",
+                  background: MR_THEME.colors.cardBg,
+                  color: MR_THEME.colors.textPrimary,
+                }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
+                Qty
+              </span>
+              <input
+                value={newItemQuantity}
+                onChange={(event) => setNewItemQuantity(event.target.value)}
+                disabled={!canUpdateEstimates}
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "10px 12px",
+                  background: MR_THEME.colors.cardBg,
+                  color: MR_THEME.colors.textPrimary,
+                }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
+                Unit
+              </span>
+              <input
+                value={newItemUnit}
+                onChange={(event) => setNewItemUnit(event.target.value)}
+                disabled={!canUpdateEstimates}
+                placeholder="each, m², ft"
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "10px 12px",
+                  background: MR_THEME.colors.cardBg,
+                  color: MR_THEME.colors.textPrimary,
+                }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
+                Unit price
+              </span>
+              <input
+                value={newItemUnitPrice}
+                onChange={(event) => setNewItemUnitPrice(event.target.value)}
+                disabled={!canUpdateEstimates}
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "10px 12px",
+                  background: MR_THEME.colors.cardBg,
+                  color: MR_THEME.colors.textPrimary,
+                }}
+              />
+            </label>
+
+            <label style={{ display: "grid", gap: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
+                Tax rate
+              </span>
+              <input
+                value={newItemTaxRate}
+                onChange={(event) => setNewItemTaxRate(event.target.value)}
+                disabled={!canUpdateEstimates}
+                placeholder="0.13"
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "10px 12px",
+                  background: MR_THEME.colors.cardBg,
+                  color: MR_THEME.colors.textPrimary,
+                }}
+              />
+            </label>
+          </div>
+
+          <label style={{ display: "grid", gap: 6 }}>
+            <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
+              Notes
+            </span>
+            <textarea
+              value={newItemNotes}
+              onChange={(event) => setNewItemNotes(event.target.value)}
+              rows={2}
+              disabled={!canUpdateEstimates}
+              placeholder="Optional item notes."
+              style={{
+                border: `1px solid ${MR_THEME.colors.border}`,
+                borderRadius: MR_THEME.radius.control,
+                padding: "10px 12px",
+                background: MR_THEME.colors.cardBg,
+                color: MR_THEME.colors.textPrimary,
+                resize: "vertical",
+              }}
+            />
+          </label>
+
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              onClick={handleAddItem}
+              disabled={!canUpdateEstimates || savingItem}
+              style={{
+                border: "none",
+                borderRadius: MR_THEME.radius.control,
+                background: MR_THEME.colors.primary,
+                color: "white",
+                fontWeight: 900,
+                padding: "10px 14px",
+                cursor: !canUpdateEstimates || savingItem ? "not-allowed" : "pointer",
+                opacity: !canUpdateEstimates || savingItem ? 0.7 : 1,
+              }}
+            >
+              {savingItem ? "Adding..." : "Add Item"}
+            </button>
+          </div>
+        </section>
+
+        <section
+          style={{
+            background: MR_THEME.colors.cardBg,
+            border: `1px solid ${MR_THEME.colors.border}`,
+            borderRadius: MR_THEME.radius.card,
+            boxShadow: MR_THEME.shadows.card,
+            overflow: "hidden",
+          }}
+        >
+          <div
+            style={{
+              padding: "14px 16px",
+              borderBottom: `1px solid ${MR_THEME.colors.border}`,
+              display: "flex",
+              justifyContent: "space-between",
+              gap: 12,
+              alignItems: "center",
+            }}
+          >
+            <div>
+              <h2
+                style={{
+                  margin: 0,
+                  color: MR_THEME.colors.textPrimary,
+                  fontSize: 18,
+                }}
+              >
+                Estimate items
+              </h2>
+              <p
+                style={{
+                  margin: "4px 0 0",
+                  color: MR_THEME.colors.textMuted,
+                  fontSize: 13,
+                }}
+              >
+                {estimateItems.length} items
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void loadEstimate()}
+              disabled={loading}
+              style={{
+                border: `1px solid ${MR_THEME.colors.border}`,
+                borderRadius: MR_THEME.radius.control,
+                background: MR_THEME.colors.cardBg,
+                color: MR_THEME.colors.textPrimary,
+                fontWeight: 850,
+                padding: "8px 12px",
+                cursor: loading ? "not-allowed" : "pointer",
+              }}
+            >
+              Refresh
+            </button>
+          </div>
+
+          {estimateItems.length === 0 ? (
+            <div
+              style={{
+                padding: 22,
+                color: MR_THEME.colors.textSecondary,
+              }}
+            >
+              No items yet.
+            </div>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table
+                style={{
+                  width: "100%",
+                  borderCollapse: "collapse",
+                  minWidth: 900,
+                }}
+              >
+                <thead>
+                  <tr style={{ background: MR_THEME.colors.cardBgSoft }}>
+                    {["Item", "Qty", "Unit", "Unit price", "Tax", "Total"].map((heading) => (
+                      <th
+                        key={heading}
+                        style={{
+                          textAlign: "left",
+                          padding: "10px 12px",
+                          fontSize: 12,
+                          letterSpacing: 0.7,
+                          textTransform: "uppercase",
+                          color: MR_THEME.colors.textMuted,
+                          borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                        }}
+                      >
+                        {heading}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {estimateItems.map((item) => (
+                    <tr key={item.estimate_item_id}>
+                      <td
+                        style={{
+                          padding: "12px",
+                          borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                          color: MR_THEME.colors.textPrimary,
+                          fontWeight: 850,
+                        }}
+                      >
+                        {item.description}
+                        {item.notes && (
+                          <div style={{ marginTop: 3, color: MR_THEME.colors.textMuted, fontSize: 12 }}>
+                            {item.notes}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ padding: "12px", borderBottom: `1px solid ${MR_THEME.colors.border}` }}>
+                        {item.quantity}
+                      </td>
+                      <td style={{ padding: "12px", borderBottom: `1px solid ${MR_THEME.colors.border}` }}>
+                        {item.unit}
+                      </td>
+                      <td style={{ padding: "12px", borderBottom: `1px solid ${MR_THEME.colors.border}` }}>
+                        {formatMoney(item.unit_price)}
+                      </td>
+                      <td style={{ padding: "12px", borderBottom: `1px solid ${MR_THEME.colors.border}` }}>
+                        {formatMoney(item.tax_amount)}
+                      </td>
+                      <td
+                        style={{
+                          padding: "12px",
+                          borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                          color: MR_THEME.colors.textPrimary,
+                          fontWeight: 900,
+                        }}
+                      >
+                        {formatMoney(item.total_amount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              gap: 14,
+              padding: 16,
+              borderTop: `1px solid ${MR_THEME.colors.border}`,
+              background: MR_THEME.colors.cardBgSoft,
+              color: MR_THEME.colors.textPrimary,
+              fontWeight: 900,
+            }}
+          >
+            <span>Subtotal: {formatMoney(estimate?.subtotal_amount)}</span>
+            <span>Tax: {formatMoney(estimate?.tax_amount)}</span>
+            <span>Total: {formatMoney(estimate?.total_amount)}</span>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}

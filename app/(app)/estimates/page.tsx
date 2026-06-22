@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useActiveCompany } from "../../../hooks/useActiveCompany";
@@ -670,7 +671,16 @@ export default function EstimatesPage() {
                           fontWeight: 850,
                         }}
                       >
-                        {estimate.title}
+                        <Link
+                          href={`/estimates/${encodeURIComponent(estimate.estimate_id)}`}
+                          style={{
+                            color: MR_THEME.colors.primary,
+                            textDecoration: "none",
+                            fontWeight: 900,
+                          }}
+                        >
+                          {estimate.title}
+                        </Link>
                         {estimate.estimate_number && (
                           <div
                             style={{
