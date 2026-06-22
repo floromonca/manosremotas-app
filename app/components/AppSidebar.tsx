@@ -77,6 +77,11 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
         myRole === "admin" ||
         myRole === "office_staff" ||
         myRole === "viewer";
+    const canViewEstimates =
+        myRole === "owner" ||
+        myRole === "admin" ||
+        myRole === "office_staff" ||
+        myRole === "viewer";
     const showPayroll =
         canManagePayroll(myRole) &&
         hasPlanFeature(
@@ -161,6 +166,17 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
                     label="Customer Requests"
                     icon={CustomersIcon}
                     isActive={pathname.startsWith("/customer-requests")}
+                    onNavigate={onNavigate}
+                    variant={variant}
+                />
+            ) : null}
+
+            {canViewEstimates ? (
+                <SidebarItem
+                    href="/estimates"
+                    label="Estimates"
+                    icon={InvoicesIcon}
+                    isActive={pathname.startsWith("/estimates")}
                     onNavigate={onNavigate}
                     variant={variant}
                 />
