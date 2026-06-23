@@ -114,6 +114,10 @@ export default function EstimateDetailPage() {
     );
   }, [estimate?.estimate_items]);
 
+  const canMarkSent = estimate?.status === "draft";
+  const canApproveOrReject = estimate?.status === "sent";
+  const canEditItems = estimate?.status === "draft";
+
   const nextItemOrder = estimateItems.length + 1;
 
   const loadEstimate = useCallback(async () => {
@@ -180,6 +184,19 @@ export default function EstimateDetailPage() {
   async function handleStatusUpdate(status: EstimateStatus) {
     if (!estimate) return;
 
+    if (status === "sent" && estimate.status !== "draft") {
+      alert("Only draft estimates can be marked as sent.");
+      return;
+    }
+
+    if (
+      (status === "approved" || status === "rejected") &&
+      estimate.status !== "sent"
+    ) {
+      alert("Only sent estimates can be approved or rejected.");
+      return;
+    }
+
     if (status === "rejected" && !rejectionReason.trim()) {
       alert("Add a rejection reason before rejecting the estimate.");
       return;
@@ -212,6 +229,11 @@ export default function EstimateDetailPage() {
 
   async function handleAddItem() {
     if (!estimate) return;
+
+    if (estimate.status !== "draft") {
+      alert("Items can only be edited while the estimate is in draft status.");
+      return;
+    }
 
     if (!newItemDescription.trim()) {
       alert("Item description is required");
@@ -542,7 +564,7 @@ export default function EstimateDetailPage() {
               <button
                 type="button"
                 onClick={() => void handleStatusUpdate("sent")}
-                disabled={!canUpdateEstimates || savingStatus !== null}
+                disabled={!canUpdateEstimates || !canMarkSent || savingStatus !== null}
                 style={{
                   border: "none",
                   borderRadius: MR_THEME.radius.control,
@@ -550,8 +572,8 @@ export default function EstimateDetailPage() {
                   color: "white",
                   fontWeight: 900,
                   padding: "10px 14px",
-                  cursor: !canUpdateEstimates || savingStatus ? "not-allowed" : "pointer",
-                  opacity: !canUpdateEstimates || savingStatus ? 0.7 : 1,
+                  cursor: !canUpdateEstimates || !canMarkSent || savingStatus ? "not-allowed" : "pointer",
+                  opacity: !canUpdateEstimates || !canMarkSent || savingStatus ? 0.7 : 1,
                 }}
               >
                 {savingStatus === "sent" ? "Sending..." : "Mark as Sent"}
@@ -560,7 +582,7 @@ export default function EstimateDetailPage() {
               <button
                 type="button"
                 onClick={() => void handleStatusUpdate("approved")}
-                disabled={!canUpdateEstimates || savingStatus !== null}
+                disabled={!canUpdateEstimates || !canApproveOrReject || savingStatus !== null}
                 style={{
                   border: "none",
                   borderRadius: MR_THEME.radius.control,
@@ -568,8 +590,8 @@ export default function EstimateDetailPage() {
                   color: "white",
                   fontWeight: 900,
                   padding: "10px 14px",
-                  cursor: !canUpdateEstimates || savingStatus ? "not-allowed" : "pointer",
-                  opacity: !canUpdateEstimates || savingStatus ? 0.7 : 1,
+                  cursor: !canUpdateEstimates || !canApproveOrReject || savingStatus ? "not-allowed" : "pointer",
+                  opacity: !canUpdateEstimates || !canApproveOrReject || savingStatus ? 0.7 : 1,
                 }}
               >
                 {savingStatus === "approved" ? "Approving..." : "Approve Estimate"}
@@ -578,7 +600,7 @@ export default function EstimateDetailPage() {
               <button
                 type="button"
                 onClick={() => void handleStatusUpdate("rejected")}
-                disabled={!canUpdateEstimates || savingStatus !== null}
+                disabled={!canUpdateEstimates || !canApproveOrReject || savingStatus !== null}
                 style={{
                   border: "none",
                   borderRadius: MR_THEME.radius.control,
@@ -586,8 +608,8 @@ export default function EstimateDetailPage() {
                   color: "white",
                   fontWeight: 900,
                   padding: "10px 14px",
-                  cursor: !canUpdateEstimates || savingStatus ? "not-allowed" : "pointer",
-                  opacity: !canUpdateEstimates || savingStatus ? 0.7 : 1,
+                  cursor: !canUpdateEstimates || !canApproveOrReject || savingStatus ? "not-allowed" : "pointer",
+                  opacity: !canUpdateEstimates || !canApproveOrReject || savingStatus ? 0.7 : 1,
                 }}
               >
                 {savingStatus === "rejected" ? "Rejecting..." : "Reject Estimate"}
@@ -643,7 +665,7 @@ export default function EstimateDetailPage() {
                 value={newItemDescription}
                 onChange={(event) => setNewItemDescription(event.target.value)}
                 placeholder="Bathtub replacement"
-                disabled={!canUpdateEstimates}
+                disabled={!canUpdateEstimates || !canEditItems}
                 style={{
                   border: `1px solid ${MR_THEME.colors.border}`,
                   borderRadius: MR_THEME.radius.control,
@@ -661,7 +683,7 @@ export default function EstimateDetailPage() {
               <input
                 value={newItemQuantity}
                 onChange={(event) => setNewItemQuantity(event.target.value)}
-                disabled={!canUpdateEstimates}
+                disabled={!canUpdateEstimates || !canEditItems}
                 style={{
                   border: `1px solid ${MR_THEME.colors.border}`,
                   borderRadius: MR_THEME.radius.control,
@@ -679,7 +701,7 @@ export default function EstimateDetailPage() {
               <input
                 value={newItemUnit}
                 onChange={(event) => setNewItemUnit(event.target.value)}
-                disabled={!canUpdateEstimates}
+                disabled={!canUpdateEstimates || !canEditItems}
                 placeholder="each, m², ft"
                 style={{
                   border: `1px solid ${MR_THEME.colors.border}`,
@@ -698,7 +720,7 @@ export default function EstimateDetailPage() {
               <input
                 value={newItemUnitPrice}
                 onChange={(event) => setNewItemUnitPrice(event.target.value)}
-                disabled={!canUpdateEstimates}
+                disabled={!canUpdateEstimates || !canEditItems}
                 style={{
                   border: `1px solid ${MR_THEME.colors.border}`,
                   borderRadius: MR_THEME.radius.control,
@@ -716,7 +738,7 @@ export default function EstimateDetailPage() {
               <input
                 value={newItemTaxRate}
                 onChange={(event) => setNewItemTaxRate(event.target.value)}
-                disabled={!canUpdateEstimates}
+                disabled={!canUpdateEstimates || !canEditItems}
                 placeholder="0.13"
                 style={{
                   border: `1px solid ${MR_THEME.colors.border}`,
@@ -754,7 +776,7 @@ export default function EstimateDetailPage() {
             <button
               type="button"
               onClick={handleAddItem}
-              disabled={!canUpdateEstimates || savingItem}
+              disabled={!canUpdateEstimates || !canEditItems || savingItem}
               style={{
                 border: "none",
                 borderRadius: MR_THEME.radius.control,
@@ -762,8 +784,8 @@ export default function EstimateDetailPage() {
                 color: "white",
                 fontWeight: 900,
                 padding: "10px 14px",
-                cursor: !canUpdateEstimates || savingItem ? "not-allowed" : "pointer",
-                opacity: !canUpdateEstimates || savingItem ? 0.7 : 1,
+                cursor: !canUpdateEstimates || !canEditItems || savingItem ? "not-allowed" : "pointer",
+                opacity: !canUpdateEstimates || !canEditItems || savingItem ? 0.7 : 1,
               }}
             >
               {savingItem ? "Adding..." : "Add Item"}
