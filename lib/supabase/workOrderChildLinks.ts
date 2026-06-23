@@ -1,6 +1,5 @@
 // lib/supabase/workOrderChildLinks.ts
 import { supabase } from "../supabaseClient";
-import { insertWorkOrder } from "./workOrders";
 
 export type WorkOrderChildLinkStatus = "active" | "cancelled";
 
@@ -176,63 +175,44 @@ export async function createChildWorkOrderFromParent(payload: {
     });
 
   const childDescription = [
-    payload.parentWorkOrder.description?.trim() || null,
-    "",
     "Scope copied from parent Work Order:",
     scopeLines.length > 0 ? scopeLines.join("\n") : "- No itemized scope available.",
     "",
-    "Commercial note: pricing, margins, invoice values, and internal customer billing details were not copied from the parent Work Order.",
-  ]
-    .filter((part) => part !== null)
-    .join("\n");
+    "Commercial note: pricing, margins, invoice values, estimate totals, and internal customer billing details were not copied from the parent Work Order.",
+  ].join("\n");
 
-  const { data: childWorkOrder, error: childWorkOrderError } = await insertWorkOrder({
-    company_id: payload.childCompanyId,
-    customer_id: null,
-    location_id: null,
-    customer_name: payload.parentWorkOrder.customer_name ?? null,
-    customer_email: payload.parentWorkOrder.customer_email ?? null,
-    customer_phone: payload.parentWorkOrder.customer_phone ?? null,
-    service_address: payload.parentWorkOrder.service_address ?? null,
-    job_type: payload.parentWorkOrder.job_type,
-    description: childDescription,
-    priority: payload.parentWorkOrder.priority,
-    scheduled_for: payload.parentWorkOrder.scheduled_for,
-    status: "new",
+  const { data, error } = await supabase.rpc("create_child_work_order_from_parent", {
+    p_parent_work_order_id: payload.parentWorkOrder.work_order_id,
+    p_parent_company_id: payload.parentCompanyId,
+    p_child_company_id: payload.childCompanyId,
+    p_relationship_id: payload.relationshipId,
+    p_job_type: payload.parentWorkOrder.job_type,
+    p_description: childDescription,
+    p_priority: payload.parentWorkOrder.priority,
+    p_scheduled_for: payload.parentWorkOrder.scheduled_for,
+    p_customer_name: payload.parentWorkOrder.customer_name ?? null,
+    p_customer_email: payload.parentWorkOrder.customer_email ?? null,
+    p_customer_phone: payload.parentWorkOrder.customer_phone ?? null,
+    p_service_address: payload.parentWorkOrder.service_address ?? null,
   });
 
-  if (childWorkOrderError) {
-    throw childWorkOrderError;
+  if (error) {
+    throw error;
   }
 
-  if (!childWorkOrder?.work_order_id) {
+  const row = Array.isArray(data) ? data[0] : data;
+
+  if (!row?.child_work_order_id) {
     throw new Error("Child Work Order was not created.");
   }
 
-  const childWorkOrderId = childWorkOrder.work_order_id;
-
-  const { data: link, error: linkError } = await supabase
-    .from("work_order_child_links")
-    .insert({
-      parent_work_order_id: payload.parentWorkOrder.work_order_id,
-      child_work_order_id: childWorkOrderId,
-      parent_company_id: payload.parentCompanyId,
-      child_company_id: payload.childCompanyId,
-      relationship_id: payload.relationshipId,
-      created_by: payload.createdBy,
-      status: "active",
-    })
-    .select(
-      "link_id, parent_work_order_id, child_work_order_id, parent_company_id, child_company_id, relationship_id, status, created_by, cancelled_by, cancelled_at, created_at, updated_at"
-    )
-    .single();
-
-  if (linkError) {
-    throw linkError;
-  }
-
   return {
-    childWorkOrder,
-    link,
+    childWorkOrder: {
+      work_order_id: row.child_work_order_id as string,
+      work_order_number: row.child_work_order_number as string | null,
+    },
+    link: {
+      link_id: row.link_id as string,
+    },
   };
 }

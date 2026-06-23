@@ -23,6 +23,7 @@ import {
 } from "../../../../lib/work-orders/policies";
 import WorkOrderDetailHeader from "../components/WorkOrderDetailHeader";
 import WorkOrderPartnerAssignmentCard from "../components/WorkOrderPartnerAssignmentCard";
+import WorkOrderChildWorkOrderCard from "../components/WorkOrderChildWorkOrderCard";
 import WorkOrderPhotosSection from "../components/WorkOrderPhotosSection";
 import WorkOrderSiteReportSection from "../components/WorkOrderSiteReportSection";
 import PhotoPreviewModal from "../components/PhotoPreviewModal";
@@ -169,6 +170,7 @@ export default function WorkOrderDetailPage() {
         isAdmin &&
         hasPlanFeature(companyPlan, "work_report");
     const [wo, setWo] = useState<WorkOrder | null>(null);
+    const [isChildWorkOrder, setIsChildWorkOrder] = useState(false);
     const [hasActivePartnerAssignment, setHasActivePartnerAssignment] = useState(false);
     const [checkIns, setCheckIns] = useState<WorkOrderCheckIn[]>([]);
     const {
@@ -545,6 +547,7 @@ export default function WorkOrderDetailPage() {
                 }
             } else {
                 setAssignedTechName(null);
+            setIsChildWorkOrder(false);
             }
             setCustomerForm({
                 customer_name: mapped.customer_name ?? "",
@@ -558,6 +561,19 @@ export default function WorkOrderDetailPage() {
             const itemRows = await loadItemsForWorkOrder();
             setItems(itemRows);
 
+            const { data: childLinkRow, error: childLinkError } = await supabase
+                .from("work_order_child_links")
+                .select("link_id")
+                .eq("child_work_order_id", workOrderId)
+                .maybeSingle();
+
+            if (childLinkError) {
+                console.log("DEBUG child work order lookup error:", childLinkError);
+                setIsChildWorkOrder(false);
+            } else {
+                setIsChildWorkOrder(!!childLinkRow?.link_id);
+            }
+
             const checkInRows = await loadCheckIns();
             setCheckIns(checkInRows);
             const photoRows = await loadPhotos();
@@ -570,6 +586,7 @@ export default function WorkOrderDetailPage() {
             setPhotos([]);
             setInvoiceStatus(null);
             setAssignedTechName(null);
+            setIsChildWorkOrder(false);
         } finally {
             setLoading(false);
         }
@@ -1071,12 +1088,41 @@ export default function WorkOrderDetailPage() {
                                 gap: 10,
                             }}
                         >
-                            {isAdmin && wo.company_id ? (
+                            {isChildWorkOrder ? (
+                                <section
+                                    style={{
+                                        background: MR_THEME.colors.cardBg,
+                                        border: `1px solid ${MR_THEME.colors.border}`,
+                                        borderRadius: MR_THEME.radius.card,
+                                        padding: 16,
+                                        color: MR_THEME.colors.textSecondary,
+                                        lineHeight: "21px",
+                                        fontWeight: 750,
+                                    }}
+                                >
+                                    This Work Order was created from a parent Work Order in a connected company.
+                                    Execution is managed inside this company workspace. Parent pricing, invoice values,
+                                    margins, and internal billing details are not shared here.
+                                </section>
+                            ) : null}
+
+                            {!isChildWorkOrder && isAdmin && wo.company_id ? (
                                 <WorkOrderPartnerAssignmentCard
                                     providerCompanyId={wo.company_id}
                                     workOrderId={workOrderId}
                                     isAdmin={isAdmin}
                                     onActiveAssignmentChange={setHasActivePartnerAssignment}
+                                />
+                            ) : null}
+
+                            {!isChildWorkOrder && isAdmin && wo.company_id ? (
+                                <WorkOrderChildWorkOrderCard
+                                    parentCompanyId={wo.company_id}
+                                    parentWorkOrderId={workOrderId}
+                                    parentWorkOrder={wo}
+                                    parentItems={items}
+                                    createdBy={myUserId}
+                                    isAdmin={isAdmin}
                                 />
                             ) : null}
 
