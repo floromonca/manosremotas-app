@@ -15,6 +15,7 @@ import {
   type EstimateRow,
   type EstimateStatus,
 } from "../../../../lib/supabase/estimates";
+import { insertWorkOrder } from "../../../../lib/supabase/workOrders";
 
 const ESTIMATE_ACCESS_ROLES = ["owner", "admin", "office_staff", "viewer"];
 const ESTIMATE_WRITE_ROLES = ["owner", "admin", "office_staff"];
@@ -84,12 +85,13 @@ export default function EstimateDetailPage() {
         : "";
 
   const { user, authLoading } = useAuthState();
-  const { companyName, myRole, isLoadingCompany } = useActiveCompany();
+  const { companyId, companyName, myRole, isLoadingCompany } = useActiveCompany();
 
   const [estimate, setEstimate] = useState<EstimateRow | null>(null);
   const [loading, setLoading] = useState(false);
   const [savingStatus, setSavingStatus] = useState<EstimateStatus | null>(null);
   const [savingItem, setSavingItem] = useState(false);
+  const [creatingWorkOrder, setCreatingWorkOrder] = useState(false);
   const [isCompactDesktop, setIsCompactDesktop] = useState(false);
 
   const [newItemDescription, setNewItemDescription] = useState("");
@@ -117,6 +119,8 @@ export default function EstimateDetailPage() {
   const canMarkSent = estimate?.status === "draft";
   const canApproveOrReject = estimate?.status === "sent";
   const canEditItems = estimate?.status === "draft";
+  const canConvertToWorkOrder =
+    estimate?.status === "approved" && !estimate.converted_work_order_id;
 
   const nextItemOrder = estimateItems.length + 1;
 
@@ -275,6 +279,91 @@ export default function EstimateDetailPage() {
       alert(error.message || "Error adding estimate item");
     } finally {
       setSavingItem(false);
+    }
+  }
+
+  async function handleCreateWorkOrderFromEstimate() {
+    if (!estimate) return;
+
+    if (estimate.converted_work_order_id) {
+      router.push(`/work-orders/${encodeURIComponent(estimate.converted_work_order_id)}`);
+      return;
+    }
+
+    if (estimate.status !== "approved") {
+      alert("Only approved estimates can be converted to Work Orders.");
+      return;
+    }
+
+    const targetCompanyId = estimate.company_id || companyId;
+
+    if (!targetCompanyId) {
+      alert("No active company selected");
+      return;
+    }
+
+    setCreatingWorkOrder(true);
+
+    try {
+      const itemSummary = estimateItems.length
+        ? estimateItems
+            .map((item) => {
+              const quantity = item.quantity || 0;
+              const unit = item.unit || "each";
+              const amount = formatMoney(item.total_amount);
+              return `- ${item.description} — Qty ${quantity} ${unit} — ${amount}`;
+            })
+            .join("\n")
+        : "No estimate items were added.";
+
+      const workOrderDescription = [
+        estimate.description || estimate.title,
+        "",
+        "Approved estimate scope:",
+        itemSummary,
+        "",
+        `Approved estimate total: ${formatMoney(estimate.total_amount)}`,
+      ].join("\n");
+
+      const { data: createdWorkOrder, error: createError } = await insertWorkOrder({
+        company_id: targetCompanyId,
+        customer_id: estimate.customer_id || null,
+        location_id: estimate.location_id || null,
+        customer_name: estimate.customer_name || estimate.customers?.name || null,
+        customer_phone: estimate.customer_phone || estimate.customers?.phone || null,
+        customer_email: estimate.customer_email || estimate.customers?.email || null,
+        service_address: estimate.service_address || estimate.locations?.address || null,
+        job_type: estimate.title,
+        description: workOrderDescription,
+        priority: estimate.priority || "medium",
+        scheduled_for: estimate.requested_for || null,
+        status: "new",
+      });
+
+      if (createError) throw createError;
+
+      const workOrderId = createdWorkOrder?.work_order_id;
+
+      if (!workOrderId) {
+        throw new Error("Work Order was created but no ID was returned.");
+      }
+
+      const { error: updateError } = await updateEstimateStatus(
+        estimate.estimate_id,
+        "converted_to_work_order",
+        {
+          converted_work_order_id: workOrderId,
+        },
+      );
+
+      if (updateError) throw updateError;
+
+      router.push(`/work-orders/${encodeURIComponent(workOrderId)}`);
+    } catch (error: any) {
+      console.error("Error creating Work Order from estimate:", error);
+      alert(error.message || "Error creating Work Order from estimate");
+    } finally {
+      setCreatingWorkOrder(false);
     }
   }
 
@@ -541,7 +630,7 @@ export default function EstimateDetailPage() {
             </h2>
 
             <p style={{ margin: 0, color: MR_THEME.colors.textSecondary, lineHeight: "21px" }}>
-              Send, approve, or reject the estimate. Conversion to Work Order will be added in the next step.
+              Send, approve, reject, or convert the estimate into a normal Work Order when approved.
             </p>
 
             <textarea
@@ -614,6 +703,56 @@ export default function EstimateDetailPage() {
               >
                 {savingStatus === "rejected" ? "Rejecting..." : "Reject Estimate"}
               </button>
+
+              {estimate?.converted_work_order_id ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(
+                      `/work-orders/${encodeURIComponent(estimate.converted_work_order_id || "")}`,
+                    )
+                  }
+                  style={{
+                    border: "none",
+                    borderRadius: MR_THEME.radius.control,
+                    background: MR_THEME.colors.primary,
+                    color: "white",
+                    fontWeight: 900,
+                    padding: "10px 14px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Open Work Order
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCreateWorkOrderFromEstimate}
+                  disabled={
+                    !canUpdateEstimates ||
+                    !canConvertToWorkOrder ||
+                    creatingWorkOrder
+                  }
+                  style={{
+                    border: "none",
+                    borderRadius: MR_THEME.radius.control,
+                    background: MR_THEME.colors.primary,
+                    color: "white",
+                    fontWeight: 900,
+                    padding: "10px 14px",
+                    cursor:
+                      !canUpdateEstimates || !canConvertToWorkOrder || creatingWorkOrder
+                        ? "not-allowed"
+                        : "pointer",
+                    opacity:
+                      !canUpdateEstimates || !canConvertToWorkOrder || creatingWorkOrder
+                        ? 0.7
+                        : 1,
+                  }}
+                >
+                  {creatingWorkOrder ? "Creating Work Order..." : "Create Work Order"}
+                </button>
+              )}
             </div>
           </div>
         </section>
