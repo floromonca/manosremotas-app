@@ -116,6 +116,8 @@ export default function EstimateDetailPage() {
     );
   }, [estimate?.estimate_items]);
 
+  const isConvertedToWorkOrder = estimate?.status === "converted_to_work_order";
+
   const canMarkSent = estimate?.status === "draft";
   const canApproveOrReject = estimate?.status === "sent";
   const canEditItems = estimate?.status === "draft";
@@ -629,80 +631,103 @@ export default function EstimateDetailPage() {
               Estimate actions
             </h2>
 
-            <p style={{ margin: 0, color: MR_THEME.colors.textSecondary, lineHeight: "21px" }}>
-              Send, approve, reject, or convert the estimate into a normal Work Order when approved.
-            </p>
+            {isConvertedToWorkOrder ? (
+              <div
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  background: MR_THEME.colors.cardBgSoft,
+                  padding: "12px",
+                  color: MR_THEME.colors.textSecondary,
+                  lineHeight: "21px",
+                  fontWeight: 750,
+                }}
+              >
+                This estimate has already been converted to a Work Order. Financial scope is preserved here,
+                and execution now continues in the Work Order.
+              </div>
+            ) : (
+              <p style={{ margin: 0, color: MR_THEME.colors.textSecondary, lineHeight: "21px" }}>
+                Send, approve, reject, or convert the estimate into a normal Work Order when approved.
+              </p>
+            )}
 
-            <textarea
-              value={rejectionReason}
-              onChange={(event) => setRejectionReason(event.target.value)}
-              placeholder="Rejection reason, required only when rejecting."
-              rows={3}
-              disabled={!canUpdateEstimates}
-              style={{
-                border: `1px solid ${MR_THEME.colors.border}`,
-                borderRadius: MR_THEME.radius.control,
-                padding: "10px 12px",
-                background: MR_THEME.colors.cardBg,
-                color: MR_THEME.colors.textPrimary,
-                resize: "vertical",
-              }}
-            />
+            {!isConvertedToWorkOrder && (
+              <textarea
+                value={rejectionReason}
+                onChange={(event) => setRejectionReason(event.target.value)}
+                placeholder="Rejection reason, required only when rejecting."
+                rows={3}
+                disabled={!canUpdateEstimates}
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "10px 12px",
+                  background: MR_THEME.colors.cardBg,
+                  color: MR_THEME.colors.textPrimary,
+                  resize: "vertical",
+                }}
+              />
+            )}
 
             <div style={{ display: "grid", gap: 8 }}>
-              <button
-                type="button"
-                onClick={() => void handleStatusUpdate("sent")}
-                disabled={!canUpdateEstimates || !canMarkSent || savingStatus !== null}
-                style={{
-                  border: "none",
-                  borderRadius: MR_THEME.radius.control,
-                  background: MR_THEME.colors.primary,
-                  color: "white",
-                  fontWeight: 900,
-                  padding: "10px 14px",
-                  cursor: !canUpdateEstimates || !canMarkSent || savingStatus ? "not-allowed" : "pointer",
-                  opacity: !canUpdateEstimates || !canMarkSent || savingStatus ? 0.7 : 1,
-                }}
-              >
-                {savingStatus === "sent" ? "Sending..." : "Mark as Sent"}
-              </button>
+              {!isConvertedToWorkOrder && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleStatusUpdate("sent")}
+                    disabled={!canUpdateEstimates || !canMarkSent || savingStatus !== null}
+                    style={{
+                      border: "none",
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.primary,
+                      color: "white",
+                      fontWeight: 900,
+                      padding: "10px 14px",
+                      cursor: !canUpdateEstimates || !canMarkSent || savingStatus ? "not-allowed" : "pointer",
+                      opacity: !canUpdateEstimates || !canMarkSent || savingStatus ? 0.7 : 1,
+                    }}
+                  >
+                    {savingStatus === "sent" ? "Sending..." : "Mark as Sent"}
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => void handleStatusUpdate("approved")}
-                disabled={!canUpdateEstimates || !canApproveOrReject || savingStatus !== null}
-                style={{
-                  border: "none",
-                  borderRadius: MR_THEME.radius.control,
-                  background: MR_THEME.colors.success,
-                  color: "white",
-                  fontWeight: 900,
-                  padding: "10px 14px",
-                  cursor: !canUpdateEstimates || !canApproveOrReject || savingStatus ? "not-allowed" : "pointer",
-                  opacity: !canUpdateEstimates || !canApproveOrReject || savingStatus ? 0.7 : 1,
-                }}
-              >
-                {savingStatus === "approved" ? "Approving..." : "Approve Estimate"}
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleStatusUpdate("approved")}
+                    disabled={!canUpdateEstimates || !canApproveOrReject || savingStatus !== null}
+                    style={{
+                      border: "none",
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.success,
+                      color: "white",
+                      fontWeight: 900,
+                      padding: "10px 14px",
+                      cursor: !canUpdateEstimates || !canApproveOrReject || savingStatus ? "not-allowed" : "pointer",
+                      opacity: !canUpdateEstimates || !canApproveOrReject || savingStatus ? 0.7 : 1,
+                    }}
+                  >
+                    {savingStatus === "approved" ? "Approving..." : "Approve Estimate"}
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => void handleStatusUpdate("rejected")}
-                disabled={!canUpdateEstimates || !canApproveOrReject || savingStatus !== null}
-                style={{
-                  border: "none",
-                  borderRadius: MR_THEME.radius.control,
-                  background: MR_THEME.colors.danger,
-                  color: "white",
-                  fontWeight: 900,
-                  padding: "10px 14px",
-                  cursor: !canUpdateEstimates || !canApproveOrReject || savingStatus ? "not-allowed" : "pointer",
-                  opacity: !canUpdateEstimates || !canApproveOrReject || savingStatus ? 0.7 : 1,
-                }}
-              >
-                {savingStatus === "rejected" ? "Rejecting..." : "Reject Estimate"}
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleStatusUpdate("rejected")}
+                    disabled={!canUpdateEstimates || !canApproveOrReject || savingStatus !== null}
+                    style={{
+                      border: "none",
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.danger,
+                      color: "white",
+                      fontWeight: 900,
+                      padding: "10px 14px",
+                      cursor: !canUpdateEstimates || !canApproveOrReject || savingStatus ? "not-allowed" : "pointer",
+                      opacity: !canUpdateEstimates || !canApproveOrReject || savingStatus ? 0.7 : 1,
+                    }}
+                  >
+                    {savingStatus === "rejected" ? "Rejecting..." : "Reject Estimate"}
+                  </button>
+                </>
+              )}
 
               {estimate?.converted_work_order_id ? (
                 <button
@@ -785,7 +810,9 @@ export default function EstimateDetailPage() {
                 fontSize: 14,
               }}
             >
-              Add scope and price items. Totals are recalculated after each item.
+              {canEditItems
+                ? "Add scope and price items. Totals are recalculated after each item."
+                : "Items are locked after the estimate leaves Draft status."}
             </p>
           </div>
 
