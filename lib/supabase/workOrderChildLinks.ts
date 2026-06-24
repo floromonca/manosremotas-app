@@ -181,6 +181,14 @@ export async function createChildWorkOrderFromParent(payload: {
     "Commercial note: pricing, margins, invoice values, estimate totals, and internal customer billing details were not copied from the parent Work Order.",
   ].join("\n");
 
+  const scopeItems = payload.parentItems
+    .filter((item) => String(item.description ?? "").trim())
+    .map((item) => ({
+      description: String(item.description ?? "").trim(),
+      qty_planned: Number(item.qty_planned ?? item.quantity ?? 1),
+      uom: String(item.uom ?? "").trim() || null,
+    }));
+
   const { data, error } = await supabase.rpc("create_child_work_order_from_parent", {
     p_parent_work_order_id: payload.parentWorkOrder.work_order_id,
     p_parent_company_id: payload.parentCompanyId,
@@ -194,6 +202,7 @@ export async function createChildWorkOrderFromParent(payload: {
     p_customer_email: payload.parentWorkOrder.customer_email ?? null,
     p_customer_phone: payload.parentWorkOrder.customer_phone ?? null,
     p_service_address: payload.parentWorkOrder.service_address ?? null,
+    p_scope_items: scopeItems,
   });
 
   if (error) {

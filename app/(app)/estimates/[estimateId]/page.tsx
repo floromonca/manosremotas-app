@@ -16,6 +16,7 @@ import {
   type EstimateStatus,
 } from "../../../../lib/supabase/estimates";
 import { insertWorkOrder } from "../../../../lib/supabase/workOrders";
+import { supabase } from "../../../../lib/supabaseClient";
 
 const ESTIMATE_ACCESS_ROLES = ["owner", "admin", "office_staff", "viewer"];
 const ESTIMATE_WRITE_ROLES = ["owner", "admin", "office_staff"];
@@ -377,6 +378,33 @@ export default function EstimateDetailPage() {
 
       if (!workOrderId) {
         throw new Error("Work Order was created but no ID was returned.");
+      }
+
+      if (estimateItems.length > 0) {
+        const workOrderItemsPayload = estimateItems
+          .filter((item) => String(item.description ?? "").trim())
+          .map((item) => ({
+            company_id: targetCompanyId,
+            work_order_id: workOrderId,
+            item_type: "service",
+            description: String(item.description ?? "").trim(),
+            catalog_item_id: null,
+            uom: item.unit || "each",
+            qty_planned: Number(item.quantity ?? 1),
+            qty_done: null,
+            unit_price: Number(item.unit_price ?? 0),
+            taxable: Number(item.tax_rate ?? 0) > 0,
+            pending_pricing: false,
+            pricing_status: "priced",
+          }));
+
+        if (workOrderItemsPayload.length > 0) {
+          const { error: itemsError } = await supabase
+            .from("work_order_items")
+            .insert(workOrderItemsPayload);
+
+          if (itemsError) throw itemsError;
+        }
       }
 
       const { error: updateError } = await updateEstimateStatus(
