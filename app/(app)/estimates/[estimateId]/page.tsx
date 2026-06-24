@@ -73,6 +73,35 @@ function parseMoneyInput(value: string) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function normalizeNumberInput(value: string, options?: { max?: number }) {
+  const trimmed = value.trim();
+
+  if (!trimmed) return "";
+
+  const cleaned = trimmed.replace(/[^0-9.]/g, "");
+  const firstDotIndex = cleaned.indexOf(".");
+  const normalizedDots =
+    firstDotIndex === -1
+      ? cleaned
+      : cleaned.slice(0, firstDotIndex + 1) +
+        cleaned.slice(firstDotIndex + 1).replaceAll(".", "");
+
+  const [wholeRaw, decimalRaw] = normalizedDots.split(".");
+  const whole = wholeRaw.replace(/^0+(?=\d)/, "") || "0";
+  const normalized =
+    decimalRaw !== undefined ? `${whole}.${decimalRaw}` : whole;
+
+  const parsed = Number(normalized);
+
+  if (!Number.isFinite(parsed)) return "0";
+
+  if (typeof options?.max === "number" && parsed > options.max) {
+    return String(options.max);
+  }
+
+  return normalized;
+}
+
 export default function EstimateDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -848,7 +877,7 @@ export default function EstimateDetailPage() {
               </span>
               <input
                 value={newItemQuantity}
-                onChange={(event) => setNewItemQuantity(event.target.value)}
+                onChange={(event) => setNewItemQuantity(normalizeNumberInput(event.target.value))}
                 disabled={!canUpdateEstimates || !canEditItems}
                 style={{
                   border: `1px solid ${MR_THEME.colors.border}`,
@@ -885,7 +914,7 @@ export default function EstimateDetailPage() {
               </span>
               <input
                 value={newItemUnitPrice}
-                onChange={(event) => setNewItemUnitPrice(event.target.value)}
+                onChange={(event) => setNewItemUnitPrice(normalizeNumberInput(event.target.value))}
                 disabled={!canUpdateEstimates || !canEditItems}
                 style={{
                   border: `1px solid ${MR_THEME.colors.border}`,
@@ -903,7 +932,7 @@ export default function EstimateDetailPage() {
               </span>
               <input
                 value={newItemTaxRate}
-                onChange={(event) => setNewItemTaxRate(event.target.value)}
+                onChange={(event) => setNewItemTaxRate(normalizeNumberInput(event.target.value, { max: 100 }))}
                 disabled={!canUpdateEstimates || !canEditItems}
                 placeholder="0.13"
                 style={{

@@ -241,13 +241,15 @@ function calculateEstimateItemAmounts(payload: InsertEstimateItemPayload) {
       ? payload.unit_price
       : 0;
 
-  const taxRate =
+  const rawTaxRate =
     typeof payload.tax_rate === "number" && Number.isFinite(payload.tax_rate)
       ? payload.tax_rate
       : 0;
 
+  const taxRate = Math.min(Math.max(rawTaxRate, 0), 100);
+
   const subtotalAmount = Number((quantity * unitPrice).toFixed(2));
-  const taxAmount = Number((subtotalAmount * taxRate).toFixed(2));
+  const taxAmount = Number((subtotalAmount * (taxRate / 100)).toFixed(2));
   const totalAmount = Number((subtotalAmount + taxAmount).toFixed(2));
 
   return {
