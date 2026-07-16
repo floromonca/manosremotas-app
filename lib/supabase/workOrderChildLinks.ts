@@ -177,8 +177,6 @@ export async function createChildWorkOrderFromParent(payload: {
   const childDescription = [
     "Scope copied from parent Work Order:",
     scopeLines.length > 0 ? scopeLines.join("\n") : "- No itemized scope available.",
-    "",
-    "Commercial note: pricing, margins, invoice values, estimate totals, and internal customer billing details were not copied from the parent Work Order.",
   ].join("\n");
 
   const scopeItems = payload.parentItems
