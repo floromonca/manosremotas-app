@@ -49,7 +49,10 @@ export function isSubscriptionActive(company: CompanySubscriptionState | null | 
 }
 
 export function canCreateNewRecords(company: CompanySubscriptionState | null | undefined) {
-    return isSubscriptionActive(company);
+    // ManosRemotas currently does not enforce plan/trial blocking for customer operations.
+    // Subscription status can still be displayed in settings/platform views, but it must not
+    // prevent customers from creating operational records such as Work Orders.
+    return true;
 }
 
 export function getSubscriptionStatusLabel(status: string | null | undefined) {
