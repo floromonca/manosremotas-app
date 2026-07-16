@@ -560,115 +560,326 @@ export default function CustomerRequestDetailPage() {
                   />
                 </label>
 
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <StatusButton
-                    label="Mark Under Review"
-                    disabled={!!savingStatus}
-                    loading={savingStatus === "under_review"}
-                    onClick={() => handleStatusUpdate("under_review")}
-                  />
-
-                  <StatusButton
-                    label="Accept"
-                    disabled={!!savingStatus}
-                    loading={savingStatus === "accepted"}
-                    onClick={() => handleStatusUpdate("accepted")}
-                  />
-
-                  <StatusButton
-                    label="Needs More Info"
-                    disabled={!!savingStatus}
-                    loading={savingStatus === "needs_more_info"}
-                    onClick={() => handleStatusUpdate("needs_more_info")}
-                  />
-
-                  <StatusButton
-                    label="Reject"
-                    disabled={!!savingStatus}
-                    loading={savingStatus === "rejected"}
-                    onClick={() => handleStatusUpdate("rejected")}
-                  />
-                </div>
-
-                <div
-                  style={{
-                    borderTop: `1px solid ${MR_THEME.colors.border}`,
-                    paddingTop: 12,
-                    display: "grid",
-                    gap: 8,
-                  }}
-                >
+                {request.converted_work_order_id ? (
                   <div
                     style={{
-                      fontSize: 12,
-                      fontWeight: 900,
-                      textTransform: "uppercase",
-                      letterSpacing: 0.6,
-                      color: MR_THEME.colors.textMuted,
+                      borderTop: `1px solid ${MR_THEME.colors.border}`,
+                      paddingTop: 14,
+                      display: "grid",
+                      gap: 10,
                     }}
                   >
-                    Work Order conversion
-                  </div>
+                    <div
+                      style={{
+                        border: "1px solid #C7D2FE",
+                        borderRadius: 14,
+                        background: "#EEF2FF",
+                        padding: 14,
+                        display: "grid",
+                        gap: 8,
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 900,
+                          textTransform: "uppercase",
+                          letterSpacing: 0.8,
+                          color: "#3730A3",
+                        }}
+                      >
+                        Next step
+                      </div>
 
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textPrimary,
+                          fontSize: 16,
+                          fontWeight: 900,
+                        }}
+                      >
+                        This request was already converted to a Work Order.
+                      </div>
+
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textSecondary,
+                          fontSize: 13,
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        Continue from the Work Order to assign technicians, send work to a connected company, complete the job, or invoice the customer.
+                      </div>
+
+                      <Link
+                        href={`/work-orders/${encodeURIComponent(request.converted_work_order_id)}`}
+                        style={{
+                          display: "inline-flex",
+                          justifyContent: "center",
+                          alignItems: "center",
+                          width: "fit-content",
+                          border: `1px solid ${MR_THEME.colors.primary}`,
+                          borderRadius: 999,
+                          background: MR_THEME.colors.primary,
+                          color: "#ffffff",
+                          fontWeight: 900,
+                          padding: "11px 16px",
+                          textDecoration: "none",
+                        }}
+                      >
+                        Open Work Order{convertedWorkOrderNumber ? ` ${convertedWorkOrderNumber}` : ""}
+                      </Link>
+                    </div>
+                  </div>
+                ) : request.status === "accepted" ? (
                   <div
                     style={{
-                      color: MR_THEME.colors.textSecondary,
-                      fontSize: 13,
-                      lineHeight: 1.45,
+                      borderTop: `1px solid ${MR_THEME.colors.border}`,
+                      paddingTop: 14,
+                      display: "grid",
+                      gap: 12,
                     }}
                   >
-                    Accept the customer request first, then create a Work Order for the provider team.
-                  </div>
+                    <div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 900,
+                          textTransform: "uppercase",
+                          letterSpacing: 0.8,
+                          color: MR_THEME.colors.primary,
+                          marginBottom: 4,
+                        }}
+                      >
+                        Next step
+                      </div>
 
-                  {request.converted_work_order_id ? (
-                    <Link
-                      href={`/work-orders/${encodeURIComponent(request.converted_work_order_id)}`}
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textSecondary,
+                          fontSize: 13,
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        This request has been accepted. Choose whether to create operational work now or prepare pricing first.
+                      </div>
+                    </div>
+
+                    <div
                       style={{
-                        display: "inline-flex",
-                        justifyContent: "center",
-                        alignItems: "center",
-                        width: "fit-content",
-                        border: `1px solid ${MR_THEME.colors.primary}`,
-                        borderRadius: 999,
-                        background: MR_THEME.colors.primary,
-                        color: "#ffffff",
-                        fontWeight: 900,
-                        padding: "10px 14px",
-                        textDecoration: "none",
+                        display: "grid",
+                        gridTemplateColumns: isCompactDesktop ? "1fr 1fr" : "1fr",
+                        gap: 12,
                       }}
                     >
-                      Open converted Work Order{convertedWorkOrderNumber ? ` ${convertedWorkOrderNumber}` : ""}
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleCreateWorkOrderFromRequest}
-                      disabled={creatingWorkOrder || request.status !== "accepted"}
+                      <button
+                        type="button"
+                        onClick={handleCreateWorkOrderFromRequest}
+                        disabled={creatingWorkOrder}
+                        style={{
+                          border: `1px solid ${MR_THEME.colors.primary}`,
+                          borderRadius: 16,
+                          background: MR_THEME.colors.primary,
+                          color: "#ffffff",
+                          fontWeight: 900,
+                          padding: 14,
+                          cursor: creatingWorkOrder ? "not-allowed" : "pointer",
+                          opacity: creatingWorkOrder ? 0.7 : 1,
+                          textAlign: "left",
+                          display: "grid",
+                          gap: 6,
+                        }}
+                      >
+                        <span style={{ fontSize: 15 }}>
+                          {creatingWorkOrder ? "Creating Work Order..." : "Create Work Order"}
+                        </span>
+                        <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
+                          Use this when the work is approved and ready to execute.
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled
+                        title="Coming next: create an Estimate / Quote from this request."
+                        style={{
+                          border: `1px dashed ${MR_THEME.colors.border}`,
+                          borderRadius: 16,
+                          background: "#F8FAFC",
+                          color: MR_THEME.colors.textMuted,
+                          fontWeight: 900,
+                          padding: 14,
+                          cursor: "not-allowed",
+                          textAlign: "left",
+                          display: "grid",
+                          gap: 6,
+                        }}
+                      >
+                        <span style={{ fontSize: 15 }}>Create Estimate / Quote</span>
+                        <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
+                          Use this when the customer needs pricing before approving the job.
+                        </span>
+                      </button>
+                    </div>
+
+                    <div
                       style={{
-                        border: `1px solid ${MR_THEME.colors.primary}`,
-                        borderRadius: 999,
-                        background:
-                          request.status === "accepted"
-                            ? MR_THEME.colors.primary
-                            : MR_THEME.colors.cardBgSoft,
-                        color:
-                          request.status === "accepted"
-                            ? "#ffffff"
-                            : MR_THEME.colors.textMuted,
-                        fontWeight: 900,
-                        padding: "10px 14px",
-                        cursor:
-                          creatingWorkOrder || request.status !== "accepted"
-                            ? "not-allowed"
-                            : "pointer",
-                        opacity: creatingWorkOrder ? 0.7 : 1,
-                        width: "fit-content",
+                        display: "flex",
+                        gap: 10,
+                        flexWrap: "wrap",
                       }}
                     >
-                      {creatingWorkOrder ? "Creating Work Order..." : "Create Work Order"}
-                    </button>
-                  )}
-                </div>
+                      <StatusButton
+                        label="Needs More Info"
+                        disabled={!!savingStatus}
+                        loading={savingStatus === "needs_more_info"}
+                        onClick={() => handleStatusUpdate("needs_more_info")}
+                      />
+
+                      <StatusButton
+                        label="Reject / Close"
+                        disabled={!!savingStatus}
+                        loading={savingStatus === "rejected"}
+                        onClick={() => handleStatusUpdate("rejected")}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      borderTop: `1px solid ${MR_THEME.colors.border}`,
+                      paddingTop: 14,
+                      display: "grid",
+                      gap: 12,
+                    }}
+                  >
+                    <div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 900,
+                          textTransform: "uppercase",
+                          letterSpacing: 0.8,
+                          color: MR_THEME.colors.primary,
+                          marginBottom: 4,
+                        }}
+                      >
+                        Next step
+                      </div>
+
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textSecondary,
+                          fontSize: 13,
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        Review this customer request before creating a Work Order or Estimate.
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: isCompactDesktop ? "1fr 1fr 1fr" : "1fr",
+                        gap: 12,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleStatusUpdate("accepted")}
+                        disabled={!!savingStatus}
+                        style={{
+                          border: `1px solid ${MR_THEME.colors.primary}`,
+                          borderRadius: 16,
+                          background: MR_THEME.colors.primary,
+                          color: "#ffffff",
+                          fontWeight: 900,
+                          padding: 14,
+                          cursor: savingStatus ? "not-allowed" : "pointer",
+                          opacity: savingStatus ? 0.7 : 1,
+                          textAlign: "left",
+                          display: "grid",
+                          gap: 6,
+                        }}
+                      >
+                        <span style={{ fontSize: 15 }}>
+                          {savingStatus === "accepted" ? "Saving..." : "Accept Request"}
+                        </span>
+                        <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
+                          Approve this intake so it can become a Work Order or Estimate.
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleStatusUpdate("needs_more_info")}
+                        disabled={!!savingStatus}
+                        style={{
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          borderRadius: 16,
+                          background: "#ffffff",
+                          color: MR_THEME.colors.textPrimary,
+                          fontWeight: 900,
+                          padding: 14,
+                          cursor: savingStatus ? "not-allowed" : "pointer",
+                          opacity: savingStatus ? 0.7 : 1,
+                          textAlign: "left",
+                          display: "grid",
+                          gap: 6,
+                        }}
+                      >
+                        <span style={{ fontSize: 15 }}>
+                          {savingStatus === "needs_more_info" ? "Saving..." : "Needs More Info"}
+                        </span>
+                        <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
+                          Use this when customer details, access, or scope are incomplete.
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleStatusUpdate("rejected")}
+                        disabled={!!savingStatus}
+                        style={{
+                          border: "1px solid #FECACA",
+                          borderRadius: 16,
+                          background: "#FEF2F2",
+                          color: "#991B1B",
+                          fontWeight: 900,
+                          padding: 14,
+                          cursor: savingStatus ? "not-allowed" : "pointer",
+                          opacity: savingStatus ? 0.7 : 1,
+                          textAlign: "left",
+                          display: "grid",
+                          gap: 6,
+                        }}
+                      >
+                        <span style={{ fontSize: 15 }}>
+                          {savingStatus === "rejected" ? "Saving..." : "Reject / Close"}
+                        </span>
+                        <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
+                          Close this request if it will not become work.
+                        </span>
+                      </button>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: 10,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <StatusButton
+                        label="Mark Under Review"
+                        disabled={!!savingStatus || request.status === "under_review"}
+                        loading={savingStatus === "under_review"}
+                        onClick={() => handleStatusUpdate("under_review")}
+                      />
+                    </div>
+                  </div>
+                )}
               </section>
             ) : null}
           </>
