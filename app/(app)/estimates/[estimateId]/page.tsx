@@ -16,6 +16,7 @@ import {
   type EstimateStatus,
 } from "../../../../lib/supabase/estimates";
 import { insertWorkOrder } from "../../../../lib/supabase/workOrders";
+import { updateCustomerRequestWorkOrderLink } from "../../../../lib/supabase/customerRequests";
 import { supabase } from "../../../../lib/supabaseClient";
 
 const ESTIMATE_ACCESS_ROLES = ["owner", "admin", "office_staff", "viewer"];
@@ -416,6 +417,18 @@ export default function EstimateDetailPage() {
       );
 
       if (updateError) throw updateError;
+
+      if (estimate.source_customer_request_id) {
+        const { error: customerRequestUpdateError } =
+          await updateCustomerRequestWorkOrderLink(
+            estimate.source_customer_request_id,
+            workOrderId,
+          );
+
+        if (customerRequestUpdateError) {
+          throw customerRequestUpdateError;
+        }
+      }
 
       router.push(`/work-orders/${encodeURIComponent(workOrderId)}`);
     } catch (error: any) {
