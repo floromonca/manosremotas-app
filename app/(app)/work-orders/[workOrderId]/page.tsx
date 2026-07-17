@@ -171,6 +171,7 @@ export default function WorkOrderDetailPage() {
         hasPlanFeature(companyPlan, "work_report");
     const [wo, setWo] = useState<WorkOrder | null>(null);
     const [isChildWorkOrder, setIsChildWorkOrder] = useState(false);
+    const [hasCommercialOrigin, setHasCommercialOrigin] = useState(false);
     const [hasActivePartnerAssignment, setHasActivePartnerAssignment] = useState(false);
     const [checkIns, setCheckIns] = useState<WorkOrderCheckIn[]>([]);
     const {
@@ -241,6 +242,60 @@ export default function WorkOrderDetailPage() {
     useEffect(() => {
         woRef.current = wo;
     }, [wo]);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadCommercialOrigin() {
+            if (!workOrderId) {
+                setHasCommercialOrigin(false);
+                return;
+            }
+
+            const [estimateResult, customerRequestResult] = await Promise.all([
+                supabase
+                    .from("estimates")
+                    .select("estimate_id")
+                    .eq("converted_work_order_id", workOrderId)
+                    .limit(1),
+                supabase
+                    .from("customer_requests")
+                    .select("customer_request_id")
+                    .eq("converted_work_order_id", workOrderId)
+                    .limit(1),
+            ]);
+
+            if (cancelled) return;
+
+            if (estimateResult.error) {
+                console.log(
+                    "Error checking Work Order estimate origin:",
+                    estimateResult.error,
+                );
+            }
+
+            if (customerRequestResult.error) {
+                console.log(
+                    "Error checking Work Order customer request origin:",
+                    customerRequestResult.error,
+                );
+            }
+
+            const comesFromEstimate = (estimateResult.data?.length ?? 0) > 0;
+            const comesFromCustomerRequest =
+                (customerRequestResult.data?.length ?? 0) > 0;
+
+            setHasCommercialOrigin(
+                comesFromEstimate || comesFromCustomerRequest,
+            );
+        }
+
+        loadCommercialOrigin();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [workOrderId]);
 
     const [items, setItems] = useState<WorkOrderItem[]>([]);
     const [siteReportDraft, setSiteReportDraft] = useState("");
@@ -1106,7 +1161,10 @@ export default function WorkOrderDetailPage() {
                                 </section>
                             ) : null}
 
-                            {!isChildWorkOrder && isAdmin && wo.company_id ? (
+                            {!isChildWorkOrder &&
+                            hasCommercialOrigin &&
+                            isAdmin &&
+                            wo.company_id ? (
                                 <WorkOrderPartnerAssignmentCard
                                     providerCompanyId={wo.company_id}
                                     workOrderId={workOrderId}
@@ -1115,7 +1173,10 @@ export default function WorkOrderDetailPage() {
                                 />
                             ) : null}
 
-                            {!isChildWorkOrder && isAdmin && wo.company_id ? (
+                            {!isChildWorkOrder &&
+                            hasCommercialOrigin &&
+                            isAdmin &&
+                            wo.company_id ? (
                                 <WorkOrderChildWorkOrderCard
                                     parentCompanyId={wo.company_id}
                                     parentWorkOrderId={workOrderId}
