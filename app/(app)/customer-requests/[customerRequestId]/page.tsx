@@ -769,57 +769,32 @@ export default function CustomerRequestDetailPage() {
                     <div
                       style={{
                         display: "grid",
-                        gridTemplateColumns: isCompactDesktop ? "1fr 1fr" : "1fr",
+                        gridTemplateColumns: isCompactDesktop ? "1.25fr 0.75fr" : "1fr",
                         gap: 12,
                       }}
                     >
-                      <button
-                        type="button"
-                        onClick={handleCreateWorkOrderFromRequest}
-                        disabled={creatingWorkOrder}
-                        style={{
-                          border: `1px solid ${MR_THEME.colors.primary}`,
-                          borderRadius: 16,
-                          background: MR_THEME.colors.primary,
-                          color: "#ffffff",
-                          fontWeight: 900,
-                          padding: 14,
-                          cursor: creatingWorkOrder ? "not-allowed" : "pointer",
-                          opacity: creatingWorkOrder ? 0.7 : 1,
-                          textAlign: "left",
-                          display: "grid",
-                          gap: 6,
-                        }}
-                      >
-                        <span style={{ fontSize: 15 }}>
-                          {creatingWorkOrder ? "Creating Work Order..." : "Create Work Order"}
-                        </span>
-                        <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
-                          Use this when the work is approved and ready to execute.
-                        </span>
-                      </button>
-
                       {linkedEstimate?.estimate_id ? (
                         <Link
                           href={`/estimates/${encodeURIComponent(linkedEstimate.estimate_id)}`}
                           style={{
-                            border: `1px solid ${MR_THEME.colors.border}`,
+                            border: `1px solid ${MR_THEME.colors.primary}`,
                             borderRadius: 16,
-                            background: "#ffffff",
-                            color: MR_THEME.colors.textPrimary,
+                            background: MR_THEME.colors.primary,
+                            color: "#ffffff",
                             fontWeight: 900,
-                            padding: 14,
+                            padding: 16,
                             textDecoration: "none",
                             textAlign: "left",
                             display: "grid",
-                            gap: 6,
+                            gap: 7,
+                            boxShadow: "0 12px 24px rgba(37, 99, 235, 0.18)",
                           }}
                         >
-                          <span style={{ fontSize: 15 }}>Open Estimate</span>
-                          <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
+                          <span style={{ fontSize: 16 }}>Open Estimate</span>
+                          <span style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.45 }}>
                             Estimate already created
                             {linkedEstimate.estimate_number ? ` · ${linkedEstimate.estimate_number}` : ""} ·{" "}
-                            {statusLabel(linkedEstimate.status || "draft")}
+                            {statusLabel(linkedEstimate.status || "draft")} · continue pricing
                           </span>
                         </Link>
                       ) : (
@@ -828,49 +803,106 @@ export default function CustomerRequestDetailPage() {
                           onClick={handleCreateEstimateFromRequest}
                           disabled={creatingEstimate}
                           style={{
-                            border: `1px solid ${MR_THEME.colors.border}`,
+                            border: `1px solid ${MR_THEME.colors.primary}`,
                             borderRadius: 16,
-                            background: "#ffffff",
-                            color: MR_THEME.colors.textPrimary,
+                            background: MR_THEME.colors.primary,
+                            color: "#ffffff",
                             fontWeight: 900,
-                            padding: 14,
+                            padding: 16,
                             cursor: creatingEstimate ? "not-allowed" : "pointer",
                             opacity: creatingEstimate ? 0.7 : 1,
                             textAlign: "left",
                             display: "grid",
-                            gap: 6,
+                            gap: 7,
+                            boxShadow: "0 12px 24px rgba(37, 99, 235, 0.18)",
                           }}
                         >
-                          <span style={{ fontSize: 15 }}>
+                          <span style={{ fontSize: 16 }}>
                             {creatingEstimate ? "Creating Estimate..." : "Create Estimate / Quote"}
                           </span>
-                          <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
+                          <span style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.45 }}>
                             Use this when the customer needs pricing before approving the job.
                           </span>
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={handleCreateWorkOrderFromRequest}
+                        disabled={creatingWorkOrder}
+                        style={{
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          borderRadius: 16,
+                          background: "#ffffff",
+                          color: MR_THEME.colors.textPrimary,
+                          fontWeight: 900,
+                          padding: 16,
+                          cursor: creatingWorkOrder ? "not-allowed" : "pointer",
+                          opacity: creatingWorkOrder ? 0.7 : 1,
+                          textAlign: "left",
+                          display: "grid",
+                          gap: 7,
+                        }}
+                      >
+                        <span style={{ fontSize: 15 }}>
+                          {creatingWorkOrder ? "Creating Work Order..." : "Create Work Order directly"}
+                        </span>
+                        <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.45, color: MR_THEME.colors.textSecondary }}>
+                          Skip pricing only when the work is already approved for execution.
+                        </span>
+                      </button>
                     </div>
 
                     <div
                       style={{
-                        display: "flex",
-                        gap: 10,
-                        flexWrap: "wrap",
+                        display: "grid",
+                        gap: 8,
                       }}
                     >
-                      <StatusButton
-                        label="Needs More Info"
-                        disabled={!!savingStatus}
-                        loading={savingStatus === "needs_more_info"}
-                        onClick={() => handleStatusUpdate("needs_more_info")}
-                      />
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textMuted,
+                          fontSize: 12,
+                          fontWeight: 900,
+                          textTransform: "uppercase",
+                          letterSpacing: 0.7,
+                        }}
+                      >
+                        Other actions
+                      </div>
 
-                      <StatusButton
-                        label="Reject / Close"
-                        disabled={!!savingStatus}
-                        loading={savingStatus === "rejected"}
-                        onClick={() => handleStatusUpdate("rejected")}
-                      />
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 10,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <StatusButton
+                          label="Needs More Info"
+                          disabled={!!savingStatus}
+                          loading={savingStatus === "needs_more_info"}
+                          onClick={() => handleStatusUpdate("needs_more_info")}
+                        />
+
+                        <button
+                          type="button"
+                          disabled={!!savingStatus}
+                          onClick={() => handleStatusUpdate("rejected")}
+                          style={{
+                            border: "1px solid #FECACA",
+                            borderRadius: 999,
+                            background: "#FEF2F2",
+                            color: "#991B1B",
+                            fontWeight: 900,
+                            padding: "10px 14px",
+                            cursor: savingStatus ? "not-allowed" : "pointer",
+                            opacity: savingStatus ? 0.7 : 1,
+                          }}
+                        >
+                          {savingStatus === "rejected" ? "Saving..." : "Reject / Close"}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ) : (
