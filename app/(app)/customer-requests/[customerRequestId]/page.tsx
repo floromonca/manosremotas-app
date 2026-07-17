@@ -15,9 +15,18 @@ import {
   type CustomerRequestStatus,
 } from "../../../../lib/supabase/customerRequests";
 import { insertWorkOrder } from "../../../../lib/supabase/workOrders";
+import { insertEstimate } from "../../../../lib/supabase/estimates";
 
 const CUSTOMER_REQUEST_ACCESS_ROLES = ["owner", "admin", "office_staff", "viewer"];
 const CUSTOMER_REQUEST_WRITE_ROLES = ["owner", "admin", "office_staff"];
+
+type LinkedEstimateSummary = {
+  estimate_id: string;
+  estimate_number: string | null;
+  status: string | null;
+  total_amount: number | null;
+  created_at: string | null;
+};
 
 function formatDateTime(value: string | null) {
   if (!value) return "—";
@@ -61,7 +70,9 @@ export default function CustomerRequestDetailPage() {
   const [loading, setLoading] = useState(false);
   const [savingStatus, setSavingStatus] = useState<CustomerRequestStatus | null>(null);
   const [creatingWorkOrder, setCreatingWorkOrder] = useState(false);
+  const [creatingEstimate, setCreatingEstimate] = useState(false);
   const [convertedWorkOrderNumber, setConvertedWorkOrderNumber] = useState<string | null>(null);
+  const [linkedEstimate, setLinkedEstimate] = useState<LinkedEstimateSummary | null>(null);
   const [providerNotes, setProviderNotes] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
   const [isCompactDesktop, setIsCompactDesktop] = useState(false);
@@ -93,6 +104,20 @@ export default function CustomerRequestDetailPage() {
       setProviderNotes(typedRequest.provider_notes || "");
       setRejectionReason(typedRequest.rejection_reason || "");
 
+      const { data: estimateRows, error: estimateError } = await supabase
+        .from("estimates")
+        .select("estimate_id, estimate_number, status, total_amount, created_at")
+        .eq("source_customer_request_id", typedRequest.customer_request_id)
+        .order("created_at", { ascending: false })
+        .limit(1);
+
+      if (estimateError) {
+        console.warn("Could not load linked Estimate", estimateError);
+        setLinkedEstimate(null);
+      } else {
+        setLinkedEstimate(((estimateRows || [])[0] as LinkedEstimateSummary | undefined) || null);
+      }
+
       if (typedRequest.converted_work_order_id) {
         const { data: workOrderRow, error: workOrderError } = await supabase
           .from("work_orders")
@@ -113,6 +138,7 @@ export default function CustomerRequestDetailPage() {
       console.error("Error loading customer request:", error);
       alert(error.message || "Error loading customer request");
       setRequest(null);
+      setLinkedEstimate(null);
     } finally {
       setLoading(false);
     }
@@ -253,6 +279,81 @@ export default function CustomerRequestDetailPage() {
       alert(error.message || "Error creating Work Order from customer request");
     } finally {
       setCreatingWorkOrder(false);
+    }
+  }
+
+  async function handleCreateEstimateFromRequest() {
+    if (!request) return;
+
+    const activeCompanyId = request.company_id || companyId;
+
+    if (!activeCompanyId) {
+      alert("No active company selected.");
+      return;
+    }
+
+    if (request.status !== "accepted") {
+      alert("Accept the customer request before creating an Estimate / Quote.");
+      return;
+    }
+
+    if (linkedEstimate?.estimate_id) {
+      router.push(`/estimates/${encodeURIComponent(linkedEstimate.estimate_id)}`);
+      return;
+    }
+
+    setCreatingEstimate(true);
+
+    try {
+      const customerName =
+        request.customers?.name ||
+        request.customer_contact_name ||
+        null;
+
+      const serviceAddress =
+        request.locations?.address ||
+        request.service_address ||
+        null;
+
+      const { data: createdEstimate, error: createError } = await insertEstimate({
+        company_id: activeCompanyId,
+        customer_id: request.customer_id || null,
+        location_id: request.location_id || null,
+        source_customer_request_id: request.customer_request_id,
+        title: request.request_title,
+        description: request.request_description || request.request_title,
+        priority: request.priority || "medium",
+        customer_name: customerName,
+        customer_phone: request.customers?.phone || request.customer_contact_phone || null,
+        customer_email: request.customers?.email || request.customer_contact_email || null,
+        site_label: request.locations?.label || request.site_label || null,
+        service_address: serviceAddress,
+        requested_for: request.requested_for || null,
+        internal_notes: providerNotes.trim() || null,
+      });
+
+      if (createError) throw createError;
+
+      const estimateId = createdEstimate?.estimate_id;
+
+      if (!estimateId) {
+        throw new Error("Estimate was created but no ID was returned.");
+      }
+
+      setLinkedEstimate({
+        estimate_id: estimateId,
+        estimate_number: createdEstimate?.estimate_number ?? null,
+        status: createdEstimate?.status ?? "draft",
+        total_amount: createdEstimate?.total_amount ?? 0,
+        created_at: createdEstimate?.created_at ?? null,
+      });
+
+      router.push(`/estimates/${encodeURIComponent(estimateId)}`);
+    } catch (error: any) {
+      console.error("Error creating Estimate from customer request:", error);
+      alert(error.message || "Error creating Estimate from customer request");
+    } finally {
+      setCreatingEstimate(false);
     }
   }
 
@@ -698,28 +799,56 @@ export default function CustomerRequestDetailPage() {
                         </span>
                       </button>
 
-                      <button
-                        type="button"
-                        disabled
-                        title="Coming next: create an Estimate / Quote from this request."
-                        style={{
-                          border: `1px dashed ${MR_THEME.colors.border}`,
-                          borderRadius: 16,
-                          background: "#F8FAFC",
-                          color: MR_THEME.colors.textMuted,
-                          fontWeight: 900,
-                          padding: 14,
-                          cursor: "not-allowed",
-                          textAlign: "left",
-                          display: "grid",
-                          gap: 6,
-                        }}
-                      >
-                        <span style={{ fontSize: 15 }}>Create Estimate / Quote</span>
-                        <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
-                          Use this when the customer needs pricing before approving the job.
-                        </span>
-                      </button>
+                      {linkedEstimate?.estimate_id ? (
+                        <Link
+                          href={`/estimates/${encodeURIComponent(linkedEstimate.estimate_id)}`}
+                          style={{
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            borderRadius: 16,
+                            background: "#ffffff",
+                            color: MR_THEME.colors.textPrimary,
+                            fontWeight: 900,
+                            padding: 14,
+                            textDecoration: "none",
+                            textAlign: "left",
+                            display: "grid",
+                            gap: 6,
+                          }}
+                        >
+                          <span style={{ fontSize: 15 }}>Open Estimate</span>
+                          <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
+                            Estimate already created
+                            {linkedEstimate.estimate_number ? ` · ${linkedEstimate.estimate_number}` : ""} ·{" "}
+                            {statusLabel(linkedEstimate.status || "draft")}
+                          </span>
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleCreateEstimateFromRequest}
+                          disabled={creatingEstimate}
+                          style={{
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            borderRadius: 16,
+                            background: "#ffffff",
+                            color: MR_THEME.colors.textPrimary,
+                            fontWeight: 900,
+                            padding: 14,
+                            cursor: creatingEstimate ? "not-allowed" : "pointer",
+                            opacity: creatingEstimate ? 0.7 : 1,
+                            textAlign: "left",
+                            display: "grid",
+                            gap: 6,
+                          }}
+                        >
+                          <span style={{ fontSize: 15 }}>
+                            {creatingEstimate ? "Creating Estimate..." : "Create Estimate / Quote"}
+                          </span>
+                          <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.4 }}>
+                            Use this when the customer needs pricing before approving the job.
+                          </span>
+                        </button>
+                      )}
                     </div>
 
                     <div
