@@ -216,9 +216,9 @@ export default function WorkOrderSummarySection({
         letterSpacing: 0.2,
     };
     return (
-        <div
+        <section
             style={{
-                padding: MR_THEME.layout.compactCardPadding,
+                padding: "18px 20px",
                 borderRadius: MR_THEME.radius.card,
                 border: `1px solid ${MR_THEME.colors.border}`,
                 background: MR_THEME.colors.cardBg,
@@ -245,21 +245,56 @@ export default function WorkOrderSummarySection({
                 >
                     <div
                         style={{
-                            ...MR_THEME.typography.sectionTitle,
-                            color: MR_THEME.colors.textPrimary,
-                            marginBottom: 4,
+                            fontSize: 12,
+                            textTransform: "uppercase",
+                            letterSpacing: "0.1em",
+                            color: MR_THEME.colors.textMuted,
+                            fontWeight: 900,
                         }}
                     >
-                        Work Order Summary
+                        Work overview
                     </div>
 
                     <div
                         style={{
-                            ...MR_THEME.typography.body,
-                            color: MR_THEME.colors.textSecondary,
-                            maxWidth: 760,
+                            fontSize: "clamp(20px, 2.4vw, 25px)",
+                            lineHeight: 1.2,
+                            fontWeight: 950,
+                            letterSpacing: "-0.02em",
+                            color: MR_THEME.colors.textPrimary,
                         }}
                     >
+                        Job scope and execution
+                    </div>
+
+                    <div
+                        style={{
+                            marginTop: 6,
+                            padding: "13px 14px",
+                            borderRadius: MR_THEME.radius.control,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            background: MR_THEME.colors.cardBgSoft,
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 14,
+                            lineHeight: 1.55,
+                            maxWidth: 900,
+                            whiteSpace: "pre-wrap",
+                        }}
+                    >
+                        <span
+                            style={{
+                                display: "block",
+                                marginBottom: 4,
+                                color: MR_THEME.colors.textMuted,
+                                fontSize: 11,
+                                fontWeight: 900,
+                                textTransform: "uppercase",
+                                letterSpacing: "0.08em",
+                            }}
+                        >
+                            Scope
+                        </span>
+
                         {wo.description || "No description provided."}
                     </div>
                 </div>
@@ -271,8 +306,8 @@ export default function WorkOrderSummarySection({
                 style={{
                     display: "grid",
                     gridTemplateColumns: "1fr",
-                    gap: 4,
-                    marginTop: MR_THEME.spacing.md,
+                    gap: 6,
+                    marginTop: 14,
                 }}
             >
                 <div
@@ -353,8 +388,8 @@ export default function WorkOrderSummarySection({
                 >
                     <div
                         style={{
-                            padding: 14,
-                            borderRadius: MR_THEME.radius.card,
+                            padding: "12px 14px",
+                            borderRadius: MR_THEME.radius.control,
                             border: `1px solid ${MR_THEME.colors.border}`,
                             background: MR_THEME.colors.cardBgSoft,
                             display: "grid",
@@ -387,8 +422,8 @@ export default function WorkOrderSummarySection({
 
                     <div
                         style={{
-                            padding: 14,
-                            borderRadius: MR_THEME.radius.card,
+                            padding: "12px 14px",
+                            borderRadius: MR_THEME.radius.control,
                             border: assignedTechName
                                 ? `1px solid ${MR_THEME.colors.success}`
                                 : `1px solid ${MR_THEME.colors.border}`,
@@ -506,9 +541,9 @@ export default function WorkOrderSummarySection({
                     <div
                         style={{
                             display: "grid",
-                            gap: MR_THEME.spacing.sm,
-                            padding: 14,
-                            borderRadius: MR_THEME.radius.card,
+                            gap: 10,
+                            padding: "12px 14px",
+                            borderRadius: MR_THEME.radius.control,
                             border: `1px solid ${MR_THEME.colors.border}`,
                             background: MR_THEME.colors.cardBgSoft,
                         }}
@@ -790,6 +825,6 @@ export default function WorkOrderSummarySection({
                     working on the WO, but automatic or manual invoice sync is no longer available.
                 </div>
             ) : null}
-        </div>
+        </section>
     );
 }
