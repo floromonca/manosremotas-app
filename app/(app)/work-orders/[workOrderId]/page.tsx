@@ -1161,32 +1161,6 @@ export default function WorkOrderDetailPage() {
                                 </section>
                             ) : null}
 
-                            {!isChildWorkOrder &&
-                            hasCommercialOrigin &&
-                            isAdmin &&
-                            wo.company_id ? (
-                                <WorkOrderPartnerAssignmentCard
-                                    providerCompanyId={wo.company_id}
-                                    workOrderId={workOrderId}
-                                    isAdmin={isAdmin}
-                                    onActiveAssignmentChange={setHasActivePartnerAssignment}
-                                />
-                            ) : null}
-
-                            {!isChildWorkOrder &&
-                            hasCommercialOrigin &&
-                            isAdmin &&
-                            wo.company_id ? (
-                                <WorkOrderChildWorkOrderCard
-                                    parentCompanyId={wo.company_id}
-                                    parentWorkOrderId={workOrderId}
-                                    parentWorkOrder={wo}
-                                    parentItems={items}
-                                    createdBy={myUserId}
-                                    isAdmin={isAdmin}
-                                />
-                            ) : null}
-
                             <WorkOrderCheckInBar
                                 wo={wo}
                                 checkIns={checkIns}
@@ -1196,6 +1170,7 @@ export default function WorkOrderDetailPage() {
                                     setCheckIns(rows);
                                 }}
                             />
+
                             <WorkOrderSummarySection
                                 wo={wo}
                                 checkIns={checkIns}
@@ -1230,6 +1205,37 @@ export default function WorkOrderDetailPage() {
                                 }
                                 assignedTechName={assignedTechName}
                             />
+
+                            {!isChildWorkOrder &&
+                            hasCommercialOrigin &&
+                            isAdmin &&
+                            wo.company_id ? (
+                                <section
+                                    style={{
+                                        display: "grid",
+                                        gridTemplateColumns:
+                                            "repeat(auto-fit, minmax(min(100%, 460px), 1fr))",
+                                        gap: 12,
+                                        alignItems: "start",
+                                    }}
+                                >
+                                    <WorkOrderPartnerAssignmentCard
+                                        providerCompanyId={wo.company_id}
+                                        workOrderId={workOrderId}
+                                        isAdmin={isAdmin}
+                                        onActiveAssignmentChange={setHasActivePartnerAssignment}
+                                    />
+
+                                    <WorkOrderChildWorkOrderCard
+                                        parentCompanyId={wo.company_id}
+                                        parentWorkOrderId={workOrderId}
+                                        parentWorkOrder={wo}
+                                        parentItems={items}
+                                        createdBy={myUserId}
+                                        isAdmin={isAdmin}
+                                    />
+                                </section>
+                            ) : null}
                             {isAdmin ? (
                                 <WorkOrderCustomerSection
                                     customerForm={customerForm}
