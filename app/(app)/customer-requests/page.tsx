@@ -92,6 +92,44 @@ export default function CustomerRequestsPage() {
     return locations.filter((location) => location.customer_id === newCustomerId);
   }, [locations, newCustomerId]);
 
+  const requestMetrics = useMemo(() => {
+    return requests.reduce(
+      (summary, request) => {
+        summary.total += 1;
+
+        if (["submitted", "under_review", "needs_more_info"].includes(request.status)) {
+          summary.needsReview += 1;
+        }
+
+        if (request.status === "accepted") {
+          summary.readyToConvert += 1;
+        }
+
+        if (["converted_to_work_order", "rejected", "closed"].includes(request.status)) {
+          summary.completed += 1;
+        }
+
+        if (request.status === "converted_to_work_order") {
+          summary.converted += 1;
+        }
+
+        if (["rejected", "closed"].includes(request.status)) {
+          summary.closedOrRejected += 1;
+        }
+
+        return summary;
+      },
+      {
+        total: 0,
+        needsReview: 0,
+        readyToConvert: 0,
+        completed: 0,
+        converted: 0,
+        closedOrRejected: 0,
+      },
+    );
+  }, [requests]);
+
   const visibleRequests = useMemo(() => {
     const normalizedSearch = requestSearch.trim().toLowerCase();
 
@@ -347,70 +385,245 @@ export default function CustomerRequestsPage() {
             gap: 12,
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: 12,
-              alignItems: "flex-start",
-              flexWrap: "wrap",
-            }}
-          >
-            <div>
-              <div
-                style={{
-                  fontSize: 12,
-                  textTransform: "uppercase",
-                  letterSpacing: 1,
-                  color: MR_THEME.colors.primary,
-                  fontWeight: 800,
-                  marginBottom: 6,
-                }}
-              >
-                Customer Requests
+          <div style={{ display: "grid", gap: 18 }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 18,
+                alignItems: "flex-start",
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: 11,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.1em",
+                    color: MR_THEME.colors.textMuted,
+                    fontWeight: 900,
+                    marginBottom: 6,
+                  }}
+                >
+                  Customer intake
+                </div>
+
+                <h1
+                  style={{
+                    margin: 0,
+                    color: MR_THEME.colors.textPrimary,
+                    fontSize: "clamp(26px, 3vw, 34px)",
+                    lineHeight: 1.1,
+                    fontWeight: 950,
+                    letterSpacing: "-0.025em",
+                  }}
+                >
+                  Customer Requests
+                </h1>
+
+                <div
+                  style={{
+                    marginTop: 8,
+                    color: MR_THEME.colors.textSecondary,
+                    fontSize: 14,
+                    lineHeight: 1.5,
+                    maxWidth: 680,
+                  }}
+                >
+                  Review incoming customer needs, make the commercial decision, and move accepted
+                  work into Estimates or Work Orders.
+                </div>
+
+                <div
+                  style={{
+                    marginTop: 10,
+                    color: MR_THEME.colors.textMuted,
+                    fontSize: 12,
+                    fontWeight: 750,
+                  }}
+                >
+                  Active company: {companyName || "—"}
+                </div>
               </div>
 
-              <h1
-                style={{
-                  ...MR_THEME.typography.pageTitle,
-                  margin: 0,
-                  color: MR_THEME.colors.textPrimary,
-                }}
-              >
-                Customer Requests
-              </h1>
-
-              <div
-                style={{
-                  marginTop: 6,
-                  color: MR_THEME.colors.textSecondary,
-                  fontSize: 14,
-                  lineHeight: 1.5,
-                  fontWeight: 600,
-                }}
-              >
-                Intake requests from customers before they become Work Orders.
-                {companyName ? ` Active company: ${companyName}.` : ""}
-              </div>
+              {canCreateCustomerRequests ? (
+                <button
+                  type="button"
+                  onClick={() => setShowNewRequest((value) => !value)}
+                  style={{
+                    minHeight: 42,
+                    border: `1px solid ${MR_THEME.colors.primary}`,
+                    borderRadius: MR_THEME.radius.control,
+                    background: showNewRequest
+                      ? MR_THEME.colors.cardBg
+                      : MR_THEME.colors.primary,
+                    color: showNewRequest
+                      ? MR_THEME.colors.primary
+                      : "#ffffff",
+                    fontWeight: 900,
+                    padding: "10px 16px",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {showNewRequest ? "Close form" : "+ New Customer Request"}
+                </button>
+              ) : null}
             </div>
 
-            {canCreateCustomerRequests ? (
-              <button
-                type="button"
-                onClick={() => setShowNewRequest((value) => !value)}
-                style={{
-                  border: "none",
-                  borderRadius: 999,
-                  background: MR_THEME.colors.primary,
-                  color: "white",
-                  fontWeight: 800,
-                  padding: "10px 14px",
-                  cursor: "pointer",
-                }}
-              >
-                {showNewRequest ? "Close" : "New Customer Request"}
-              </button>
-            ) : null}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                gap: 10,
+              }}
+            >
+              {[
+                {
+                  label: "Total requests",
+                  value: loading ? "—" : requestMetrics.total,
+                  accent: MR_THEME.colors.primary,
+                  background: MR_THEME.colors.primarySoft,
+                },
+                {
+                  label: "Needs review",
+                  value: loading ? "—" : requestMetrics.needsReview,
+                  accent: "#d97706",
+                  background: "rgba(217, 119, 6, 0.07)",
+                },
+                {
+                  label: "Ready to convert",
+                  value: loading ? "—" : requestMetrics.readyToConvert,
+                  accent: "#7c3aed",
+                  background: "rgba(124, 58, 237, 0.06)",
+                },
+                {
+                  label: "Closed / Rejected",
+                  value: loading ? "—" : requestMetrics.closedOrRejected,
+                  accent: "#b91c1c",
+                  background: "rgba(220, 38, 38, 0.06)",
+                },
+              ].map((metric) => (
+                <div
+                  key={metric.label}
+                  style={{
+                    minWidth: 0,
+                    padding: "12px 13px",
+                    borderRadius: MR_THEME.radius.control,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderTop: `3px solid ${metric.accent}`,
+                    background: metric.background,
+                  }}
+                >
+                  <div
+                    style={{
+                      color: MR_THEME.colors.textMuted,
+                      fontSize: 10,
+                      fontWeight: 900,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.07em",
+                    }}
+                  >
+                    {metric.label}
+                  </div>
+
+                  <div
+                    style={{
+                      marginTop: 5,
+                      color: MR_THEME.colors.textPrimary,
+                      fontSize: 19,
+                      lineHeight: 1.15,
+                      fontWeight: 950,
+                    }}
+                  >
+                    {metric.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 7,
+                flexWrap: "wrap",
+              }}
+            >
+              {[
+                {
+                  label: "Needs Review",
+                  value: requestMetrics.needsReview,
+                  color: "#b45309",
+                  background: "rgba(217, 119, 6, 0.08)",
+                  border: "rgba(217, 119, 6, 0.24)",
+                },
+                {
+                  label: "Ready to Convert",
+                  value: requestMetrics.readyToConvert,
+                  color: "#6d28d9",
+                  background: "rgba(124, 58, 237, 0.08)",
+                  border: "rgba(124, 58, 237, 0.22)",
+                },
+                {
+                  label: "Converted",
+                  value: requestMetrics.converted,
+                  color: "#1d4ed8",
+                  background: "rgba(37, 99, 235, 0.08)",
+                  border: "rgba(37, 99, 235, 0.22)",
+                },
+                {
+                  label: "Closed / Rejected",
+                  value: requestMetrics.closedOrRejected,
+                  color: "#b91c1c",
+                  background: "rgba(220, 38, 38, 0.07)",
+                  border: "rgba(220, 38, 38, 0.22)",
+                },
+              ].map((stage, index, stages) => (
+                <div
+                  key={stage.label}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 7,
+                  }}
+                >
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      minHeight: 28,
+                      padding: "5px 9px",
+                      borderRadius: MR_THEME.radius.pill,
+                      border: `1px solid ${stage.border}`,
+                      background: stage.background,
+                      color: stage.color,
+                      fontSize: 11,
+                      fontWeight: 900,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {stage.label}
+                    <strong>{loading ? "—" : stage.value}</strong>
+                  </span>
+
+                  {index < stages.length - 1 ? (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        color: MR_THEME.colors.textMuted,
+                        fontSize: 12,
+                        fontWeight: 900,
+                      }}
+                    >
+                      →
+                    </span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -564,20 +777,49 @@ export default function CustomerRequestsPage() {
         >
           <div
             style={{
-              padding: 16,
+              padding: "16px 18px",
               borderBottom: `1px solid ${MR_THEME.colors.border}`,
               display: "flex",
               justifyContent: "space-between",
-              gap: 12,
+              gap: 14,
               alignItems: "center",
+              flexWrap: "wrap",
             }}
           >
             <div>
-              <h2 style={{ margin: 0, color: MR_THEME.colors.textPrimary, fontSize: 18 }}>
-                Requests
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 900,
+                  letterSpacing: "0.08em",
+                  textTransform: "uppercase",
+                  color: MR_THEME.colors.textMuted,
+                  marginBottom: 4,
+                }}
+              >
+                Intake pipeline
+              </div>
+
+              <h2
+                style={{
+                  margin: 0,
+                  color: MR_THEME.colors.textPrimary,
+                  fontSize: 20,
+                  fontWeight: 950,
+                  letterSpacing: "-0.015em",
+                }}
+              >
+                Customer request register
               </h2>
-              <div style={{ marginTop: 4, color: MR_THEME.colors.textSecondary, fontSize: 13 }}>
-                {requests.length} request{requests.length === 1 ? "" : "s"}
+
+              <div
+                style={{
+                  marginTop: 5,
+                  color: MR_THEME.colors.textSecondary,
+                  fontSize: 13,
+                }}
+              >
+                Review incoming requests, commercial decisions, and conversion progress.
               </div>
             </div>
 
@@ -586,13 +828,15 @@ export default function CustomerRequestsPage() {
               onClick={loadCustomerRequests}
               disabled={loading}
               style={{
-                border: `1px solid ${MR_THEME.colors.border}`,
-                borderRadius: 999,
-                background: "white",
+                minHeight: 36,
+                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                borderRadius: MR_THEME.radius.control,
+                background: MR_THEME.colors.cardBg,
                 color: MR_THEME.colors.textPrimary,
-                fontWeight: 800,
+                fontWeight: 850,
                 padding: "8px 12px",
-                cursor: "pointer",
+                cursor: loading ? "not-allowed" : "pointer",
+                opacity: loading ? 0.65 : 1,
               }}
             >
               {loading ? "Refreshing..." : "Refresh"}
@@ -611,8 +855,9 @@ export default function CustomerRequestsPage() {
             <div style={{ display: "grid" }}>
               <div
                 style={{
-                  padding: 16,
+                  padding: "14px 16px",
                   borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                  background: MR_THEME.colors.cardBgSoft,
                   display: "flex",
                   gap: 8,
                   flexWrap: "wrap",
@@ -661,8 +906,8 @@ export default function CustomerRequestsPage() {
                       width: "100%",
                       boxSizing: "border-box",
                       border: `1px solid ${MR_THEME.colors.border}`,
-                      borderRadius: 999,
-                      background: "#ffffff",
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.cardBg,
                       color: MR_THEME.colors.textPrimary,
                       fontWeight: 700,
                       padding: "10px 14px",
@@ -677,8 +922,8 @@ export default function CustomerRequestsPage() {
                   style={{
                     minWidth: 190,
                     border: `1px solid ${MR_THEME.colors.border}`,
-                    borderRadius: 999,
-                    background: "#ffffff",
+                    borderRadius: MR_THEME.radius.control,
+                    background: MR_THEME.colors.cardBg,
                     color: MR_THEME.colors.textPrimary,
                     fontWeight: 800,
                     padding: "10px 14px",
@@ -750,13 +995,56 @@ export default function CustomerRequestsPage() {
                 {activeRequests.length === 0 ? (
                   <div
                     style={{
-                      padding: "0 16px 20px",
-                      color: MR_THEME.colors.textMuted,
-                      fontSize: 13,
-                      fontWeight: 700,
+                      margin: "0 16px 18px",
+                      padding: "22px 18px",
+                      borderRadius: MR_THEME.radius.control,
+                      border: `1px dashed ${MR_THEME.colors.borderStrong}`,
+                      background: MR_THEME.colors.cardBgSoft,
+                      display: "grid",
+                      justifyItems: "start",
+                      gap: 7,
                     }}
                   >
-                    {activeInboxEmptyMessage}
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: 900,
+                      }}
+                    >
+                      Nothing waiting here
+                    </div>
+
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textSecondary,
+                        fontSize: 13,
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      {activeInboxEmptyMessage}
+                    </div>
+
+                    {activeInboxView !== "all" ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveInboxView("all")}
+                        style={{
+                          marginTop: 3,
+                          minHeight: 34,
+                          padding: "7px 11px",
+                          borderRadius: MR_THEME.radius.control,
+                          border: `1px solid ${MR_THEME.colors.primary}`,
+                          background: MR_THEME.colors.cardBg,
+                          color: MR_THEME.colors.primary,
+                          fontSize: 12,
+                          fontWeight: 900,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Show all requests
+                      </button>
+                    ) : null}
                   </div>
                 ) : (
                   <div style={{ display: "grid" }}>
@@ -791,8 +1079,8 @@ function RequestInboxTab({
       onClick={onClick}
       style={{
         border: `1px solid ${active ? MR_THEME.colors.primary : MR_THEME.colors.border}`,
-        borderRadius: 999,
-        background: active ? MR_THEME.colors.primary : "#ffffff",
+        borderRadius: MR_THEME.radius.control,
+        background: active ? MR_THEME.colors.primary : MR_THEME.colors.cardBg,
         color: active ? "#ffffff" : MR_THEME.colors.textPrimary,
         fontWeight: 900,
         fontSize: 13,
@@ -801,7 +1089,7 @@ function RequestInboxTab({
         display: "inline-flex",
         gap: 8,
         alignItems: "center",
-        boxShadow: active ? "0 8px 18px rgba(37, 99, 235, 0.18)" : "none",
+        boxShadow: active ? "0 4px 12px rgba(37, 99, 235, 0.14)" : "none",
       }}
     >
       <span>{label}</span>
@@ -938,14 +1226,21 @@ function RequestListItem({ request }: { request: CustomerRequestRow }) {
         ? { background: "#EEF2FF", color: "#3730A3", border: "#C7D2FE" }
         : { background: "#FFF7ED", color: "#9A3412", border: "#FED7AA" };
 
+  const accentColor = isReadyToConvert
+    ? "#16a34a"
+    : isCompleted
+      ? "#4f46e5"
+      : "#d97706";
+
   return (
     <article
       style={{
         margin: "0 16px 14px",
         padding: 16,
         border: `1px solid ${MR_THEME.colors.border}`,
-        borderRadius: 18,
-        background: "#ffffff",
+        borderLeft: `4px solid ${accentColor}`,
+        borderRadius: MR_THEME.radius.card,
+        background: MR_THEME.colors.cardBg,
         boxShadow: "0 8px 24px rgba(15, 23, 42, 0.04)",
         display: "grid",
         gap: 12,
