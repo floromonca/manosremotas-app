@@ -39,201 +39,269 @@ export default function WorkOrderDetailHeader({
     onBack,
 }: WorkOrderHeaderProps) {
     return (
-        <div
+        <header
             style={{
-                display: "grid",
-                gap: 8,
+                borderRadius: MR_THEME.radius.card,
+                border: `1px solid ${MR_THEME.colors.border}`,
+                background: MR_THEME.colors.cardBg,
+                boxShadow: MR_THEME.shadows.card,
+                overflow: "hidden",
                 marginBottom: 12,
             }}
         >
             <div
                 style={{
-                    padding: "10px 12px",
-                    borderRadius: MR_THEME.radius.card,
-                    border: `1px solid ${MR_THEME.colors.border}`,
-                    background: MR_THEME.colors.cardBg,
-                    boxShadow: MR_THEME.shadows.card,
+                    display: "grid",
+                    gridTemplateColumns:
+                        "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
+                    gap: 18,
+                    alignItems: "center",
+                    padding: "18px 20px",
                 }}
             >
-                <div style={{ marginBottom: 6 }}>
+                <div
+                    style={{
+                        minWidth: 0,
+                        display: "grid",
+                        gap: 8,
+                    }}
+                >
                     <button
+                        type="button"
                         onClick={onBack}
                         style={{
-                            fontSize: 12,
-                            fontWeight: 700,
-                            color: MR_THEME.colors.textSecondary,
-                            background: "transparent",
+                            justifySelf: "start",
                             border: "none",
+                            background: "transparent",
+                            color: MR_THEME.colors.primary,
                             padding: 0,
+                            fontSize: 13,
+                            fontWeight: 850,
                             cursor: "pointer",
                         }}
                     >
-                        ← Back
+                        ← Back to Work Orders
                     </button>
-                </div>
-                <div
-                    style={{
-                        fontSize: 11,
-                        textTransform: "uppercase",
-                        letterSpacing: 1.2,
-                        color: "#6b7280",
-                        fontWeight: 900,
-                        marginBottom: 8,
-                    }}
-                >
-                    Work Order
-                </div>
 
-                <div
-                    style={{
-                        fontSize: 20,
-                        lineHeight: 1.15,
-                        fontWeight: 900,
-                        color: "#111827",
-                        marginBottom: 6,
-                        wordBreak: "break-word",
-                    }}
-                >
-                    {title || "Work Order"}
-                </div>
-
-                <div
-                    style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: 8,
-                        marginBottom: isAdmin ? 10 : 0,
-                    }}
-                >
-                    <span
+                    <div
                         style={{
-                            padding: "5px 10px",
-                            borderRadius: 999,
-                            background: "#f9fafb",
-                            border: "1px solid #e5e7eb",
-                            fontSize: 12,
-                            fontWeight: 800,
-                            color: "#374151",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            flexWrap: "wrap",
                         }}
                     >
-                        Ref: <span style={{ fontFamily: "monospace" }}>{workOrderId.slice(0, 8)}</span>
-                    </span>
-
-                    {isAdmin ? (
                         <span
                             style={{
-                                padding: "5px 10px",
-                                borderRadius: 999,
-                                background: "#f3f4f6",
-                                border: "1px solid #e5e7eb",
-                                fontSize: 12,
-                                fontWeight: 800,
-                                color: "#111827",
-                            }}
-                        >
-                            Role: {myRole ?? "—"}
-                        </span>
-                    ) : null}
-
-                   {isAdmin && invoiceId ? (
-                        <span
-                            style={{
-                                padding: "5px 10px",
-                                borderRadius: 999,
-                                background: "#f9fafb",
-                                border: "1px solid #e5e7eb",
-                                fontSize: 12,
-                                fontWeight: 700,
-                                color: "#374151",
-                            }}
-                        >
-                            Invoice:{" "}
-                            <span style={{ fontFamily: "monospace" }}>
-                                {String(invoiceId).slice(0, 8)}
-                            </span>
-                        </span>
-                    ) : null}
-
-                 {isAdmin && invoiceId && invoiceStatus ? (
-                        <span
-                            style={{
-                                display: "inline-block",
-                                padding: "5px 10px",
-                                borderRadius: 999,
-                                fontSize: 12,
+                                fontSize: 11,
+                                textTransform: "uppercase",
+                                letterSpacing: "0.1em",
+                                color: MR_THEME.colors.textMuted,
                                 fontWeight: 900,
-                                letterSpacing: 0.3,
-                                ...invoiceBadgeStyle(invoiceStatus),
                             }}
                         >
-                            {prettyInvoiceStatus(invoiceStatus)}
+                            Work Order
                         </span>
-                    ) : null}
+
+                        <span
+                            style={{
+                                padding: "5px 9px",
+                                borderRadius: MR_THEME.radius.pill,
+                                background: MR_THEME.colors.cardBgSoft,
+                                border: `1px solid ${MR_THEME.colors.border}`,
+                                color: MR_THEME.colors.textSecondary,
+                                fontSize: 11,
+                                fontWeight: 850,
+                                fontFamily: "monospace",
+                            }}
+                        >
+                            {workOrderId.slice(0, 8)}
+                        </span>
+
+                        {isAdmin ? (
+                            <span
+                                style={{
+                                    padding: "5px 9px",
+                                    borderRadius: MR_THEME.radius.pill,
+                                    background: MR_THEME.colors.cardBgSoft,
+                                    border: `1px solid ${MR_THEME.colors.border}`,
+                                    color: MR_THEME.colors.textSecondary,
+                                    fontSize: 11,
+                                    fontWeight: 850,
+                                    textTransform: "capitalize",
+                                }}
+                            >
+                                {myRole ?? "—"}
+                            </span>
+                        ) : null}
+                    </div>
+
+                    <h1
+                        style={{
+                            margin: 0,
+                            color: MR_THEME.colors.textPrimary,
+                            fontSize: "clamp(22px, 3vw, 30px)",
+                            lineHeight: 1.12,
+                            fontWeight: 950,
+                            letterSpacing: "-0.025em",
+                            wordBreak: "break-word",
+                        }}
+                    >
+                        {title || "Work Order"}
+                    </h1>
                 </div>
 
                 {isAdmin ? (
                     <div
                         style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            gap: 8,
-                            paddingTop: 10,
-                            borderTop: "1px solid #f3f4f6",
+                            justifySelf: "stretch",
+                            display: "grid",
+                            gap: 10,
+                            alignContent: "center",
                         }}
                     >
                         {invoiceId ? (
-                            <button
-                                type="button"
-                                onClick={onOpenInvoice}
+                            <div
                                 style={{
-                                    padding: "8px 12px",
-                                    borderRadius: 10,
-                                    border: "1px solid #d1d5db",
-                                    background: "white",
-                                    cursor: "pointer",
-                                    fontWeight: 800,
-                                    fontSize: 12,
-                                    color: "#111827",
+                                    display: "flex",
+                                    justifyContent: "flex-end",
+                                    alignItems: "center",
+                                    gap: 8,
+                                    flexWrap: "wrap",
                                 }}
                             >
-                                Open Invoice
-                            </button>
-                        ) : null}
+                                <span
+                                    style={{
+                                        padding: "6px 10px",
+                                        borderRadius: MR_THEME.radius.pill,
+                                        border: `1px solid ${MR_THEME.colors.border}`,
+                                        background: MR_THEME.colors.cardBgSoft,
+                                        color: MR_THEME.colors.textSecondary,
+                                        fontSize: 12,
+                                        fontWeight: 800,
+                                    }}
+                                >
+                                    Invoice{" "}
+                                    <span style={{ fontFamily: "monospace" }}>
+                                        {String(invoiceId).slice(0, 8)}
+                                    </span>
+                                </span>
 
-                        <button
-                            type="button"
-                            onClick={onSyncInvoice}
-                            disabled={syncingInvoice || anyPendingPricing || (hasInvoice && !invoiceIsDraft)}
-                            title={
-                                anyPendingPricing
-                                    ? "Aprueba los Pending pricing primero"
-                                    : hasInvoice && !invoiceIsDraft
-                                        ? `La invoice está en ${prettyInvoiceStatus(invoiceStatus)} y ya no permite Sync`
-                                        : "Sincroniza items priced hacia la invoice"
-                            }
+                                {invoiceStatus ? (
+                                    <span
+                                        style={{
+                                            padding: "6px 10px",
+                                            borderRadius: MR_THEME.radius.pill,
+                                            fontSize: 11,
+                                            fontWeight: 900,
+                                            letterSpacing: "0.04em",
+                                            ...invoiceBadgeStyle(invoiceStatus),
+                                        }}
+                                    >
+                                        {prettyInvoiceStatus(invoiceStatus)}
+                                    </span>
+                                ) : null}
+                            </div>
+                        ) : (
+                            <div
+                                style={{
+                                    justifySelf: "end",
+                                    color: MR_THEME.colors.textMuted,
+                                    fontSize: 12,
+                                    fontWeight: 750,
+                                }}
+                            >
+                                No invoice linked yet
+                            </div>
+                        )}
+
+                        <div
                             style={{
-                                padding: "8px 12px",
-                                borderRadius: 10,
-                                border: "1px solid #111827",
-                                background: hasInvoice && !invoiceIsDraft ? "#9ca3af" : "#111827",
-                                color: "white",
-                                cursor:
-                                    syncingInvoice || anyPendingPricing || (hasInvoice && !invoiceIsDraft)
-                                        ? "not-allowed"
-                                        : "pointer",
-                                fontWeight: 900,
-                                fontSize: 12,
-                                opacity:
-                                    syncingInvoice || anyPendingPricing || (hasInvoice && !invoiceIsDraft)
-                                        ? 0.65
-                                        : 1,
+                                display: "flex",
+                                justifyContent: "flex-end",
+                                alignItems: "center",
+                                gap: 8,
+                                flexWrap: "wrap",
                             }}
                         >
-                            {syncingInvoice ? "Syncing..." : "Sync Invoice"}
-                        </button>
+                            {invoiceId ? (
+                                <button
+                                    type="button"
+                                    onClick={onOpenInvoice}
+                                    style={{
+                                        minHeight: 38,
+                                        padding: "9px 13px",
+                                        borderRadius: MR_THEME.radius.control,
+                                        border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                        background: MR_THEME.colors.cardBg,
+                                        color: MR_THEME.colors.textPrimary,
+                                        cursor: "pointer",
+                                        fontWeight: 850,
+                                        fontSize: 12,
+                                    }}
+                                >
+                                    Open Invoice
+                                </button>
+                            ) : null}
+
+                            <button
+                                type="button"
+                                onClick={onSyncInvoice}
+                                disabled={
+                                    syncingInvoice ||
+                                    anyPendingPricing ||
+                                    (hasInvoice && !invoiceIsDraft)
+                                }
+                                title={
+                                    anyPendingPricing
+                                        ? "Approve pending pricing first."
+                                        : hasInvoice && !invoiceIsDraft
+                                            ? `Invoice is ${prettyInvoiceStatus(invoiceStatus)} and can no longer be synced.`
+                                            : "Sync priced items to the invoice."
+                                }
+                                style={{
+                                    minHeight: 38,
+                                    padding: "9px 13px",
+                                    borderRadius: MR_THEME.radius.control,
+                                    border: `1px solid ${
+                                        hasInvoice && !invoiceIsDraft
+                                            ? MR_THEME.colors.borderStrong
+                                            : MR_THEME.colors.primary
+                                    }`,
+                                    background:
+                                        hasInvoice && !invoiceIsDraft
+                                            ? MR_THEME.colors.cardBgSoft
+                                            : MR_THEME.colors.primary,
+                                    color:
+                                        hasInvoice && !invoiceIsDraft
+                                            ? MR_THEME.colors.textMuted
+                                            : "#ffffff",
+                                    cursor:
+                                        syncingInvoice ||
+                                        anyPendingPricing ||
+                                        (hasInvoice && !invoiceIsDraft)
+                                            ? "not-allowed"
+                                            : "pointer",
+                                    fontWeight: 900,
+                                    fontSize: 12,
+                                    opacity:
+                                        syncingInvoice ||
+                                        anyPendingPricing ||
+                                        (hasInvoice && !invoiceIsDraft)
+                                            ? 0.7
+                                            : 1,
+                                }}
+                            >
+                                {syncingInvoice
+                                    ? "Syncing..."
+                                    : hasInvoice
+                                        ? "Sync Invoice"
+                                        : "Create Invoice"}
+                            </button>
+                        </div>
                     </div>
                 ) : null}
             </div>
-        </div>
+        </header>
     );
 }
