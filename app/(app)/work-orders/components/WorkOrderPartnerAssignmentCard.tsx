@@ -144,6 +144,7 @@ export default function WorkOrderPartnerAssignmentCard({
     const [expandedReportAssignmentId, setExpandedReportAssignmentId] =
         useState<string | null>(null);
     const [message, setMessage] = useState("");
+    const [showAssignmentForm, setShowAssignmentForm] = useState(false);
 
     const selectedPartner = useMemo(() => {
         return partners.find((partner) => partner.relationship_id === selectedRelationshipId) ?? null;
@@ -418,24 +419,70 @@ export default function WorkOrderPartnerAssignmentCard({
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={loadData}
-                    disabled={loading}
+                <div
                     style={{
-                        border: `1px solid ${MR_THEME.colors.border}`,
-                        background: MR_THEME.colors.cardBgSoft,
-                        color: MR_THEME.colors.textSecondary,
-                        borderRadius: MR_THEME.radius.control,
-                        padding: "8px 12px",
-                        fontSize: 13,
-                        fontWeight: 800,
-                        cursor: loading ? "not-allowed" : "pointer",
-                        opacity: loading ? 0.7 : 1,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
                     }}
                 >
-                    {loading ? "Loading..." : "Refresh"}
-                </button>
+                    <span
+                        style={{
+                            padding: "7px 10px",
+                            borderRadius: MR_THEME.radius.pill,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            background: MR_THEME.colors.cardBgSoft,
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 12,
+                            fontWeight: 900,
+                            whiteSpace: "nowrap",
+                        }}
+                    >
+                        {assignments.length} assignment{assignments.length === 1 ? "" : "s"}
+                    </span>
+
+                    <button
+                        type="button"
+                        onClick={loadData}
+                        disabled={loading}
+                        style={{
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            background: MR_THEME.colors.cardBgSoft,
+                            color: MR_THEME.colors.textSecondary,
+                            borderRadius: MR_THEME.radius.control,
+                            padding: "8px 11px",
+                            fontSize: 12,
+                            fontWeight: 800,
+                            cursor: loading ? "not-allowed" : "pointer",
+                            opacity: loading ? 0.7 : 1,
+                        }}
+                    >
+                        {loading ? "Loading..." : "Refresh"}
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => setShowAssignmentForm((current) => !current)}
+                        style={{
+                            border: `1px solid ${MR_THEME.colors.primary}`,
+                            background: showAssignmentForm
+                                ? MR_THEME.colors.cardBg
+                                : MR_THEME.colors.primary,
+                            color: showAssignmentForm
+                                ? MR_THEME.colors.primary
+                                : "#ffffff",
+                            borderRadius: MR_THEME.radius.control,
+                            padding: "8px 11px",
+                            fontSize: 12,
+                            fontWeight: 900,
+                            cursor: "pointer",
+                            whiteSpace: "nowrap",
+                        }}
+                    >
+                        {showAssignmentForm ? "Close form" : "Assign partner"}
+                    </button>
+                </div>
             </div>
 
             {message ? (
@@ -455,6 +502,7 @@ export default function WorkOrderPartnerAssignmentCard({
                 </div>
             ) : null}
 
+            {showAssignmentForm ? (
             <div
                 style={{
                     display: "grid",
@@ -574,6 +622,8 @@ export default function WorkOrderPartnerAssignmentCard({
                     </button>
                 </div>
             </div>
+
+            ) : null}
 
             <div
                 style={{

@@ -52,6 +52,7 @@ export default function WorkOrderChildWorkOrderCard({
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState("");
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
   const selectedCompany = useMemo(() => {
     return (
@@ -153,26 +154,84 @@ export default function WorkOrderChildWorkOrderCard({
         gap: 14,
       }}
     >
-      <div style={{ display: "grid", gap: 4 }}>
-        <h2
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          gap: 12,
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ display: "grid", gap: 4, flex: 1, minWidth: 0 }}>
+          <h2
+            style={{
+              margin: 0,
+              fontSize: 18,
+              color: MR_THEME.colors.textPrimary,
+            }}
+          >
+            Connected Child Work Orders
+          </h2>
+
+          <p
+            style={{
+              margin: 0,
+              color: MR_THEME.colors.textSecondary,
+              lineHeight: "21px",
+              fontSize: 13,
+            }}
+          >
+            Create operational Work Orders for connected companies while keeping
+            prices and internal commercial information private.
+          </p>
+        </div>
+
+        <div
           style={{
-            margin: 0,
-            fontSize: 18,
-            color: MR_THEME.colors.textPrimary,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap",
           }}
         >
-          Connected Child Work Orders
-        </h2>
-        <p
-          style={{
-            margin: 0,
-            color: MR_THEME.colors.textSecondary,
-            lineHeight: "21px",
-          }}
-        >
-          Create a normal Work Order for a connected company. Scope is copied, but prices,
-          margins, invoice values, and internal commercial notes stay private to the parent company.
-        </p>
+          <span
+            style={{
+              padding: "7px 10px",
+              borderRadius: MR_THEME.radius.pill,
+              border: `1px solid ${MR_THEME.colors.border}`,
+              background: MR_THEME.colors.cardBgSoft,
+              color: MR_THEME.colors.textSecondary,
+              fontSize: 12,
+              fontWeight: 900,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {childLinks.length} child WO{childLinks.length === 1 ? "" : "s"}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setShowCreateForm((current) => !current)}
+            style={{
+              border: `1px solid ${MR_THEME.colors.primary}`,
+              borderRadius: MR_THEME.radius.control,
+              background: showCreateForm
+                ? MR_THEME.colors.cardBg
+                : MR_THEME.colors.primary,
+              color: showCreateForm
+                ? MR_THEME.colors.primary
+                : "#ffffff",
+              fontWeight: 900,
+              padding: "8px 11px",
+              fontSize: 12,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {showCreateForm ? "Close form" : "Create child WO"}
+          </button>
+        </div>
       </div>
 
       {message ? (
@@ -190,12 +249,13 @@ export default function WorkOrderChildWorkOrderCard({
         </div>
       ) : null}
 
+      {showCreateForm ? (
       <div
         style={{
           display: "grid",
           gap: 10,
-          gridTemplateColumns: "minmax(220px, 1fr) auto",
-          alignItems: "end",
+          gridTemplateColumns: "minmax(0, 1fr)",
+          alignItems: "stretch",
         }}
       >
         <label style={{ display: "grid", gap: 6 }}>
@@ -246,6 +306,7 @@ export default function WorkOrderChildWorkOrderCard({
             fontWeight: 900,
             padding: "11px 16px",
             minHeight: 42,
+            width: "100%",
             cursor: loading || creating || !selectedRelationshipId ? "not-allowed" : "pointer",
             opacity: loading || creating || !selectedRelationshipId ? 0.7 : 1,
           }}
@@ -253,6 +314,8 @@ export default function WorkOrderChildWorkOrderCard({
           {creating ? "Creating..." : "Create Child Work Order"}
         </button>
       </div>
+
+      ) : null}
 
       <div style={{ display: "grid", gap: 10 }}>
         <h3
