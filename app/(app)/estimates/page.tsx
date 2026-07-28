@@ -62,6 +62,90 @@ function priorityLabel(priority: string) {
   return priority.toUpperCase();
 }
 
+function statusBadgeStyle(status: string) {
+  const normalized = status.trim().toLowerCase();
+
+  if (normalized === "approved") {
+    return {
+      background: "rgba(22, 163, 74, 0.10)",
+      border: "1px solid rgba(22, 163, 74, 0.28)",
+      color: "#15803d",
+    };
+  }
+
+  if (normalized === "rejected") {
+    return {
+      background: "rgba(220, 38, 38, 0.08)",
+      border: "1px solid rgba(220, 38, 38, 0.24)",
+      color: "#b91c1c",
+    };
+  }
+
+  if (normalized === "converted_to_work_order") {
+    return {
+      background: "rgba(37, 99, 235, 0.10)",
+      border: "1px solid rgba(37, 99, 235, 0.24)",
+      color: "#1d4ed8",
+    };
+  }
+
+  if (normalized === "sent") {
+    return {
+      background: "rgba(124, 58, 237, 0.10)",
+      border: "1px solid rgba(124, 58, 237, 0.24)",
+      color: "#6d28d9",
+    };
+  }
+
+  if (normalized === "expired") {
+    return {
+      background: "rgba(217, 119, 6, 0.10)",
+      border: "1px solid rgba(217, 119, 6, 0.24)",
+      color: "#b45309",
+    };
+  }
+
+  return {
+    background: MR_THEME.colors.cardBgSoft,
+    border: `1px solid ${MR_THEME.colors.border}`,
+    color: MR_THEME.colors.textSecondary,
+  };
+}
+
+function priorityBadgeStyle(priority: string) {
+  const normalized = priority.trim().toLowerCase();
+
+  if (normalized === "urgent") {
+    return {
+      background: "rgba(220, 38, 38, 0.08)",
+      border: "1px solid rgba(220, 38, 38, 0.22)",
+      color: "#b91c1c",
+    };
+  }
+
+  if (normalized === "high") {
+    return {
+      background: "rgba(217, 119, 6, 0.10)",
+      border: "1px solid rgba(217, 119, 6, 0.24)",
+      color: "#b45309",
+    };
+  }
+
+  if (normalized === "medium") {
+    return {
+      background: "rgba(37, 99, 235, 0.08)",
+      border: "1px solid rgba(37, 99, 235, 0.20)",
+      color: "#1d4ed8",
+    };
+  }
+
+  return {
+    background: MR_THEME.colors.cardBgSoft,
+    border: `1px solid ${MR_THEME.colors.border}`,
+    color: MR_THEME.colors.textSecondary,
+  };
+}
+
 export default function EstimatesPage() {
   const router = useRouter();
   const { user, authLoading } = useAuthState();
@@ -96,6 +180,45 @@ export default function EstimatesPage() {
     if (!newCustomerId) return [];
     return locations.filter((location) => location.customer_id === newCustomerId);
   }, [locations, newCustomerId]);
+
+  const estimateMetrics = useMemo(() => {
+    const openStatuses = new Set(["draft", "sent", "approved"]);
+
+    return estimates.reduce(
+      (summary, estimate) => {
+        summary.total += 1;
+        summary.quotedValue +=
+          typeof estimate.total_amount === "number" && Number.isFinite(estimate.total_amount)
+            ? estimate.total_amount
+            : 0;
+
+        if (openStatuses.has(estimate.status)) {
+          summary.open += 1;
+        }
+
+        if (estimate.status === "draft") summary.draft += 1;
+        if (estimate.status === "sent") summary.sent += 1;
+        if (estimate.status === "approved") summary.approved += 1;
+        if (estimate.status === "rejected") summary.rejected += 1;
+
+        if (estimate.status === "converted_to_work_order") {
+          summary.converted += 1;
+        }
+
+        return summary;
+      },
+      {
+        total: 0,
+        open: 0,
+        draft: 0,
+        sent: 0,
+        approved: 0,
+        rejected: 0,
+        converted: 0,
+        quotedValue: 0,
+      },
+    );
+  }, [estimates]);
 
   const loadEstimates = useCallback(async () => {
     if (!companyId) return;
@@ -279,77 +402,256 @@ export default function EstimatesPage() {
             boxShadow: MR_THEME.shadows.card,
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              gap: 14,
-            }}
-          >
-            <div>
-              <div
-                style={{
-                  fontSize: 12,
-                  fontWeight: 900,
-                  letterSpacing: 1,
-                  textTransform: "uppercase",
-                  color: MR_THEME.colors.textMuted,
-                  marginBottom: 4,
-                }}
-              >
-                Estimates / Quotes
+          <div style={{ display: "grid", gap: 18 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "space-between",
+                gap: 18,
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 900,
+                    letterSpacing: "0.1em",
+                    textTransform: "uppercase",
+                    color: MR_THEME.colors.textMuted,
+                    marginBottom: 6,
+                  }}
+                >
+                  Commercial workspace
+                </div>
+
+                <h1
+                  style={{
+                    margin: 0,
+                    color: MR_THEME.colors.textPrimary,
+                    fontSize: "clamp(26px, 3vw, 34px)",
+                    lineHeight: 1.1,
+                    fontWeight: 950,
+                    letterSpacing: "-0.025em",
+                  }}
+                >
+                  Estimates
+                </h1>
+
+                <p
+                  style={{
+                    margin: "8px 0 0",
+                    color: MR_THEME.colors.textSecondary,
+                    maxWidth: 680,
+                    lineHeight: 1.5,
+                    fontSize: 14,
+                  }}
+                >
+                  Prepare pricing, manage customer approval, and convert accepted work into
+                  operational Work Orders.
+                </p>
+
+                <div
+                  style={{
+                    marginTop: 10,
+                    color: MR_THEME.colors.textMuted,
+                    fontSize: 12,
+                    fontWeight: 750,
+                  }}
+                >
+                  Active company: {companyName || "—"}
+                </div>
               </div>
-              <h1
-                style={{
-                  margin: 0,
-                  color: MR_THEME.colors.textPrimary,
-                  fontSize: 28,
-                  lineHeight: "34px",
-                }}
-              >
-                Estimates
-              </h1>
-              <p
-                style={{
-                  margin: "8px 0 0",
-                  color: MR_THEME.colors.textSecondary,
-                  maxWidth: 760,
-                  lineHeight: "22px",
-                }}
-              >
-                Create commercial estimates before converting approved work into normal Work Orders.
-                This is the first step of the scalable Estimate → Work Order flow.
-              </p>
-              <div
-                style={{
-                  marginTop: 10,
-                  color: MR_THEME.colors.textMuted,
-                  fontSize: 13,
-                }}
-              >
-                Active company: <strong>{companyName || "—"}</strong>
-              </div>
+
+              {canCreateEstimates && (
+                <button
+                  type="button"
+                  onClick={() => setShowNewEstimate((value) => !value)}
+                  style={{
+                    minHeight: 42,
+                    border: `1px solid ${MR_THEME.colors.primary}`,
+                    borderRadius: MR_THEME.radius.control,
+                    background: showNewEstimate
+                      ? MR_THEME.colors.cardBg
+                      : MR_THEME.colors.primary,
+                    color: showNewEstimate
+                      ? MR_THEME.colors.primary
+                      : "#ffffff",
+                    fontWeight: 900,
+                    padding: "10px 16px",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {showNewEstimate ? "Close form" : "+ New Estimate"}
+                </button>
+              )}
             </div>
 
-            {canCreateEstimates && (
-              <button
-                type="button"
-                onClick={() => setShowNewEstimate((value) => !value)}
-                style={{
-                  border: "none",
-                  borderRadius: MR_THEME.radius.control,
-                  background: MR_THEME.colors.primary,
-                  color: "white",
-                  fontWeight: 900,
-                  padding: "10px 14px",
-                  cursor: "pointer",
-                }}
-              >
-                {showNewEstimate ? "Cancel" : "New Estimate"}
-              </button>
-            )}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                gap: 10,
+              }}
+            >
+              {[
+                {
+                  label: "Total estimates",
+                  value: loading ? "—" : String(estimateMetrics.total),
+                  accent: MR_THEME.colors.primary,
+                  background: MR_THEME.colors.primarySoft,
+                },
+                {
+                  label: "Open pipeline",
+                  value: loading ? "—" : String(estimateMetrics.open),
+                  accent: "#7c3aed",
+                  background: "rgba(124, 58, 237, 0.06)",
+                },
+                {
+                  label: "Converted",
+                  value: loading ? "—" : String(estimateMetrics.converted),
+                  accent: "#15803d",
+                  background: "rgba(22, 163, 74, 0.07)",
+                },
+                {
+                  label: "Total quoted",
+                  value: loading ? "—" : formatMoney(estimateMetrics.quotedValue),
+                  accent: "#b45309",
+                  background: "rgba(217, 119, 6, 0.07)",
+                },
+              ].map((metric) => (
+                <div
+                  key={metric.label}
+                  style={{
+                    minWidth: 0,
+                    padding: "12px 13px",
+                    borderRadius: MR_THEME.radius.control,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderTop: `3px solid ${metric.accent}`,
+                    background: metric.background,
+                  }}
+                >
+                  <div
+                    style={{
+                      color: MR_THEME.colors.textMuted,
+                      fontSize: 10,
+                      fontWeight: 900,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.07em",
+                    }}
+                  >
+                    {metric.label}
+                  </div>
+
+                  <div
+                    style={{
+                      marginTop: 5,
+                      color: MR_THEME.colors.textPrimary,
+                      fontSize: 19,
+                      lineHeight: 1.15,
+                      fontWeight: 950,
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {metric.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 7,
+                flexWrap: "wrap",
+                paddingTop: 2,
+              }}
+            >
+              {[
+                {
+                  label: "Draft",
+                  value: estimateMetrics.draft,
+                  background: MR_THEME.colors.cardBgSoft,
+                  color: MR_THEME.colors.textSecondary,
+                  border: MR_THEME.colors.border,
+                },
+                {
+                  label: "Sent",
+                  value: estimateMetrics.sent,
+                  background: "rgba(124, 58, 237, 0.08)",
+                  color: "#6d28d9",
+                  border: "rgba(124, 58, 237, 0.22)",
+                },
+                {
+                  label: "Approved",
+                  value: estimateMetrics.approved,
+                  background: "rgba(22, 163, 74, 0.08)",
+                  color: "#15803d",
+                  border: "rgba(22, 163, 74, 0.24)",
+                },
+                {
+                  label: "Converted",
+                  value: estimateMetrics.converted,
+                  background: "rgba(37, 99, 235, 0.08)",
+                  color: "#1d4ed8",
+                  border: "rgba(37, 99, 235, 0.22)",
+                },
+                {
+                  label: "Rejected",
+                  value: estimateMetrics.rejected,
+                  background: "rgba(220, 38, 38, 0.07)",
+                  color: "#b91c1c",
+                  border: "rgba(220, 38, 38, 0.22)",
+                },
+              ].map((stage, index, stages) => (
+                <div
+                  key={stage.label}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 7,
+                  }}
+                >
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      minHeight: 28,
+                      padding: "5px 9px",
+                      borderRadius: MR_THEME.radius.pill,
+                      border: `1px solid ${stage.border}`,
+                      background: stage.background,
+                      color: stage.color,
+                      fontSize: 11,
+                      fontWeight: 900,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {stage.label}
+                    <strong>{loading ? "—" : stage.value}</strong>
+                  </span>
+
+                  {index < stages.length - 1 ? (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        color: MR_THEME.colors.textMuted,
+                        fontSize: 12,
+                        fontWeight: 900,
+                      }}
+                    >
+                      →
+                    </span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -573,32 +875,49 @@ export default function EstimatesPage() {
         >
           <div
             style={{
-              padding: "14px 16px",
+              padding: "16px 18px",
               borderBottom: `1px solid ${MR_THEME.colors.border}`,
               display: "flex",
               justifyContent: "space-between",
-              gap: 12,
+              gap: 14,
               alignItems: "center",
+              flexWrap: "wrap",
             }}
           >
             <div>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 900,
+                  letterSpacing: "0.08em",
+                  textTransform: "uppercase",
+                  color: MR_THEME.colors.textMuted,
+                  marginBottom: 4,
+                }}
+              >
+                Commercial pipeline
+              </div>
+
               <h2
                 style={{
                   margin: 0,
                   color: MR_THEME.colors.textPrimary,
-                  fontSize: 18,
+                  fontSize: 20,
+                  fontWeight: 950,
+                  letterSpacing: "-0.015em",
                 }}
               >
-                Estimate list
+                Estimate register
               </h2>
+
               <p
                 style={{
-                  margin: "4px 0 0",
-                  color: MR_THEME.colors.textMuted,
+                  margin: "5px 0 0",
+                  color: MR_THEME.colors.textSecondary,
                   fontSize: 13,
                 }}
               >
-                {loading ? "Loading..." : `${estimates.length} estimates`}
+                Review pricing, approval status, validity, and conversion progress.
               </p>
             </div>
 
@@ -607,16 +926,18 @@ export default function EstimatesPage() {
               onClick={() => void loadEstimates()}
               disabled={loading}
               style={{
-                border: `1px solid ${MR_THEME.colors.border}`,
+                minHeight: 36,
+                border: `1px solid ${MR_THEME.colors.borderStrong}`,
                 borderRadius: MR_THEME.radius.control,
                 background: MR_THEME.colors.cardBg,
                 color: MR_THEME.colors.textPrimary,
                 fontWeight: 850,
                 padding: "8px 12px",
                 cursor: loading ? "not-allowed" : "pointer",
+                opacity: loading ? 0.65 : 1,
               }}
             >
-              Refresh
+              {loading ? "Refreshing..." : "Refresh"}
             </button>
           </div>
 
@@ -634,24 +955,27 @@ export default function EstimatesPage() {
               <table
                 style={{
                   width: "100%",
-                  borderCollapse: "collapse",
-                  minWidth: 860,
+                  borderCollapse: "separate",
+                  borderSpacing: 0,
+                  minWidth: 940,
                 }}
               >
                 <thead>
                   <tr style={{ background: MR_THEME.colors.cardBgSoft }}>
-                    {["Title", "Customer", "Status", "Priority", "Valid until", "Total", "Created"].map(
+                    {["Title", "Customer", "Status", "Priority", "Valid until", "Total", "Created", ""].map(
                       (heading) => (
                         <th
                           key={heading}
                           style={{
                             textAlign: "left",
-                            padding: "10px 12px",
-                            fontSize: 12,
-                            letterSpacing: 0.7,
+                            padding: "11px 14px",
+                            fontSize: 11,
+                            fontWeight: 900,
+                            letterSpacing: "0.08em",
                             textTransform: "uppercase",
                             color: MR_THEME.colors.textMuted,
                             borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                            whiteSpace: "nowrap",
                           }}
                         >
                           {heading}
@@ -661,14 +985,34 @@ export default function EstimatesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {estimates.map((estimate) => (
-                    <tr key={estimate.estimate_id}>
+                  {estimates.map((estimate, index) => {
+                    const rowBackground =
+                      index % 2 === 0
+                        ? MR_THEME.colors.cardBg
+                        : MR_THEME.colors.cardBgSoft;
+
+                    return (
+                    <tr
+                      key={estimate.estimate_id}
+                      style={{
+                        background: rowBackground,
+                        transition: "background 140ms ease",
+                      }}
+                      onMouseEnter={(event) => {
+                        event.currentTarget.style.background =
+                          "rgba(37, 99, 235, 0.05)";
+                      }}
+                      onMouseLeave={(event) => {
+                        event.currentTarget.style.background = rowBackground;
+                      }}
+                    >
                       <td
                         style={{
-                          padding: "12px",
+                          padding: "13px 14px",
                           borderBottom: `1px solid ${MR_THEME.colors.border}`,
                           color: MR_THEME.colors.textPrimary,
                           fontWeight: 850,
+                          minWidth: 300,
                         }}
                       >
                         <Link
@@ -676,7 +1020,9 @@ export default function EstimatesPage() {
                           style={{
                             color: MR_THEME.colors.primary,
                             textDecoration: "none",
-                            fontWeight: 900,
+                            fontWeight: 950,
+                            fontSize: 14,
+                            lineHeight: 1.35,
                           }}
                         >
                           {estimate.title}
@@ -717,7 +1063,22 @@ export default function EstimatesPage() {
                           fontSize: 12,
                         }}
                       >
-                        {statusLabel(estimate.status)}
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            minHeight: 28,
+                            padding: "5px 9px",
+                            borderRadius: MR_THEME.radius.pill,
+                            fontSize: 10,
+                            fontWeight: 900,
+                            letterSpacing: "0.035em",
+                            whiteSpace: "nowrap",
+                            ...statusBadgeStyle(estimate.status),
+                          }}
+                        >
+                          {statusLabel(estimate.status)}
+                        </span>
                       </td>
                       <td
                         style={{
@@ -727,7 +1088,22 @@ export default function EstimatesPage() {
                           fontSize: 12,
                         }}
                       >
-                        {priorityLabel(estimate.priority)}
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            minHeight: 26,
+                            padding: "4px 8px",
+                            borderRadius: MR_THEME.radius.pill,
+                            fontSize: 10,
+                            fontWeight: 900,
+                            letterSpacing: "0.04em",
+                            whiteSpace: "nowrap",
+                            ...priorityBadgeStyle(estimate.priority),
+                          }}
+                        >
+                          {priorityLabel(estimate.priority)}
+                        </span>
                       </td>
                       <td
                         style={{
@@ -740,10 +1116,12 @@ export default function EstimatesPage() {
                       </td>
                       <td
                         style={{
-                          padding: "12px",
+                          padding: "13px 14px",
                           borderBottom: `1px solid ${MR_THEME.colors.border}`,
                           color: MR_THEME.colors.textPrimary,
-                          fontWeight: 900,
+                          fontWeight: 950,
+                          fontSize: 14,
+                          whiteSpace: "nowrap",
                         }}
                       >
                         {formatMoney(estimate.total_amount)}
@@ -753,12 +1131,44 @@ export default function EstimatesPage() {
                           padding: "12px",
                           borderBottom: `1px solid ${MR_THEME.colors.border}`,
                           color: MR_THEME.colors.textSecondary,
+                          whiteSpace: "nowrap",
                         }}
                       >
                         {formatDate(estimate.created_at)}
                       </td>
+
+                      <td
+                        style={{
+                          padding: "12px 14px",
+                          borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                          textAlign: "right",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        <Link
+                          href={`/estimates/${encodeURIComponent(estimate.estimate_id)}`}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            minHeight: 30,
+                            padding: "5px 10px",
+                            borderRadius: MR_THEME.radius.control,
+                            border: `1px solid ${MR_THEME.colors.primary}`,
+                            background: MR_THEME.colors.primary,
+                            color: "#ffffff",
+                            textDecoration: "none",
+                            fontSize: 12,
+                            fontWeight: 900,
+                            boxShadow: "0 2px 7px rgba(37, 99, 235, 0.14)",
+                          }}
+                        >
+                          Open
+                        </Link>
+                      </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
