@@ -57,6 +57,7 @@ type MemberProfileRow = {
     full_name: string | null;
     email: string | null;
     role: "owner" | "admin" | "tech" | "viewer";
+    include_in_employee_payments: boolean;
 };
 
 type MemberHoursSummaryRow = {
@@ -113,6 +114,8 @@ export default function TeamMemberDetailPage() {
         "owner" | "admin" | "tech" | "viewer"
     >("tech");
     const [savingBasicInfo, setSavingBasicInfo] = useState(false);
+    const [includeInEmployeePaymentsInput, setIncludeInEmployeePaymentsInput] =
+        useState(true);
     const [successMsg, setSuccessMsg] = useState("");
 
     const [memberProfile, setMemberProfile] = useState<MemberProfileRow | null>(
@@ -153,7 +156,7 @@ export default function TeamMemberDetailPage() {
         ] = await Promise.all([
             supabase
                 .from("company_members")
-                .select("full_name, email, role")
+                .select("full_name, email, role, include_in_employee_payments")
                 .eq("company_id", cid)
                 .eq("user_id", uid)
                 .maybeSingle(),
@@ -189,6 +192,9 @@ export default function TeamMemberDetailPage() {
         setFullNameInput(profileRow?.full_name ?? "");
         setRoleInput(
             (profileRow?.role ?? "tech") as "owner" | "admin" | "tech" | "viewer"
+        );
+        setIncludeInEmployeePaymentsInput(
+            profileRow?.include_in_employee_payments ?? true
         );
 
         setOpenShift((openShiftRes.data as ShiftRow | null) ?? null);
@@ -295,10 +301,11 @@ export default function TeamMemberDetailPage() {
                 .update({
                     full_name: nextFullName || null,
                     role: roleInput,
+                    include_in_employee_payments: includeInEmployeePaymentsInput,
                 })
                 .eq("company_id", companyId)
                 .eq("user_id", memberId)
-                .select("user_id, company_id, full_name, role");
+                .select("user_id, company_id, full_name, role, include_in_employee_payments");
 
             if (error) throw error;
 
@@ -314,7 +321,14 @@ export default function TeamMemberDetailPage() {
         } finally {
             setSavingBasicInfo(false);
         }
-    }, [companyId, memberId, fullNameInput, roleInput, refreshData]);
+    }, [
+        companyId,
+        memberId,
+        fullNameInput,
+        roleInput,
+        includeInEmployeePaymentsInput,
+        refreshData,
+    ]);
 
     const sendResetPassword = useCallback(async () => {
         if (!memberEmail || memberEmail === "—") {
@@ -591,20 +605,28 @@ export default function TeamMemberDetailPage() {
                     fullNameInput={fullNameInput}
                     roleInput={roleInput}
                     savingBasicInfo={savingBasicInfo}
+                    includeInEmployeePaymentsInput={includeInEmployeePaymentsInput}
                     onDeactivateMember={deactivateMember}
                     onStartEdit={() => {
                         setSuccessMsg("");
                         setIsEditingBasicInfo(true);
                         setFullNameInput(memberProfile?.full_name ?? "");
                         setRoleInput((memberProfile?.role ?? "tech") as "owner" | "admin" | "tech" | "viewer");
+                        setIncludeInEmployeePaymentsInput(
+                            memberProfile?.include_in_employee_payments ?? true
+                        );
                     }}
                     onFullNameChange={setFullNameInput}
                     onRoleChange={setRoleInput}
+                    onIncludeInEmployeePaymentsChange={setIncludeInEmployeePaymentsInput}
                     onSaveBasicInfo={saveBasicInfo}
                     onCancelEdit={() => {
                         setIsEditingBasicInfo(false);
                         setFullNameInput(memberProfile?.full_name ?? "");
                         setRoleInput((memberProfile?.role ?? "tech") as "owner" | "admin" | "tech" | "viewer");
+                        setIncludeInEmployeePaymentsInput(
+                            memberProfile?.include_in_employee_payments ?? true
+                        );
                         setSuccessMsg("");
                     }}
                     onSendResetPassword={sendResetPassword}
