@@ -12,6 +12,7 @@ export type PayrollV1Flag =
   | "Open shift"
   | "Over scheduled hours"
   | "Under scheduled hours"
+  | "Long shift"
   | "No shifts";
 
 export type PayrollShiftInput = {
@@ -55,7 +56,6 @@ export type PayrollV1RowInput = {
   rate: PayrollRateInput | null;
   startDate: string;
   endDate: string;
-  now?: Date;
 };
 
 type PayrollFlagInput = {
@@ -64,9 +64,11 @@ type PayrollFlagInput = {
   hasRate: boolean;
   hasSchedule: boolean;
   hasOpenShift: boolean;
+  hasLongShift: boolean;
 };
 
 const DEFAULT_CURRENCY_CODE = "CAD";
+const MAX_PAYABLE_SHIFT_HOURS = 24;
 
 function roundToTwo(value: number) {
   return Math.round(value * 100) / 100;
@@ -182,20 +184,23 @@ export function calculateScheduledHoursForRange(
 export function calculateWorkedHoursFromShifts(
   shifts: PayrollShiftInput[],
   startDate: string,
-  endDate: string,
-  now = new Date()
+  endDate: string
 ) {
   const bounds = getRangeBounds(startDate, endDate);
   if (!bounds || shifts.length === 0) return 0;
 
-  const nowMs = now.getTime();
   const totalMs = shifts.reduce((sum, shift) => {
-    if (!shift.check_in_at) return sum;
+    if (!shift.check_in_at || !shift.check_out_at) return sum;
 
     const rawStart = new Date(shift.check_in_at).getTime();
-    const rawEnd = shift.check_out_at ? new Date(shift.check_out_at).getTime() : nowMs;
+    const rawEnd = new Date(shift.check_out_at).getTime();
 
     if (Number.isNaN(rawStart) || Number.isNaN(rawEnd) || rawEnd <= rawStart) {
+      return sum;
+    }
+
+    const rawDurationHours = (rawEnd - rawStart) / 1000 / 60 / 60;
+    if (rawDurationHours >= MAX_PAYABLE_SHIFT_HOURS) {
       return sum;
     }
 
@@ -214,6 +219,21 @@ export function hasOpenShift(shifts: PayrollShiftInput[]) {
   return shifts.some((shift) => !!shift.check_in_at && !shift.check_out_at);
 }
 
+export function hasLongShift(shifts: PayrollShiftInput[]) {
+  return shifts.some((shift) => {
+    if (!shift.check_in_at || !shift.check_out_at) return false;
+
+    const start = new Date(shift.check_in_at).getTime();
+    const end = new Date(shift.check_out_at).getTime();
+
+    if (Number.isNaN(start) || Number.isNaN(end) || end <= start) {
+      return false;
+    }
+
+    return (end - start) / 1000 / 60 / 60 >= MAX_PAYABLE_SHIFT_HOURS;
+  });
+}
+
 export function calculateEstimatedPay(
   workedHours: number,
   hourlyRate: number | null | undefined
@@ -229,15 +249,27 @@ export function getPayrollFlags(input: PayrollFlagInput) {
   const workedHours = roundToTwo(input.workedHours);
 
   if (!input.hasRate) flags.push("Missing rate");
-  if (!input.hasSchedule) flags.push("Missing schedule");
   if (input.hasOpenShift) flags.push("Open shift");
-  if (workedHours === 0 && !input.hasOpenShift) flags.push("No shifts");
+  if (input.hasLongShift) flags.push("Long shift");
+  if (workedHours === 0 && !input.hasOpenShift && !input.hasLongShift) {
+    flags.push("No shifts");
+  }
 
-  if (input.hasSchedule && workedHours > scheduledHours) {
+  if (
+    input.hasSchedule &&
+    !input.hasOpenShift &&
+    !input.hasLongShift &&
+    workedHours > scheduledHours
+  ) {
     flags.push("Over scheduled hours");
   }
 
-  if (input.hasSchedule && workedHours < scheduledHours) {
+  if (
+    input.hasSchedule &&
+    !input.hasOpenShift &&
+    !input.hasLongShift &&
+    workedHours < scheduledHours
+  ) {
     flags.push("Under scheduled hours");
   }
 
@@ -249,9 +281,9 @@ export function getPayrollStatus(
   workedHours: number
 ): PayrollV1Status {
   if (flags.includes("Missing rate")) return "Missing Rate";
-  if (flags.includes("Missing schedule")) return "Missing Schedule";
   if (flags.includes("Open shift")) return "Open Shift";
-  if (workedHours === 0 && !flags.includes("Open shift")) return "No Activity";
+  if (flags.includes("Long shift")) return "Needs Review";
+  if (workedHours === 0) return "No Activity";
   if (
     flags.includes("Over scheduled hours") ||
     flags.includes("Under scheduled hours")
@@ -271,10 +303,10 @@ export function buildPayrollV1Row(input: PayrollV1RowInput): PayrollV1Row {
   const workedHours = calculateWorkedHoursFromShifts(
     input.shifts,
     input.startDate,
-    input.endDate,
-    input.now
+    input.endDate
   );
   const openShift = hasOpenShift(input.shifts);
+  const longShift = hasLongShift(input.shifts);
   const hourlyRate = input.rate?.hourly_rate ?? null;
   const hasRate = hourlyRate != null;
   const hasSchedule = input.scheduleRows.length > 0;
@@ -284,6 +316,7 @@ export function buildPayrollV1Row(input: PayrollV1RowInput): PayrollV1Row {
     hasRate,
     hasSchedule,
     hasOpenShift: openShift,
+    hasLongShift: longShift,
   });
 
   return {

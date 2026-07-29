@@ -160,6 +160,7 @@ function payrollFlagsFor(row: PayrollV1Row): PayrollFlag[] {
 
 function payrollFlagTone(flag: PayrollV1Flag): PayrollFlag["tone"] {
     if (flag === "Open shift") return "info";
+    if (flag === "Long shift") return "danger";
     if (flag === "Missing rate" || flag === "Missing schedule") return "warning";
     if (flag === "Over scheduled hours" || flag === "Under scheduled hours") return "warning";
     return "neutral";
@@ -229,7 +230,8 @@ export default function PayrollPage() {
                         .from("company_members")
                         .select("user_id, full_name, role")
                         .eq("company_id", companyId)
-                        .eq("active", true),
+                        .eq("active", true)
+                        .eq("include_in_employee_payments", true),
                     supabase
                         .from("shifts")
                         .select("user_id, check_in_at, check_out_at")
@@ -332,7 +334,11 @@ export default function PayrollPage() {
                 acc.pay += row.estimated_pay == null ? 0 : Number(row.estimated_pay ?? 0);
                 if (row.flags.includes("Missing rate")) acc.missingRates += 1;
                 if (row.flags.includes("Open shift")) acc.openShifts += 1;
-                if (row.status === "Needs Review" || row.status === "Missing Rate" || row.status === "Missing Schedule") {
+                if (
+                    row.status === "Needs Review" ||
+                    row.status === "Open Shift" ||
+                    row.status === "Missing Rate"
+                ) {
                     acc.needsReview += 1;
                 }
                 return acc;
