@@ -443,9 +443,8 @@ export default function PayrollPage() {
             "Hourly Rate",
             "Currency",
             "Estimated Payment",
-            "Flags",
+            "Issues",
             "Payment Status",
-            "Time Status",
         ];
 
         const csvRows = sortedRows.map((row) => {
@@ -462,7 +461,6 @@ export default function PayrollPage() {
                 employeePaymentStatusLabel(
                     row.employee_payment_status
                 ),
-                row.status,
             ];
         });
 
@@ -633,9 +631,8 @@ export default function PayrollPage() {
                                     <th style={thStyleRight}>Variance</th>
                                     <th style={thStyleRight}>Rate</th>
                                     <th style={thStyleRight}>Est. Payment</th>
-                                    <th style={thStyle}>Flags</th>
+                                    <th style={thStyle}>Issues</th>
                                     <th style={thStyle}>Payment status</th>
-                                    <th style={thStyle}>Time status</th>
                                 </tr>
                             </thead>
 
@@ -679,11 +676,30 @@ export default function PayrollPage() {
                                             <td style={tdStyle}>
                                                 {flags.length > 0 ? (
                                                     <div style={flagListStyle}>
-                                                        {flags.map((flag) => (
-                                                            <span key={flag.label} style={flagBadgeStyle(flag.tone)}>
-                                                                {flag.label}
-                                                            </span>
-                                                        ))}
+                                                        {flags.map((flag) =>
+                                                            flag.label === "Open shift" ? (
+                                                                <button
+                                                                    key={flag.label}
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        router.push(
+                                                                            `/payroll/members/${row.user_id}#shift-history`
+                                                                        )
+                                                                    }
+                                                                    style={openShiftButtonStyle}
+                                                                    title="Review the open shift"
+                                                                >
+                                                                    Open shift
+                                                                </button>
+                                                            ) : (
+                                                                <span
+                                                                    key={flag.label}
+                                                                    style={flagBadgeStyle(flag.tone)}
+                                                                >
+                                                                    {flag.label}
+                                                                </span>
+                                                            )
+                                                        )}
                                                     </div>
                                                 ) : (
                                                     <span style={microTextStyle}>-</span>
@@ -699,30 +715,6 @@ export default function PayrollPage() {
                                                         row.employee_payment_status
                                                     )}
                                                 </span>
-                                            </td>
-                                            <td style={tdStyle}>
-                                                {status === "Open Shift" ? (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            router.push(
-                                                                `/payroll/members/${row.user_id}#shift-history`
-                                                            )
-                                                        }
-                                                        style={openShiftButtonStyle}
-                                                        title="Open employee payment profile"
-                                                    >
-                                                        Open Shift
-                                                    </button>
-                                                ) : (
-                                                    <span
-                                                        style={statusBadgeStyle(
-                                                            status
-                                                        )}
-                                                    >
-                                                        {status}
-                                                    </span>
-                                                )}
                                             </td>
                                         </tr>
                                     );
@@ -757,23 +749,15 @@ export default function PayrollPage() {
                                             <div style={mobileSubheadStyle}>{humanRole(row.role)}</div>
                                         </div>
 
-                                        {status === "Open Shift" ? (
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    router.push(
-                                                        `/payroll/members/${row.user_id}#shift-history`
-                                                    )
-                                                }
-                                                style={openShiftButtonStyle}
-                                            >
-                                                Open Shift
-                                            </button>
-                                        ) : (
-                                            <span style={statusBadgeStyle(status)}>
-                                                {status}
-                                            </span>
-                                        )}
+                                        <span
+                                            style={employeePaymentStatusBadgeStyle(
+                                                row.employee_payment_status
+                                            )}
+                                        >
+                                            {employeePaymentStatusLabel(
+                                                row.employee_payment_status
+                                            )}
+                                        </span>
                                     </div>
 
                                     <div style={mobileMetricGridStyle}>
@@ -799,11 +783,29 @@ export default function PayrollPage() {
 
                                     {flags.length > 0 ? (
                                         <div style={mobileFlagsStyle}>
-                                            {flags.map((flag) => (
-                                                <span key={flag.label} style={flagBadgeStyle(flag.tone)}>
-                                                    {flag.label}
-                                                </span>
-                                            ))}
+                                            {flags.map((flag) =>
+                                                flag.label === "Open shift" ? (
+                                                    <button
+                                                        key={flag.label}
+                                                        type="button"
+                                                        onClick={() =>
+                                                            router.push(
+                                                                `/payroll/members/${row.user_id}#shift-history`
+                                                            )
+                                                        }
+                                                        style={openShiftButtonStyle}
+                                                    >
+                                                        Open shift
+                                                    </button>
+                                                ) : (
+                                                    <span
+                                                        key={flag.label}
+                                                        style={flagBadgeStyle(flag.tone)}
+                                                    >
+                                                        {flag.label}
+                                                    </span>
+                                                )
+                                            )}
                                         </div>
                                     ) : null}
                                 </article>
