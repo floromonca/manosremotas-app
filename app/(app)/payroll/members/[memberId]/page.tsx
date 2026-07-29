@@ -290,6 +290,10 @@ export default function PayrollMemberProfilePage() {
   const [paymentApprovals, setPaymentApprovals] = useState<
     PaymentPeriodBalanceRow[]
   >([]);
+  const [
+    selectedPaymentPeriodId,
+    setSelectedPaymentPeriodId,
+  ] = useState<string | null>(null);
   const [paymentRangeBalance, setPaymentRangeBalance] =
     useState<PaymentRangeBalanceRow | null>(null);
   const [paymentTransactions, setPaymentTransactions] = useState<
@@ -542,6 +546,26 @@ export default function PayrollMemberProfilePage() {
       setPaymentApprovals(approvalRows);
       setPaymentApproval(approvalRow);
 
+      setSelectedPaymentPeriodId((currentId) => {
+        const currentStillExists = approvalRows.some(
+          (approval) =>
+            approval.payment_period_id === currentId &&
+            Number(approval.balance_due) > 0
+        );
+
+        if (currentStillExists) {
+          return currentId;
+        }
+
+        return (
+          approvalRows.find(
+            (approval) => Number(approval.balance_due) > 0
+          )?.payment_period_id ??
+          approvalRows[0]?.payment_period_id ??
+          null
+        );
+      });
+
       const {
         data: rangeBalanceData,
         error: rangeBalanceLoadError,
@@ -633,6 +657,7 @@ export default function PayrollMemberProfilePage() {
       setPaymentSummary(null);
       setPaymentApproval(null);
       setPaymentApprovals([]);
+      setSelectedPaymentPeriodId(null);
       setPaymentRangeBalance(null);
       setPaymentTransactions([]);
       setShiftHistory([]);
@@ -754,6 +779,21 @@ export default function PayrollMemberProfilePage() {
       await loadPaymentSummary();
     },
     [companyId, loadPaymentSummary, paymentApproval, user]
+  );
+
+  const selectedPaymentApproval = useMemo(
+    () =>
+      paymentApprovals.find(
+        (approval) =>
+          approval.payment_period_id === selectedPaymentPeriodId
+      ) ??
+      paymentApproval ??
+      null,
+    [
+      paymentApproval,
+      paymentApprovals,
+      selectedPaymentPeriodId,
+    ]
   );
 
   const memberName = useMemo(() => {
@@ -910,11 +950,13 @@ export default function PayrollMemberProfilePage() {
 
           <PaymentBatchList
             approvals={paymentApprovals}
+            selectedPaymentPeriodId={selectedPaymentPeriodId}
+            onSelectPaymentPeriod={setSelectedPaymentPeriodId}
           />
 
           <PaymentApprovalCard
             summary={paymentSummary}
-            approval={paymentApproval}
+            approval={selectedPaymentApproval}
             transactions={paymentTransactions}
             loading={isLoadingSummary}
             saving={isSavingApproval}
@@ -922,6 +964,7 @@ export default function PayrollMemberProfilePage() {
             errorMessage={approvalError}
             startDate={paymentPeriod.startDate}
             endDate={paymentPeriod.endDate}
+            recordingEnabled={false}
             onRecordPayment={recordEmployeePayment}
           />
 
@@ -1074,8 +1117,12 @@ function PaymentRangeSummaryCard({
 
 function PaymentBatchList({
   approvals,
+  selectedPaymentPeriodId,
+  onSelectPaymentPeriod,
 }: {
   approvals: PaymentPeriodBalanceRow[];
+  selectedPaymentPeriodId: string | null;
+  onSelectPaymentPeriod: (paymentPeriodId: string) => void;
 }) {
   if (approvals.length === 0) {
     return null;
@@ -1122,6 +1169,7 @@ function PaymentBatchList({
           <thead>
             <tr style={{ background: MR_THEME.colors.cardBgSoft }}>
               {[
+                "Select",
                 "Approved at",
                 "Hours",
                 "Approved",
@@ -1140,8 +1188,60 @@ function PaymentBatchList({
           </thead>
 
           <tbody>
-            {approvals.map((approval, index) => (
-              <tr key={approval.payment_period_id}>
+            {approvals.map((approval, index) => {
+              const selected =
+                approval.payment_period_id === selectedPaymentPeriodId;
+
+              const selectable =
+                Number(approval.balance_due) > 0;
+
+              return (
+              <tr
+                key={approval.payment_period_id}
+                style={{
+                  background: selected
+                    ? MR_THEME.colors.cardBgSoft
+                    : undefined,
+                }}
+              >
+                <td
+                  style={{
+                    ...historyCellStyle,
+                    width: 72,
+                    textAlign: "center",
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="selected-payment-batch"
+                    checked={selected}
+                    disabled={!selectable}
+                    onChange={() =>
+                      onSelectPaymentPeriod(
+                        approval.payment_period_id
+                      )
+                    }
+                    aria-label={`Select payment batch approved ${
+                      approval.approved_at
+                        ? new Intl.DateTimeFormat("en-CA", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          }).format(new Date(approval.approved_at))
+                        : "without date"
+                    }`}
+                    style={{
+                      width: 17,
+                      height: 17,
+                      cursor: selectable
+                        ? "pointer"
+                        : "not-allowed",
+                    }}
+                  />
+                </td>
+
                 <td style={historyCellStyle}>
                   <strong>
                     {approval.approved_at
@@ -1211,14 +1311,15 @@ function PaymentBatchList({
                   </span>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
 
       <p style={styles.approvalNote}>
-        The payment form below still applies to the latest approved batch.
-        Batch selection will be enabled in the next step.
+        Select any batch with a remaining balance to review it in the payment
+        form below. Fully paid batches cannot be selected.
       </p>
     </section>
   );
@@ -1235,6 +1336,7 @@ function PaymentApprovalCard({
   errorMessage,
   startDate,
   endDate,
+  recordingEnabled,
   onRecordPayment,
 }: {
   summary: PayrollV1Row | null;
@@ -1246,6 +1348,7 @@ function PaymentApprovalCard({
   errorMessage: string | null;
   startDate: string;
   endDate: string;
+  recordingEnabled: boolean;
   onRecordPayment: (input: {
     amount: number;
     paymentDate: string;
@@ -1541,6 +1644,7 @@ function PaymentApprovalCard({
                   type="button"
                   onClick={() => void submitRecordedPayment()}
                   disabled={
+                    !recordingEnabled ||
                     isRecordingPayment ||
                     !paymentDate ||
                     !Number.isFinite(Number(paymentAmount)) ||
@@ -1550,6 +1654,7 @@ function PaymentApprovalCard({
                   style={{
                     ...styles.primaryButton,
                     opacity:
+                      !recordingEnabled ||
                       isRecordingPayment ||
                       !paymentDate ||
                       !Number.isFinite(Number(paymentAmount)) ||
@@ -1560,9 +1665,11 @@ function PaymentApprovalCard({
                         : 1,
                   }}
                 >
-                  {isRecordingPayment
-                    ? "Recording..."
-                    : "Record Payment"}
+                  {!recordingEnabled
+                    ? "Payment selection ready"
+                    : isRecordingPayment
+                      ? "Recording..."
+                      : "Record Payment"}
                 </button>
               </div>
             </div>
