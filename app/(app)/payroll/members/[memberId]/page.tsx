@@ -279,6 +279,9 @@ export default function PayrollMemberProfilePage() {
     EmployeePaymentTransactionRow[]
   >([]);
   const [shiftHistory, setShiftHistory] = useState<ShiftRow[]>([]);
+  const [approvedShiftIds, setApprovedShiftIds] = useState<Set<string>>(
+    () => new Set()
+  );
   const [paymentPeriod, setPaymentPeriod] = useState(() => getThisWeekRange());
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
   const [isSavingApproval, setIsSavingApproval] = useState(false);
@@ -446,6 +449,32 @@ export default function PayrollMemberProfilePage() {
       const shiftRows = (shifts ?? []) as ShiftRow[];
       setShiftHistory(shiftRows);
 
+      const shiftIds = shiftRows.map((shift) => shift.shift_id);
+
+      if (shiftIds.length === 0) {
+        setApprovedShiftIds(new Set());
+      } else {
+        const {
+          data: approvedShiftData,
+          error: approvedShiftLoadError,
+        } = await supabase
+          .from("employee_payment_period_shifts")
+          .select("shift_id")
+          .eq("company_id", companyId)
+          .eq("employee_user_id", memberId)
+          .in("shift_id", shiftIds);
+
+        if (approvedShiftLoadError) throw approvedShiftLoadError;
+
+        setApprovedShiftIds(
+          new Set(
+            (approvedShiftData ?? []).map(
+              (item: { shift_id: string }) => item.shift_id
+            )
+          )
+        );
+      }
+
       const nextSummary = buildPayrollV1Row({
         user_id: member.user_id,
         full_name: member.full_name,
@@ -564,6 +593,7 @@ export default function PayrollMemberProfilePage() {
       setPaymentApproval(null);
       setPaymentTransactions([]);
       setShiftHistory([]);
+      setApprovedShiftIds(new Set());
     } finally {
       setIsLoadingSummary(false);
     }
@@ -868,6 +898,7 @@ export default function PayrollMemberProfilePage() {
           <PaymentShiftHistoryCard
             loading={isLoadingSummary}
             shifts={shiftHistory}
+            approvedShiftIds={approvedShiftIds}
             hourlyRate={
               payRate?.hourly_rate != null
                 ? Number(payRate.hourly_rate)
@@ -1450,6 +1481,7 @@ function ApprovalMetric({
 function PaymentShiftHistoryCard({
   loading,
   shifts,
+  approvedShiftIds,
   hourlyRate,
   currencyCode,
   startDate,
@@ -1457,6 +1489,7 @@ function PaymentShiftHistoryCard({
 }: {
   loading: boolean;
   shifts: ShiftRow[];
+  approvedShiftIds: Set<string>;
   hourlyRate: number | null;
   currencyCode: string;
   startDate: string;
@@ -1552,6 +1585,9 @@ function PaymentShiftHistoryCard({
               {shifts.map((shift) => {
                 const open = !shift.check_out_at;
                 const long = isLongShift(shift);
+                const alreadyApproved = approvedShiftIds.has(
+                  shift.shift_id
+                );
                 const validHours = getShiftDurationHours(
                   shift,
                   bounds.start,
@@ -1563,13 +1599,13 @@ function PaymentShiftHistoryCard({
                     ? validHours * hourlyRate
                     : null;
 
-                const status = open
-                  ? "Open shift"
-                  : long
-                    ? "Review required"
-                    : validHours == null
-                      ? "Invalid time"
-                      : "Closed";
+                const status = alreadyApproved
+                  ? "Already approved"
+                  : open
+                    ? "Open — not selectable"
+                    : long || validHours == null
+                      ? "Review required"
+                      : "Ready to approve";
 
                 const paymentValue = open
                   ? "Pending checkout"
@@ -1615,9 +1651,11 @@ function PaymentShiftHistoryCard({
                       <span
                         style={{
                           ...styles.statusPill,
-                          ...(open || long
-                            ? styles.warningPill
-                            : styles.successPill),
+                          ...(alreadyApproved
+                            ? styles.neutralPill
+                            : open || long || validHours == null
+                              ? styles.warningPill
+                              : styles.successPill),
                         }}
                       >
                         {status}
