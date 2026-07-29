@@ -287,6 +287,9 @@ export default function PayrollMemberProfilePage() {
   const [paymentSummary, setPaymentSummary] = useState<PayrollV1Row | null>(null);
   const [paymentApproval, setPaymentApproval] =
     useState<PaymentPeriodBalanceRow | null>(null);
+  const [paymentApprovals, setPaymentApprovals] = useState<
+    PaymentPeriodBalanceRow[]
+  >([]);
   const [paymentRangeBalance, setPaymentRangeBalance] =
     useState<PaymentRangeBalanceRow | null>(null);
   const [paymentTransactions, setPaymentTransactions] = useState<
@@ -527,15 +530,16 @@ export default function PayrollMemberProfilePage() {
         .eq("period_start", startDate)
         .eq("period_end", endDate)
         .eq("approval_status", "approved")
-        .order("approved_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        .order("approved_at", { ascending: false });
 
       if (approvalLoadError) throw approvalLoadError;
 
-      const approvalRow =
-        (approvalData as PaymentPeriodBalanceRow | null) ?? null;
+      const approvalRows =
+        (approvalData ?? []) as PaymentPeriodBalanceRow[];
 
+      const approvalRow = approvalRows[0] ?? null;
+
+      setPaymentApprovals(approvalRows);
       setPaymentApproval(approvalRow);
 
       const {
@@ -628,6 +632,7 @@ export default function PayrollMemberProfilePage() {
       });
       setPaymentSummary(null);
       setPaymentApproval(null);
+      setPaymentApprovals([]);
       setPaymentRangeBalance(null);
       setPaymentTransactions([]);
       setShiftHistory([]);
@@ -903,6 +908,10 @@ export default function PayrollMemberProfilePage() {
             endDate={paymentPeriod.endDate}
           />
 
+          <PaymentBatchList
+            approvals={paymentApprovals}
+          />
+
           <PaymentApprovalCard
             summary={paymentSummary}
             approval={paymentApproval}
@@ -1057,6 +1066,159 @@ function PaymentRangeSummaryCard({
       <p style={styles.approvalNote}>
         These totals combine every approved payment batch for the selected
         employee and date range.
+      </p>
+    </section>
+  );
+}
+
+
+function PaymentBatchList({
+  approvals,
+}: {
+  approvals: PaymentPeriodBalanceRow[];
+}) {
+  if (approvals.length === 0) {
+    return null;
+  }
+
+  return (
+    <section
+      style={{
+        ...styles.card,
+        marginTop: 16,
+      }}
+    >
+      <div style={styles.approvalHeader}>
+        <div>
+          <p style={styles.eyebrow}>Payment Batches</p>
+          <h2 style={styles.approvalTitle}>
+            Approved batches in this period
+          </h2>
+          <p style={{ ...styles.muted, marginTop: 6 }}>
+            Each batch keeps its own approved amount, payments, and balance.
+          </p>
+        </div>
+
+        <span style={styles.neutralPill}>
+          {approvals.length} batch
+          {approvals.length === 1 ? "" : "es"}
+        </span>
+      </div>
+
+      <div
+        style={{
+          overflowX: "auto",
+          border: `1px solid ${MR_THEME.colors.border}`,
+          borderRadius: MR_THEME.radius.control,
+        }}
+      >
+        <table
+          style={{
+            width: "100%",
+            minWidth: 780,
+            borderCollapse: "collapse",
+          }}
+        >
+          <thead>
+            <tr style={{ background: MR_THEME.colors.cardBgSoft }}>
+              {[
+                "Approved at",
+                "Hours",
+                "Approved",
+                "Paid",
+                "Balance",
+                "Status",
+              ].map((label) => (
+                <th
+                  key={label}
+                  style={styles.paymentHistoryHeadCell}
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+
+          <tbody>
+            {approvals.map((approval, index) => (
+              <tr key={approval.payment_period_id}>
+                <td style={historyCellStyle}>
+                  <strong>
+                    {approval.approved_at
+                      ? new Intl.DateTimeFormat("en-CA", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        }).format(new Date(approval.approved_at))
+                      : "—"}
+                  </strong>
+                  {index === 0 ? (
+                    <span
+                      style={{
+                        ...styles.neutralPill,
+                        marginLeft: 8,
+                      }}
+                    >
+                      Latest
+                    </span>
+                  ) : null}
+                </td>
+
+                <td style={historyCellStyle}>
+                  {formatHours(approval.approved_hours)}
+                </td>
+
+                <td style={historyCellStyle}>
+                  {formatMoney(
+                    approval.approved_amount,
+                    approval.currency_code
+                  )}
+                </td>
+
+                <td style={historyCellStyle}>
+                  {formatMoney(
+                    approval.amount_paid,
+                    approval.currency_code
+                  )}
+                </td>
+
+                <td
+                  style={{
+                    ...historyCellStyle,
+                    fontWeight: 850,
+                  }}
+                >
+                  {formatMoney(
+                    approval.balance_due,
+                    approval.currency_code
+                  )}
+                </td>
+
+                <td style={historyCellStyle}>
+                  <span
+                    style={{
+                      ...styles.statusPill,
+                      ...(approval.payment_status === "paid"
+                        ? styles.successPill
+                        : Number(approval.balance_due) > 0
+                          ? styles.warningPill
+                          : styles.neutralPill),
+                    }}
+                  >
+                    {approval.payment_status.replaceAll("_", " ")}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p style={styles.approvalNote}>
+        The payment form below still applies to the latest approved batch.
+        Batch selection will be enabled in the next step.
       </p>
     </section>
   );
