@@ -536,6 +536,63 @@ export default function PayrollMemberProfilePage() {
     user,
   ]);
 
+  const recordEmployeePayment = useCallback(
+    async ({
+      amount,
+      paymentDate,
+      paymentMethod,
+      reference,
+      notes,
+    }: {
+      amount: number;
+      paymentDate: string;
+      paymentMethod:
+        | "cash"
+        | "e_transfer"
+        | "cheque"
+        | "bank_transfer"
+        | "other";
+      reference: string;
+      notes: string;
+    }) => {
+      if (!companyId || !user || !paymentApproval) {
+        throw new Error("An approved employee payment period is required.");
+      }
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error("Enter a payment amount greater than zero.");
+      }
+
+      if (amount > Number(paymentApproval.balance_due)) {
+        throw new Error(
+          `Payment cannot exceed the remaining balance of ${formatMoney(
+            paymentApproval.balance_due,
+            paymentApproval.currency_code
+          )}.`
+        );
+      }
+
+      const { error } = await supabase
+        .from("employee_payment_transactions")
+        .insert({
+          payment_period_id: paymentApproval.payment_period_id,
+          company_id: companyId,
+          amount,
+          currency_code: paymentApproval.currency_code.toUpperCase(),
+          payment_date: paymentDate,
+          payment_method: paymentMethod,
+          reference: reference.trim() || null,
+          notes: notes.trim() || null,
+          recorded_by: user.id,
+        });
+
+      if (error) throw error;
+
+      await loadPaymentSummary();
+    },
+    [companyId, loadPaymentSummary, paymentApproval, user]
+  );
+
   const memberName = useMemo(() => {
     if (!member) return "Employee";
     return member.full_name || member.email || "Employee";
@@ -687,6 +744,7 @@ export default function PayrollMemberProfilePage() {
             startDate={paymentPeriod.startDate}
             endDate={paymentPeriod.endDate}
             onApprove={approveCurrentPayment}
+            onRecordPayment={recordEmployeePayment}
           />
 
           <PayrollPayRateCard
@@ -763,6 +821,7 @@ function PaymentApprovalCard({
   startDate,
   endDate,
   onApprove,
+  onRecordPayment,
 }: {
   summary: PayrollV1Row | null;
   approval: PaymentPeriodBalanceRow | null;
@@ -773,11 +832,47 @@ function PaymentApprovalCard({
   startDate: string;
   endDate: string;
   onApprove: () => void;
+  onRecordPayment: (input: {
+    amount: number;
+    paymentDate: string;
+    paymentMethod:
+      | "cash"
+      | "e_transfer"
+      | "cheque"
+      | "bank_transfer"
+      | "other";
+    reference: string;
+    notes: string;
+  }) => Promise<void>;
 }) {
   const hasOpenShift = summary?.flags.includes("Open shift") ?? false;
   const hasLongShift = summary?.flags.includes("Long shift") ?? false;
   const hasMissingRate = summary?.flags.includes("Missing rate") ?? false;
   const hasValidHours = Number(summary?.worked_hours ?? 0) > 0;
+
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentDate, setPaymentDate] = useState(() =>
+    toDateInputValue(new Date())
+  );
+  const [paymentMethod, setPaymentMethod] = useState<
+    "cash" | "e_transfer" | "cheque" | "bank_transfer" | "other"
+  >("e_transfer");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [paymentNotes, setPaymentNotes] = useState("");
+  const [isRecordingPayment, setIsRecordingPayment] = useState(false);
+  const [recordPaymentMessage, setRecordPaymentMessage] =
+    useState<string | null>(null);
+  const [recordPaymentError, setRecordPaymentError] =
+    useState<string | null>(null);
+
+  useEffect(() => {
+    if (!approval || Number(approval.balance_due) <= 0) {
+      setPaymentAmount("");
+      return;
+    }
+
+    setPaymentAmount(Number(approval.balance_due).toFixed(2));
+  }, [approval]);
 
   const canApprove =
     Boolean(summary) &&
@@ -804,6 +899,34 @@ function PaymentApprovalCard({
     unavailableMessage =
       "Set an hourly rate before approving this employee payment.";
   }
+
+  const submitRecordedPayment = async () => {
+    if (!approval) return;
+
+    const amount = Number(paymentAmount);
+
+    setIsRecordingPayment(true);
+    setRecordPaymentMessage(null);
+    setRecordPaymentError(null);
+
+    try {
+      await onRecordPayment({
+        amount,
+        paymentDate,
+        paymentMethod,
+        reference: paymentReference,
+        notes: paymentNotes,
+      });
+
+      setRecordPaymentMessage("Payment recorded successfully.");
+      setPaymentReference("");
+      setPaymentNotes("");
+    } catch (error) {
+      setRecordPaymentError(getErrorMessage(error));
+    } finally {
+      setIsRecordingPayment(false);
+    }
+  };
 
   return (
     <section style={styles.approvalCard}>
@@ -878,6 +1001,169 @@ function PaymentApprovalCard({
             Approved values are now frozen for this period. Payments can be
             recorded against the remaining balance.
           </p>
+
+          {Number(approval.balance_due) > 0 ? (
+            <div style={styles.recordPaymentPanel}>
+              <div style={styles.recordPaymentHeader}>
+                <div>
+                  <p style={styles.cardLabel}>Record Payment</p>
+                  <h3 style={styles.recordPaymentTitle}>
+                    Add a full or partial payment
+                  </h3>
+                  <p style={styles.cardDetail}>
+                    This records the payment only. It does not transfer money.
+                  </p>
+                </div>
+
+                <span style={styles.neutralPill}>
+                  {formatMoney(
+                    approval.balance_due,
+                    approval.currency_code
+                  )}{" "}
+                  due
+                </span>
+              </div>
+
+              {recordPaymentMessage ? (
+                <div style={styles.approvalSuccess}>
+                  {recordPaymentMessage}
+                </div>
+              ) : null}
+
+              {recordPaymentError ? (
+                <div style={styles.approvalError}>
+                  {recordPaymentError}
+                </div>
+              ) : null}
+
+              <div style={styles.recordPaymentGrid}>
+                <label style={styles.formField}>
+                  <span style={styles.formLabel}>Amount</span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    max={Number(approval.balance_due)}
+                    step="0.01"
+                    value={paymentAmount}
+                    onChange={(event) =>
+                      setPaymentAmount(event.target.value)
+                    }
+                    style={styles.formControl}
+                  />
+                </label>
+
+                <label style={styles.formField}>
+                  <span style={styles.formLabel}>Payment date</span>
+                  <input
+                    type="date"
+                    value={paymentDate}
+                    onChange={(event) =>
+                      setPaymentDate(event.target.value)
+                    }
+                    style={styles.formControl}
+                  />
+                </label>
+
+                <label style={styles.formField}>
+                  <span style={styles.formLabel}>Method</span>
+                  <select
+                    value={paymentMethod}
+                    onChange={(event) =>
+                      setPaymentMethod(
+                        event.target.value as
+                          | "cash"
+                          | "e_transfer"
+                          | "cheque"
+                          | "bank_transfer"
+                          | "other"
+                      )
+                    }
+                    style={styles.formControl}
+                  >
+                    <option value="e_transfer">E-transfer</option>
+                    <option value="cash">Cash</option>
+                    <option value="cheque">Cheque</option>
+                    <option value="bank_transfer">Bank transfer</option>
+                    <option value="other">Other</option>
+                  </select>
+                </label>
+
+                <label style={styles.formField}>
+                  <span style={styles.formLabel}>
+                    Reference — optional
+                  </span>
+                  <input
+                    type="text"
+                    value={paymentReference}
+                    onChange={(event) =>
+                      setPaymentReference(event.target.value)
+                    }
+                    placeholder="Confirmation or cheque number"
+                    style={styles.formControl}
+                  />
+                </label>
+              </div>
+
+              <label style={{ ...styles.formField, marginTop: 12 }}>
+                <span style={styles.formLabel}>Notes — optional</span>
+                <textarea
+                  value={paymentNotes}
+                  onChange={(event) =>
+                    setPaymentNotes(event.target.value)
+                  }
+                  rows={3}
+                  placeholder="Internal payment note"
+                  style={{
+                    ...styles.formControl,
+                    minHeight: 84,
+                    paddingTop: 10,
+                    resize: "vertical",
+                  }}
+                />
+              </label>
+
+              <div style={styles.recordPaymentActions}>
+                <p style={styles.approvalActionText}>
+                  The database prevents payments above the approved balance.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => void submitRecordedPayment()}
+                  disabled={
+                    isRecordingPayment ||
+                    !paymentDate ||
+                    !Number.isFinite(Number(paymentAmount)) ||
+                    Number(paymentAmount) <= 0 ||
+                    Number(paymentAmount) > Number(approval.balance_due)
+                  }
+                  style={{
+                    ...styles.primaryButton,
+                    opacity:
+                      isRecordingPayment ||
+                      !paymentDate ||
+                      !Number.isFinite(Number(paymentAmount)) ||
+                      Number(paymentAmount) <= 0 ||
+                      Number(paymentAmount) >
+                        Number(approval.balance_due)
+                        ? 0.55
+                        : 1,
+                  }}
+                >
+                  {isRecordingPayment
+                    ? "Recording..."
+                    : "Record Payment"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div style={styles.paidPanel}>
+              <strong>Payment completed</strong>
+              <p style={styles.approvalActionText}>
+                The approved amount has been fully recorded as paid.
+              </p>
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -1365,6 +1651,70 @@ const styles: Record<string, CSSProperties> = {
     color: MR_THEME.colors.textSecondary,
     fontSize: 13,
     lineHeight: 1.45,
+  },
+  recordPaymentPanel: {
+    marginTop: 18,
+    padding: "18px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.control,
+    background: MR_THEME.colors.cardBg,
+  },
+  recordPaymentHeader: {
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 16,
+    marginBottom: 16,
+    flexWrap: "wrap",
+  },
+  recordPaymentTitle: {
+    margin: "5px 0 0",
+    fontSize: 19,
+    lineHeight: 1.25,
+    fontWeight: 850,
+  },
+  recordPaymentGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+    gap: 12,
+  },
+  formField: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+  },
+  formLabel: {
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 12,
+    fontWeight: 800,
+  },
+  formControl: {
+    width: "100%",
+    minHeight: 42,
+    padding: "0 11px",
+    border: `1px solid ${MR_THEME.colors.borderStrong}`,
+    borderRadius: MR_THEME.radius.control,
+    background: MR_THEME.colors.cardBg,
+    color: MR_THEME.colors.textPrimary,
+    fontSize: 14,
+    fontFamily: "inherit",
+    boxSizing: "border-box",
+  },
+  recordPaymentActions: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 16,
+    marginTop: 14,
+    flexWrap: "wrap",
+  },
+  paidPanel: {
+    marginTop: 16,
+    padding: "14px 16px",
+    border: "1px solid #bbf7d0",
+    borderRadius: MR_THEME.radius.control,
+    background: "#ecfdf3",
+    color: "#166534",
   },
   approvalSuccess: {
     marginBottom: 14,
