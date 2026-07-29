@@ -278,7 +278,7 @@ export default function PayrollPage() {
                         .select("user_id, day_of_week, is_working_day, start_time, end_time, unpaid_break_minutes")
                         .eq("company_id", companyId),
                     supabase
-                        .from("employee_payment_period_balances")
+                        .from("employee_payment_range_balances")
                         .select(
                             "employee_user_id, approved_amount, amount_paid, balance_due, payment_status"
                         )
