@@ -58,6 +58,18 @@ type PaymentPeriodBalanceRow = {
   payment_status: "draft" | "approved" | "partially_paid" | "paid";
 };
 
+type PaymentRangeBalanceRow = {
+  period_start: string;
+  period_end: string;
+  approved_batch_count: number;
+  draft_batch_count: number;
+  approved_hours: number;
+  approved_amount: number;
+  amount_paid: number;
+  balance_due: number;
+  payment_status: "draft" | "approved" | "partially_paid" | "paid";
+};
+
 type EmployeePaymentTransactionRow = {
   payment_transaction_id: string;
   amount: number;
@@ -275,6 +287,8 @@ export default function PayrollMemberProfilePage() {
   const [paymentSummary, setPaymentSummary] = useState<PayrollV1Row | null>(null);
   const [paymentApproval, setPaymentApproval] =
     useState<PaymentPeriodBalanceRow | null>(null);
+  const [paymentRangeBalance, setPaymentRangeBalance] =
+    useState<PaymentRangeBalanceRow | null>(null);
   const [paymentTransactions, setPaymentTransactions] = useState<
     EmployeePaymentTransactionRow[]
   >([]);
@@ -524,6 +538,26 @@ export default function PayrollMemberProfilePage() {
 
       setPaymentApproval(approvalRow);
 
+      const {
+        data: rangeBalanceData,
+        error: rangeBalanceLoadError,
+      } = await supabase
+        .from("employee_payment_range_balances")
+        .select(
+          "period_start, period_end, approved_batch_count, draft_batch_count, approved_hours, approved_amount, amount_paid, balance_due, payment_status"
+        )
+        .eq("company_id", companyId)
+        .eq("employee_user_id", memberId)
+        .eq("period_start", startDate)
+        .eq("period_end", endDate)
+        .maybeSingle();
+
+      if (rangeBalanceLoadError) throw rangeBalanceLoadError;
+
+      setPaymentRangeBalance(
+        (rangeBalanceData as PaymentRangeBalanceRow | null) ?? null
+      );
+
       if (!approvalRow) {
         setPaymentTransactions([]);
       } else {
@@ -594,6 +628,7 @@ export default function PayrollMemberProfilePage() {
       });
       setPaymentSummary(null);
       setPaymentApproval(null);
+      setPaymentRangeBalance(null);
       setPaymentTransactions([]);
       setShiftHistory([]);
       setApprovedShiftIds(new Set());
@@ -857,6 +892,17 @@ export default function PayrollMemberProfilePage() {
             />
           </section>
 
+          <PaymentRangeSummaryCard
+            balance={paymentRangeBalance}
+            currencyCode={
+              paymentApproval?.currency_code ??
+              paymentSummary?.currency_code ??
+              "CAD"
+            }
+            startDate={paymentPeriod.startDate}
+            endDate={paymentPeriod.endDate}
+          />
+
           <PaymentApprovalCard
             summary={paymentSummary}
             approval={paymentApproval}
@@ -937,6 +983,85 @@ function InfoCard({
     </article>
   );
 }
+
+function PaymentRangeSummaryCard({
+  balance,
+  currencyCode,
+  startDate,
+  endDate,
+}: {
+  balance: PaymentRangeBalanceRow | null;
+  currencyCode: string;
+  startDate: string;
+  endDate: string;
+}) {
+  if (!balance || Number(balance.approved_batch_count) <= 0) {
+    return null;
+  }
+
+  return (
+    <section
+      style={{
+        ...styles.card,
+        marginTop: 16,
+      }}
+    >
+      <div style={styles.approvalHeader}>
+        <div>
+          <p style={styles.eyebrow}>Payment Range Summary</p>
+          <h2 style={styles.approvalTitle}>
+            Approved totals for this period
+          </h2>
+          <p style={{ ...styles.muted, marginTop: 6 }}>
+            {formatDate(startDate)} – {formatDate(endDate)}
+          </p>
+        </div>
+
+        <span style={styles.successPill}>
+          {balance.payment_status.replaceAll("_", " ")}
+        </span>
+      </div>
+
+      <div style={styles.approvalMetrics}>
+        <ApprovalMetric
+          label="Approved batches"
+          value={String(balance.approved_batch_count)}
+        />
+        <ApprovalMetric
+          label="Approved hours"
+          value={formatHours(balance.approved_hours)}
+        />
+        <ApprovalMetric
+          label="Approved amount"
+          value={formatMoney(
+            balance.approved_amount,
+            currencyCode
+          )}
+        />
+        <ApprovalMetric
+          label="Amount paid"
+          value={formatMoney(
+            balance.amount_paid,
+            currencyCode
+          )}
+        />
+        <ApprovalMetric
+          label="Balance due"
+          value={formatMoney(
+            balance.balance_due,
+            currencyCode
+          )}
+        />
+      </div>
+
+      <p style={styles.approvalNote}>
+        These totals combine every approved payment batch for the selected
+        employee and date range.
+      </p>
+    </section>
+  );
+}
+
 
 function PaymentApprovalCard({
   summary,
