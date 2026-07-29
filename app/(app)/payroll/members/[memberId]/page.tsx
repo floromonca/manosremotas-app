@@ -58,6 +58,24 @@ type PaymentPeriodBalanceRow = {
   payment_status: "draft" | "approved" | "partially_paid" | "paid";
 };
 
+type EmployeePaymentTransactionRow = {
+  payment_transaction_id: string;
+  amount: number;
+  currency_code: string;
+  payment_date: string;
+  payment_method:
+    | "cash"
+    | "e_transfer"
+    | "cheque"
+    | "bank_transfer"
+    | "other";
+  reference: string | null;
+  notes: string | null;
+  recorded_by: string | null;
+  created_at: string;
+  recorded_by_name: string;
+};
+
 function humanRole(role: string | null) {
   if (!role) return "Member";
 
@@ -78,6 +96,23 @@ function formatMoney(value: number | null | undefined, currencyCode?: string | n
 
 function formatHours(value: number | null | undefined) {
   return `${Number(value ?? 0).toFixed(1)} h`;
+}
+
+function formatPaymentMethod(
+  value: EmployeePaymentTransactionRow["payment_method"]
+) {
+  const labels: Record<
+    EmployeePaymentTransactionRow["payment_method"],
+    string
+  > = {
+    cash: "Cash",
+    e_transfer: "E-transfer",
+    cheque: "Cheque",
+    bank_transfer: "Bank transfer",
+    other: "Other",
+  };
+
+  return labels[value];
 }
 
 function padDatePart(value: number) {
@@ -240,6 +275,9 @@ export default function PayrollMemberProfilePage() {
   const [paymentSummary, setPaymentSummary] = useState<PayrollV1Row | null>(null);
   const [paymentApproval, setPaymentApproval] =
     useState<PaymentPeriodBalanceRow | null>(null);
+  const [paymentTransactions, setPaymentTransactions] = useState<
+    EmployeePaymentTransactionRow[]
+  >([]);
   const [shiftHistory, setShiftHistory] = useState<ShiftRow[]>([]);
   const [paymentPeriod, setPaymentPeriod] = useState(() => getThisWeekRange());
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
@@ -449,9 +487,73 @@ export default function PayrollMemberProfilePage() {
 
       if (approvalLoadError) throw approvalLoadError;
 
-      setPaymentApproval(
-        (approvalData as PaymentPeriodBalanceRow | null) ?? null
-      );
+      const approvalRow =
+        (approvalData as PaymentPeriodBalanceRow | null) ?? null;
+
+      setPaymentApproval(approvalRow);
+
+      if (!approvalRow) {
+        setPaymentTransactions([]);
+      } else {
+        const { data: transactionData, error: transactionLoadError } =
+          await supabase
+            .from("employee_payment_transactions")
+            .select(
+              "payment_transaction_id, amount, currency_code, payment_date, payment_method, reference, notes, recorded_by, created_at"
+            )
+            .eq("company_id", companyId)
+            .eq("payment_period_id", approvalRow.payment_period_id)
+            .order("payment_date", { ascending: false })
+            .order("created_at", { ascending: false });
+
+        if (transactionLoadError) throw transactionLoadError;
+
+        const transactionRows =
+          (transactionData ?? []) as Omit<
+            EmployeePaymentTransactionRow,
+            "recorded_by_name"
+          >[];
+
+        const recorderIds = Array.from(
+          new Set(
+            transactionRows
+              .map((transaction) => transaction.recorded_by)
+              .filter((value): value is string => Boolean(value))
+          )
+        );
+
+        const recorderNames = new Map<string, string>();
+
+        if (recorderIds.length > 0) {
+          const { data: recorderData, error: recorderLoadError } =
+            await supabase
+              .from("company_members")
+              .select("user_id, full_name, email")
+              .eq("company_id", companyId)
+              .in("user_id", recorderIds);
+
+          if (recorderLoadError) throw recorderLoadError;
+
+          for (const recorder of recorderData ?? []) {
+            recorderNames.set(
+              recorder.user_id,
+              recorder.full_name ||
+                recorder.email ||
+                "Company administrator"
+            );
+          }
+        }
+
+        setPaymentTransactions(
+          transactionRows.map((transaction) => ({
+            ...transaction,
+            recorded_by_name: transaction.recorded_by
+              ? recorderNames.get(transaction.recorded_by) ||
+                "Company administrator"
+              : "Company administrator",
+          }))
+        );
+      }
     } catch (error) {
       console.error("[payroll-profile] Could not load payment summary:", {
         companyId,
@@ -460,6 +562,7 @@ export default function PayrollMemberProfilePage() {
       });
       setPaymentSummary(null);
       setPaymentApproval(null);
+      setPaymentTransactions([]);
       setShiftHistory([]);
     } finally {
       setIsLoadingSummary(false);
@@ -737,6 +840,7 @@ export default function PayrollMemberProfilePage() {
           <PaymentApprovalCard
             summary={paymentSummary}
             approval={paymentApproval}
+            transactions={paymentTransactions}
             loading={isLoadingSummary}
             saving={isSavingApproval}
             successMessage={approvalMessage}
@@ -814,6 +918,7 @@ function InfoCard({
 function PaymentApprovalCard({
   summary,
   approval,
+  transactions,
   loading,
   saving,
   successMessage,
@@ -825,6 +930,7 @@ function PaymentApprovalCard({
 }: {
   summary: PayrollV1Row | null;
   approval: PaymentPeriodBalanceRow | null;
+  transactions: EmployeePaymentTransactionRow[];
   loading: boolean;
   saving: boolean;
   successMessage: string | null;
@@ -1164,6 +1270,10 @@ function PaymentApprovalCard({
               </p>
             </div>
           )}
+
+          <PaymentTransactionHistory
+            transactions={transactions}
+          />
         </>
       ) : (
         <>
@@ -1224,6 +1334,101 @@ function PaymentApprovalCard({
         </>
       )}
     </section>
+  );
+}
+
+function PaymentTransactionHistory({
+  transactions,
+}: {
+  transactions: EmployeePaymentTransactionRow[];
+}) {
+  return (
+    <div style={styles.paymentHistoryPanel}>
+      <div style={styles.paymentHistoryHeader}>
+        <div>
+          <p style={styles.cardLabel}>Payment History</p>
+          <h3 style={styles.recordPaymentTitle}>
+            Recorded payments
+          </h3>
+        </div>
+
+        <span style={styles.neutralPill}>
+          {transactions.length} payment
+          {transactions.length === 1 ? "" : "s"}
+        </span>
+      </div>
+
+      {transactions.length === 0 ? (
+        <p style={styles.muted}>
+          No payments have been recorded for this approved period.
+        </p>
+      ) : (
+        <div style={styles.paymentHistoryTableWrap}>
+          <table style={styles.paymentHistoryTable}>
+            <thead>
+              <tr style={{ background: MR_THEME.colors.cardBgSoft }}>
+                {[
+                  "Payment date",
+                  "Amount",
+                  "Method",
+                  "Reference",
+                  "Recorded by",
+                  "Notes",
+                ].map((label) => (
+                  <th
+                    key={label}
+                    style={styles.paymentHistoryHeadCell}
+                  >
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+
+            <tbody>
+              {transactions.map((transaction) => (
+                <tr key={transaction.payment_transaction_id}>
+                  <td style={historyCellStyle}>
+                    {formatDate(transaction.payment_date)}
+                  </td>
+                  <td
+                    style={{
+                      ...historyCellStyle,
+                      fontWeight: 850,
+                    }}
+                  >
+                    {formatMoney(
+                      transaction.amount,
+                      transaction.currency_code
+                    )}
+                  </td>
+                  <td style={historyCellStyle}>
+                    {formatPaymentMethod(
+                      transaction.payment_method
+                    )}
+                  </td>
+                  <td style={historyCellStyle}>
+                    {transaction.reference || "—"}
+                  </td>
+                  <td style={historyCellStyle}>
+                    {transaction.recorded_by_name}
+                  </td>
+                  <td
+                    style={{
+                      ...historyCellStyle,
+                      whiteSpace: "normal",
+                      minWidth: 180,
+                    }}
+                  >
+                    {transaction.notes || "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1715,6 +1920,38 @@ const styles: Record<string, CSSProperties> = {
     borderRadius: MR_THEME.radius.control,
     background: "#ecfdf3",
     color: "#166534",
+  },
+  paymentHistoryPanel: {
+    marginTop: 18,
+    paddingTop: 18,
+    borderTop: `1px solid ${MR_THEME.colors.border}`,
+  },
+  paymentHistoryHeader: {
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 16,
+    marginBottom: 14,
+    flexWrap: "wrap",
+  },
+  paymentHistoryTableWrap: {
+    overflowX: "auto",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.control,
+  },
+  paymentHistoryTable: {
+    width: "100%",
+    minWidth: 900,
+    borderCollapse: "collapse",
+  },
+  paymentHistoryHeadCell: {
+    padding: "11px 12px",
+    borderBottom: `1px solid ${MR_THEME.colors.border}`,
+    color: MR_THEME.colors.textMuted,
+    fontSize: 12,
+    textAlign: "left",
+    textTransform: "uppercase",
+    whiteSpace: "nowrap",
   },
   approvalSuccess: {
     marginBottom: 14,
