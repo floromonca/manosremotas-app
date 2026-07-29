@@ -82,7 +82,7 @@ function getErrorMessage(error: unknown) {
 
   if (typeof error === "string") return error;
 
-  return "Unable to load payroll profile.";
+  return "Unable to load employee payment profile.";
 }
 
 export default function PayrollMemberProfilePage() {
@@ -148,7 +148,7 @@ export default function PayrollMemberProfilePage() {
         setMember(null);
         setPayRate(null);
         setSchedule([]);
-        setErrorMessage("Payroll member not found in the active company.");
+        setErrorMessage("Employee not found in the active company.");
         return;
       }
 
@@ -244,20 +244,20 @@ export default function PayrollMemberProfilePage() {
   }, [loadMemberPayrollProfile]);
 
   const memberName = useMemo(() => {
-    if (!member) return "Payroll member";
-    return member.full_name || member.email || "Payroll member";
+    if (!member) return "Employee";
+    return member.full_name || member.email || "Employee";
   }, [member]);
 
   if (isBooting || (user && !canAccessPayroll)) {
-    return <PageState title="Payroll Profile" message="Checking payroll access..." />;
+    return <PageState title="Employee Payment Profile" message="Checking employee payment access..." />;
   }
 
   if (!companyId) {
     return (
       <PageState
-        title="Payroll Profile"
+        title="Employee Payment Profile"
         message="No active company selected."
-        actionLabel="Back to Payroll"
+        actionLabel="Back to Employee Payments"
         onAction={() => router.push("/payroll")}
       />
     );
@@ -267,10 +267,10 @@ export default function PayrollMemberProfilePage() {
     <main style={styles.page}>
       <section style={styles.header}>
         <div>
-          <p style={styles.eyebrow}>Payroll</p>
-          <h1 style={styles.title}>Payroll Profile</h1>
+          <p style={styles.eyebrow}>Employee Payments</p>
+          <h1 style={styles.title}>Employee Payment Profile</h1>
           <p style={styles.subtitle}>
-            {member ? memberName : "Review payroll setup for this team member."}
+            {member ? memberName : "Review payment setup for this employee."}
           </p>
         </div>
         <button
@@ -278,7 +278,7 @@ export default function PayrollMemberProfilePage() {
           onClick={() => router.push("/payroll")}
           style={styles.secondaryButton}
         >
-          Back to Payroll
+          Back to Employee Payments
         </button>
       </section>
 
@@ -311,7 +311,7 @@ export default function PayrollMemberProfilePage() {
               detail={
                 payRate?.effective_from
                   ? `Effective ${formatDate(payRate.effective_from)}`
-                  : "Rate setup will live in Payroll."
+                  : "Set the hourly rate used to estimate employee payments."
               }
               status={payRate?.hourly_rate ? "Configured" : "Missing"}
               tone={payRate?.hourly_rate ? "success" : "warning"}
@@ -330,14 +330,14 @@ export default function PayrollMemberProfilePage() {
             <InfoCard
               label="This Period"
               value="Pending time review"
-              detail="Recorded hours and payable hours will be reviewed by period before preparing payroll."
+              detail="Recorded and approved hours will be reviewed before calculating the employee payment."
               status="Coming next"
               tone="neutral"
             />
             <InfoCard
               label="Time Exceptions"
               value="Coming soon"
-              detail="Open shifts, missing rates, missing schedules, and overtime exceptions will appear here."
+              detail="Open shifts, missing rates, and time issues will appear here."
               status="Coming next"
               tone="neutral"
             />
@@ -408,7 +408,7 @@ function PageState({
   return (
     <main style={styles.page}>
       <section style={styles.card}>
-        <p style={styles.eyebrow}>Payroll</p>
+        <p style={styles.eyebrow}>Employee Payments</p>
         <h1 style={styles.title}>{title}</h1>
         <p style={styles.muted}>{message}</p>
         {actionLabel && onAction ? (

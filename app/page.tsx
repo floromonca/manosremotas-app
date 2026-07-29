@@ -47,7 +47,7 @@ const landingContent = {
       ],
       featuresTitle: "Built around the daily workflow of service teams.",
       featuresCopy:
-        "From work orders to field updates, photo evidence, reports, invoices, and labor cost insights — ManosRemotas helps teams keep every job organized.",
+        "From work orders to field updates, photo evidence, reports, invoices, and employee payment insights — ManosRemotas helps teams keep every job organized.",
       industriesTitle:
         "Designed for the trades that keep homes and businesses running.",
       industriesCopy:
@@ -128,8 +128,8 @@ const landingContent = {
       },
       {
         icon: "chart",
-        title: "Labor Cost Visibility",
-        detail: "Use recorded technician time and pay rates to estimate labor cost by team member.",
+        title: "Employee Payments",
+        detail: "Use recorded employee hours and hourly rates to estimate how much each team member should be paid.",
       },
     ],
     industries: [

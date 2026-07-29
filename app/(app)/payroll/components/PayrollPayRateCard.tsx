@@ -169,7 +169,7 @@ export default function PayrollPayRateCard({
         <div>
           <p style={styles.eyebrow}>Hourly Rate</p>
           <h2 style={styles.title}>Hourly Rate</h2>
-          <p style={styles.subtitle}>Used to estimate labor cost from recorded hours.</p>
+          <p style={styles.subtitle}>Used to estimate employee payments from recorded hours.</p>
           {activePayRate?.hourly_rate != null ? (
             <p style={styles.contextLine}>
               Current active rate:{" "}

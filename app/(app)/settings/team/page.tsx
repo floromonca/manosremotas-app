@@ -381,7 +381,7 @@ export default function TeamPage() {
                                 fontSize: 14,
                             }}
                         >
-                            Payroll summary
+                            Employee Payments
                         </button>
 
                         <button

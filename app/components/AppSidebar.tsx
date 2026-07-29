@@ -185,7 +185,7 @@ export default function AppSidebar({ onNavigate, variant = "desktop" }: Props) {
             {showPayroll ? (
                 <SidebarItem
                     href="/payroll"
-                    label="Payroll"
+                    label="Employee Payments"
                     icon={PayrollIcon}
                     isActive={pathname.startsWith("/payroll")}
                     onNavigate={onNavigate}

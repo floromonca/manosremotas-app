@@ -360,7 +360,7 @@ export default function PayrollPage() {
             "Difference Hours",
             "Hourly Rate",
             "Currency",
-            "Estimated Labor Cost",
+            "Estimated Payment",
             "Flags",
             "Status",
         ];
@@ -396,20 +396,20 @@ export default function PayrollPage() {
     }
 
     if (authLoading || isLoadingCompany) {
-        return <PageState title="Payroll" message="Loading payroll access..." />;
+        return <PageState title="Employee Payments" message="Loading employee payment access..." />;
     }
 
     if (!user) {
-        return <PageState title="Payroll" message="You must sign in to access payroll." />;
+        return <PageState title="Employee Payments" message="You must sign in to access employee payments." />;
     }
 
     if (!canAccessPayroll) {
         return (
             <div style={pageStyle}>
                 <LockedFeatureCard
-                    eyebrow="Payroll"
-                    title="Track labor cost and payroll with confidence."
-                    description="Payroll is available on the Business plan. Upgrade to review recorded hours, scheduled hours, pay rates, estimated labor cost, and time exceptions in one place."
+                    eyebrow="Employee Payments"
+                    title="Track employee hours and payments with confidence."
+                    description="Employee Payments is available on the Business plan. Upgrade to review recorded hours, hourly rates, estimated employee payments, and items that need attention in one place."
                     ctaLabel="View current plan"
                     ctaHref="/settings/company"
                 />
@@ -421,10 +421,10 @@ export default function PayrollPage() {
         <div style={pageStyle}>
             <header style={headerStyle}>
                 <div>
-                    <div style={eyebrowStyle}>Operations / Payroll</div>
-                    <h1 style={titleStyle}>Payroll</h1>
+                    <div style={eyebrowStyle}>Operations / Employee Payments</div>
+                    <h1 style={titleStyle}>Employee Payments</h1>
                     <p style={subtitleStyle}>
-                        {`Review recorded technician time, pay rates, and estimated labor cost for ${companyName || "your company"}.`}
+                        {`Review employee hours, hourly rates, and estimated payments for ${companyName || "your company"}.`}
                     </p>
                 </div>
 
@@ -507,11 +507,11 @@ export default function PayrollPage() {
                     lineHeight: 1.45,
                 }}
             >
-                Recorded shift time is used for labor cost estimates. Final payable hours should be reviewed before preparing payroll.
+                Recorded shift time is used to estimate employee payments. Review hours before deciding what should be paid.
             </div>
 
             <section style={statsGridStyle}>
-                <StatCard label="Estimated labor cost" value={formatMoney(totals.pay, "CAD")} detail="Based on recorded hours" />
+                <StatCard label="Estimated payment" value={formatMoney(totals.pay, "CAD")} detail="Based on recorded hours and rates" />
                 <StatCard label="Recorded hours" value={formatHours(totals.worked)} detail={`Scheduled: ${formatHours(totals.scheduled)}`} />
                 <StatCard label="Needs attention" value={String(totals.needsReview)} detail={`${totals.missingRates} missing rates`} />
                 <StatCard label="Open shifts" value={String(totals.openShifts)} detail="May affect totals" />
@@ -520,9 +520,9 @@ export default function PayrollPage() {
             <section style={cardStyle}>
                 <div style={sectionHeaderStyle}>
                     <div>
-                        <h2 style={sectionTitleStyle}>Technician time & labor cost</h2>
+                        <h2 style={sectionTitleStyle}>Employee hours & estimated payments</h2>
                         <p style={sectionTextStyle}>
-                            Review scheduled hours, recorded shift hours, estimated labor cost, and items that need attention before preparing payroll.
+                            Review recorded hours, hourly rates, estimated employee payments, and items that need attention before paying employees.
                         </p>
                     </div>
 
@@ -546,7 +546,7 @@ export default function PayrollPage() {
                                     <th style={thStyleRight}>Recorded</th>
                                     <th style={thStyleRight}>Variance</th>
                                     <th style={thStyleRight}>Rate</th>
-                                    <th style={thStyleRight}>Est. Labor Cost</th>
+                                    <th style={thStyleRight}>Est. Payment</th>
                                     <th style={thStyle}>Flags</th>
                                     <th style={thStyle}>Status</th>
                                 </tr>
@@ -650,7 +650,7 @@ export default function PayrollPage() {
                                             value={row.hourly_rate == null ? "Not set" : formatMoney(row.hourly_rate, row.currency_code)}
                                         />
                                         <MobileMetric
-                                            label="Est. Labor Cost"
+                                            label="Est. Payment"
                                             value={row.estimated_pay == null ? "Not set" : formatMoney(row.estimated_pay, row.currency_code)}
                                             emphasis
                                         />
