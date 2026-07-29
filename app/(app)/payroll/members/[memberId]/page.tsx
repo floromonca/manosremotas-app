@@ -18,6 +18,11 @@ import { MR_THEME } from "@/lib/theme";
 import MemberWorkScheduleCard from "../../components/MemberWorkScheduleCard";
 import PayrollPayRateCard from "../../components/PayrollPayRateCard";
 import { hasPlanFeature } from "@/lib/features/entitlements";
+import {
+  buildPayrollV1Row,
+  type PayrollShiftInput,
+  type PayrollV1Row,
+} from "@/lib/payroll/calculations";
 
 type MemberProfileRow = {
   user_id: string;
@@ -30,6 +35,12 @@ type PayRateRow = {
   hourly_rate: number | null;
   currency_code: string | null;
   effective_from: string | null;
+};
+
+type ShiftRow = PayrollShiftInput & {
+  shift_id: string;
+  user_id: string;
+  note: string | null;
 };
 
 function humanRole(role: string | null) {
@@ -46,8 +57,111 @@ function formatMoney(value: number | null | undefined, currencyCode?: string | n
 
   return new Intl.NumberFormat("en-CA", {
     style: "currency",
-    currency: currencyCode || "USD",
+    currency: currencyCode || "CAD",
   }).format(value);
+}
+
+function formatHours(value: number | null | undefined) {
+  return `${Number(value ?? 0).toFixed(1)} h`;
+}
+
+function padDatePart(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+function toDateInputValue(date: Date) {
+  return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
+}
+
+function getThisWeekRange() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const day = today.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(today);
+  monday.setDate(today.getDate() + diffToMonday);
+
+  return {
+    startDate: toDateInputValue(monday),
+    endDate: toDateInputValue(today),
+  };
+}
+
+function getRangeBounds(startDate: string, endDate: string) {
+  const start = new Date(`${startDate}T00:00:00`);
+  const endExclusive = new Date(`${endDate}T00:00:00`);
+  endExclusive.setDate(endExclusive.getDate() + 1);
+
+  return {
+    start,
+    endExclusive,
+    startIso: start.toISOString(),
+    endIso: endExclusive.toISOString(),
+  };
+}
+
+function formatShiftDate(value: string | null) {
+  if (!value) return "—";
+
+  return new Intl.DateTimeFormat("en-CA", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(value));
+}
+
+function formatShiftTime(value: string | null) {
+  if (!value) return "—";
+
+  return new Intl.DateTimeFormat("en-CA", {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+function getShiftDurationHours(
+  shift: ShiftRow,
+  rangeStart: Date,
+  rangeEndExclusive: Date
+) {
+  if (!shift.check_in_at || !shift.check_out_at) return null;
+
+  const rawStart = new Date(shift.check_in_at).getTime();
+  const rawEnd = new Date(shift.check_out_at).getTime();
+
+  if (
+    Number.isNaN(rawStart) ||
+    Number.isNaN(rawEnd) ||
+    rawEnd <= rawStart
+  ) {
+    return null;
+  }
+
+  const rawHours = (rawEnd - rawStart) / 1000 / 60 / 60;
+  if (rawHours >= 24) return null;
+
+  const boundedStart = Math.max(rawStart, rangeStart.getTime());
+  const boundedEnd = Math.min(rawEnd, rangeEndExclusive.getTime());
+
+  if (boundedEnd <= boundedStart) return 0;
+
+  return Math.round(
+    ((boundedEnd - boundedStart) / 1000 / 60 / 60) * 100
+  ) / 100;
+}
+
+function isLongShift(shift: ShiftRow) {
+  if (!shift.check_in_at || !shift.check_out_at) return false;
+
+  const start = new Date(shift.check_in_at).getTime();
+  const end = new Date(shift.check_out_at).getTime();
+
+  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) {
+    return false;
+  }
+
+  return (end - start) / 1000 / 60 / 60 >= 24;
 }
 
 function formatDate(value: string | null | undefined) {
@@ -108,6 +222,10 @@ export default function PayrollMemberProfilePage() {
   const [member, setMember] = useState<MemberProfileRow | null>(null);
   const [payRate, setPayRate] = useState<PayRateRow | null>(null);
   const [schedule, setSchedule] = useState<MemberWorkScheduleRow[]>([]);
+  const [paymentSummary, setPaymentSummary] = useState<PayrollV1Row | null>(null);
+  const [shiftHistory, setShiftHistory] = useState<ShiftRow[]>([]);
+  const [paymentPeriod, setPaymentPeriod] = useState(() => getThisWeekRange());
+  const [isLoadingSummary, setIsLoadingSummary] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [warningMessage, setWarningMessage] = useState<string | null>(null);
@@ -243,6 +361,77 @@ export default function PayrollMemberProfilePage() {
     void loadMemberPayrollProfile();
   }, [loadMemberPayrollProfile]);
 
+  const loadPaymentSummary = useCallback(async () => {
+    if (!companyId || !memberId || !member) {
+      setPaymentSummary(null);
+      return;
+    }
+
+    setIsLoadingSummary(true);
+
+    try {
+      const { startDate, endDate } = getThisWeekRange();
+      const bounds = getRangeBounds(startDate, endDate);
+      setPaymentPeriod({ startDate, endDate });
+
+      const { data: shifts, error: shiftsError } = await supabase
+        .from("shifts")
+        .select("shift_id, user_id, check_in_at, check_out_at, note")
+        .eq("company_id", companyId)
+        .eq("user_id", memberId)
+        .lt("check_in_at", bounds.endIso)
+        .or(`check_out_at.is.null,check_out_at.gt.${bounds.startIso}`)
+        .order("check_in_at", { ascending: false });
+
+      if (shiftsError) throw shiftsError;
+
+      const shiftRows = (shifts ?? []) as ShiftRow[];
+      setShiftHistory(shiftRows);
+
+      setPaymentSummary(
+        buildPayrollV1Row({
+          user_id: member.user_id,
+          full_name: member.full_name,
+          role: member.role,
+          scheduleRows: schedule.map((row) => ({
+            day_of_week: row.day_of_week,
+            is_working_day: row.is_working_day,
+            start_time: row.start_time,
+            end_time: row.end_time,
+            unpaid_break_minutes: row.unpaid_break_minutes,
+          })),
+          shifts: shiftRows.map((shift) => ({
+            check_in_at: shift.check_in_at,
+            check_out_at: shift.check_out_at,
+          })),
+          rate: {
+            hourly_rate:
+              payRate?.hourly_rate != null
+                ? Number(payRate.hourly_rate)
+                : null,
+            currency_code: payRate?.currency_code ?? "CAD",
+          },
+          startDate,
+          endDate,
+        })
+      );
+    } catch (error) {
+      console.error("[payroll-profile] Could not load payment summary:", {
+        companyId,
+        memberId,
+        error,
+      });
+      setPaymentSummary(null);
+      setShiftHistory([]);
+    } finally {
+      setIsLoadingSummary(false);
+    }
+  }, [companyId, member, memberId, payRate, schedule]);
+
+  useEffect(() => {
+    void loadPaymentSummary();
+  }, [loadPaymentSummary]);
+
   const memberName = useMemo(() => {
     if (!member) return "Employee";
     return member.full_name || member.email || "Employee";
@@ -328,18 +517,59 @@ export default function PayrollMemberProfilePage() {
               tone={schedule.length > 0 ? "success" : "warning"}
             />
             <InfoCard
-              label="This Period"
-              value="Pending time review"
-              detail="Recorded and approved hours will be reviewed before calculating the employee payment."
-              status="Coming next"
-              tone="neutral"
+              label="This Week"
+              value={
+                isLoadingSummary
+                  ? "Loading..."
+                  : paymentSummary
+                    ? formatMoney(
+                        paymentSummary.estimated_pay,
+                        paymentSummary.currency_code
+                      )
+                    : "Unavailable"
+              }
+              detail={
+                paymentSummary
+                  ? `${formatHours(paymentSummary.worked_hours)} closed and valid recorded hours.`
+                  : "Current employee payment information could not be loaded."
+              }
+              status={paymentSummary?.status ?? "Checking"}
+              tone={
+                paymentSummary?.status === "Ready"
+                  ? "success"
+                  : paymentSummary?.status === "No Activity"
+                    ? "neutral"
+                    : "warning"
+              }
             />
             <InfoCard
-              label="Time Exceptions"
-              value="Coming soon"
-              detail="Open shifts, missing rates, and time issues will appear here."
-              status="Coming next"
-              tone="neutral"
+              label="Required Action"
+              value={
+                isLoadingSummary
+                  ? "Checking..."
+                  : paymentSummary?.flags.length
+                    ? paymentSummary.flags.join(", ")
+                    : "No action required"
+              }
+              detail={
+                paymentSummary?.flags.includes("Open shift")
+                  ? "Payment remains unchanged until the employee checks out."
+                  : paymentSummary?.flags.includes("Long shift")
+                    ? "Review the time entry before including it in an employee payment."
+                    : paymentSummary?.flags.includes("Missing rate")
+                      ? "Set an hourly rate before calculating the employee payment."
+                      : "No payment exceptions were detected for this week."
+              }
+              status={
+                paymentSummary?.flags.length
+                  ? "Needs attention"
+                  : "Clear"
+              }
+              tone={
+                paymentSummary?.flags.length
+                  ? "warning"
+                  : "success"
+              }
             />
           </section>
 
@@ -355,6 +585,19 @@ export default function PayrollMemberProfilePage() {
             userId={member.user_id}
             schedule={schedule}
             onScheduleSaved={setSchedule}
+          />
+
+          <PaymentShiftHistoryCard
+            loading={isLoadingSummary}
+            shifts={shiftHistory}
+            hourlyRate={
+              payRate?.hourly_rate != null
+                ? Number(payRate.hourly_rate)
+                : null
+            }
+            currencyCode={payRate?.currency_code ?? "CAD"}
+            startDate={paymentPeriod.startDate}
+            endDate={paymentPeriod.endDate}
           />
         </>
       ) : null}
@@ -393,6 +636,194 @@ function InfoCard({
     </article>
   );
 }
+
+function PaymentShiftHistoryCard({
+  loading,
+  shifts,
+  hourlyRate,
+  currencyCode,
+  startDate,
+  endDate,
+}: {
+  loading: boolean;
+  shifts: ShiftRow[];
+  hourlyRate: number | null;
+  currencyCode: string;
+  startDate: string;
+  endDate: string;
+}) {
+  const bounds = getRangeBounds(startDate, endDate);
+
+  return (
+    <section style={{ ...styles.card, marginTop: 16 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: 16,
+          marginBottom: 14,
+        }}
+      >
+        <div>
+          <p style={styles.eyebrow}>Recorded Time</p>
+          <h2 style={{ margin: "4px 0 0", fontSize: 24 }}>
+            Shift History
+          </h2>
+          <p style={{ ...styles.muted, marginTop: 6 }}>
+            Current week: {formatDate(startDate)} – {formatDate(endDate)}
+          </p>
+        </div>
+
+        <span style={styles.neutralPill}>
+          {loading
+            ? "Loading..."
+            : `${shifts.length} shift${shifts.length === 1 ? "" : "s"}`}
+        </span>
+      </div>
+
+      {loading ? (
+        <p style={styles.muted}>Loading shift history...</p>
+      ) : shifts.length === 0 ? (
+        <p style={styles.muted}>
+          No recorded shifts were found for this week.
+        </p>
+      ) : (
+        <div
+          style={{
+            overflowX: "auto",
+            border: `1px solid ${MR_THEME.colors.border}`,
+            borderRadius: MR_THEME.radius.control,
+          }}
+        >
+          <table
+            style={{
+              width: "100%",
+              minWidth: 820,
+              borderCollapse: "collapse",
+            }}
+          >
+            <thead>
+              <tr style={{ background: MR_THEME.colors.cardBgSoft }}>
+                {[
+                  "Date",
+                  "Check-in",
+                  "Check-out",
+                  "Valid hours",
+                  "Rate",
+                  "Estimated payment",
+                  "Status",
+                ].map((label) => (
+                  <th
+                    key={label}
+                    style={{
+                      padding: "11px 12px",
+                      borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                      color: MR_THEME.colors.textMuted,
+                      fontSize: 12,
+                      textAlign: "left",
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+
+            <tbody>
+              {shifts.map((shift) => {
+                const open = !shift.check_out_at;
+                const long = isLongShift(shift);
+                const validHours = getShiftDurationHours(
+                  shift,
+                  bounds.start,
+                  bounds.endExclusive
+                );
+
+                const estimatedPayment =
+                  validHours != null && hourlyRate != null
+                    ? validHours * hourlyRate
+                    : null;
+
+                const status = open
+                  ? "Open shift"
+                  : long
+                    ? "Review required"
+                    : validHours == null
+                      ? "Invalid time"
+                      : "Closed";
+
+                const paymentValue = open
+                  ? "Pending checkout"
+                  : long
+                    ? "Excluded"
+                    : hourlyRate == null
+                      ? "Rate not set"
+                      : estimatedPayment != null
+                        ? formatMoney(estimatedPayment, currencyCode)
+                        : "Unavailable";
+
+                return (
+                  <tr key={shift.shift_id}>
+                    <td style={historyCellStyle}>
+                      <strong>{formatShiftDate(shift.check_in_at)}</strong>
+                    </td>
+                    <td style={historyCellStyle}>
+                      {formatShiftTime(shift.check_in_at)}
+                    </td>
+                    <td style={historyCellStyle}>
+                      {open
+                        ? "Running"
+                        : formatShiftTime(shift.check_out_at)}
+                    </td>
+                    <td style={historyCellStyle}>
+                      {open
+                        ? "Pending"
+                        : long
+                          ? "Excluded"
+                          : validHours != null
+                            ? formatHours(validHours)
+                            : "—"}
+                    </td>
+                    <td style={historyCellStyle}>
+                      {hourlyRate != null
+                        ? formatMoney(hourlyRate, currencyCode)
+                        : "Rate not set"}
+                    </td>
+                    <td style={{ ...historyCellStyle, fontWeight: 800 }}>
+                      {paymentValue}
+                    </td>
+                    <td style={historyCellStyle}>
+                      <span
+                        style={{
+                          ...styles.statusPill,
+                          ...(open || long
+                            ? styles.warningPill
+                            : styles.successPill),
+                        }}
+                      >
+                        {status}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const historyCellStyle: CSSProperties = {
+  padding: "12px",
+  borderBottom: `1px solid ${MR_THEME.colors.border}`,
+  color: MR_THEME.colors.textPrimary,
+  fontSize: 14,
+  whiteSpace: "nowrap",
+};
 
 function PageState({
   title,

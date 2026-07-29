@@ -133,15 +133,19 @@ export default function MemberWorkScheduleCard({
   const [saving, setSaving] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [isEditing, setIsEditing] = useState(schedule.length === 0);
 
   useEffect(() => {
     setRows(rowsFromSchedule(schedule));
+    setIsEditing(schedule.length === 0);
   }, [schedule]);
 
   const configuredSummary = useMemo(() => {
+    if (schedule.length === 0) return "Not saved";
+
     const workingDays = rows.filter((row) => row.is_working_day).length;
     return `${workingDays} working day${workingDays === 1 ? "" : "s"}`;
-  }, [rows]);
+  }, [rows, schedule.length]);
 
   function updateRow(day: number, patch: Partial<EditableScheduleRow>) {
     setRows((current) =>
@@ -193,6 +197,7 @@ export default function MemberWorkScheduleCard({
 
       onScheduleSaved(savedRows);
       setSuccessMessage("Weekly schedule saved.");
+      setIsEditing(false);
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Could not save weekly schedule.";
@@ -219,94 +224,138 @@ export default function MemberWorkScheduleCard({
         </div>
         <div style={styles.actions}>
           <span style={styles.summaryPill}>{configuredSummary}</span>
-          <button
-            type="button"
-            onClick={setWeekdayDefault}
-            style={styles.secondaryButton}
-            disabled={saving}
-          >
-            Set Mon-Fri 8:00 AM - 4:00 PM
-          </button>
+
+          {schedule.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditing((current) => !current);
+                setSuccessMessage("");
+                setErrorMessage("");
+              }}
+              style={styles.secondaryButton}
+              disabled={saving}
+            >
+              {isEditing ? "Hide Schedule" : "Edit Schedule"}
+            </button>
+          ) : null}
+
+          {isEditing ? (
+            <button
+              type="button"
+              onClick={setWeekdayDefault}
+              style={styles.secondaryButton}
+              disabled={saving}
+            >
+              Set Mon-Fri 8:00 AM - 4:00 PM
+            </button>
+          ) : null}
         </div>
       </div>
 
       {errorMessage ? <div style={styles.error}>{errorMessage}</div> : null}
       {successMessage ? <div style={styles.success}>{successMessage}</div> : null}
 
-      <div style={styles.days}>
-        {rows.map((row) => (
-          <div key={row.day_of_week} style={styles.dayRow}>
-            <label style={styles.dayToggle}>
-              <input
-                type="checkbox"
-                checked={row.is_working_day}
-                onChange={(event) =>
-                  updateRow(row.day_of_week, {
-                    is_working_day: event.target.checked,
-                  })
-                }
-                disabled={saving}
-              />
-              <span style={styles.dayName}>{DAYS[row.day_of_week]}</span>
-              {!row.is_working_day ? <span style={styles.offPill}>Off</span> : null}
-            </label>
+      {!isEditing && schedule.length > 0 ? (
+        <div style={styles.compactSummary}>
+          Weekly schedule is configured. Select <strong>Edit Schedule</strong>{" "}
+          to review or change the working days and hours.
+        </div>
+      ) : null}
 
-            <div style={styles.inputs}>
-              <label style={styles.field}>
-                <span style={styles.fieldLabel}>Start</span>
-                <input
-                  type="time"
-                  value={row.start_time}
-                  onChange={(event) =>
-                    updateRow(row.day_of_week, { start_time: event.target.value })
-                  }
-                  disabled={!row.is_working_day || saving}
-                  style={styles.input}
-                />
-              </label>
-              <label style={styles.field}>
-                <span style={styles.fieldLabel}>End</span>
-                <input
-                  type="time"
-                  value={row.end_time}
-                  onChange={(event) =>
-                    updateRow(row.day_of_week, { end_time: event.target.value })
-                  }
-                  disabled={!row.is_working_day || saving}
-                  style={styles.input}
-                />
-              </label>
-              <label style={styles.field}>
-                <span style={styles.fieldLabel}>Break</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={5}
-                  value={row.unpaid_break_minutes}
-                  onChange={(event) =>
-                    updateRow(row.day_of_week, {
-                      unpaid_break_minutes: Number(event.target.value),
-                    })
-                  }
-                  disabled={!row.is_working_day || saving}
-                  style={styles.breakInput}
-                />
-              </label>
+      {isEditing ? (
+        <>
+          {schedule.length === 0 && !successMessage ? (
+            <div style={styles.unsavedNotice}>
+              A Monday–Friday template is shown below for convenience, but it is
+              not active until you select <strong>Save Schedule</strong>.
             </div>
-          </div>
-        ))}
-      </div>
+          ) : null}
 
-      <div style={styles.footer}>
-        <button
-          type="button"
-          onClick={saveSchedule}
-          style={styles.primaryButton}
-          disabled={saving}
-        >
-          {saving ? "Saving..." : "Save Schedule"}
-        </button>
-      </div>
+          <div style={styles.days}>
+            {rows.map((row) => (
+              <div key={row.day_of_week} style={styles.dayRow}>
+                <label style={styles.dayToggle}>
+                  <input
+                    type="checkbox"
+                    checked={row.is_working_day}
+                    onChange={(event) =>
+                      updateRow(row.day_of_week, {
+                        is_working_day: event.target.checked,
+                      })
+                    }
+                    disabled={saving}
+                  />
+                  <span style={styles.dayName}>{DAYS[row.day_of_week]}</span>
+                  {!row.is_working_day ? (
+                    <span style={styles.offPill}>Off</span>
+                  ) : null}
+                </label>
+
+                <div style={styles.inputs}>
+                  <label style={styles.field}>
+                    <span style={styles.fieldLabel}>Start</span>
+                    <input
+                      type="time"
+                      value={row.start_time}
+                      onChange={(event) =>
+                        updateRow(row.day_of_week, {
+                          start_time: event.target.value,
+                        })
+                      }
+                      disabled={!row.is_working_day || saving}
+                      style={styles.input}
+                    />
+                  </label>
+
+                  <label style={styles.field}>
+                    <span style={styles.fieldLabel}>End</span>
+                    <input
+                      type="time"
+                      value={row.end_time}
+                      onChange={(event) =>
+                        updateRow(row.day_of_week, {
+                          end_time: event.target.value,
+                        })
+                      }
+                      disabled={!row.is_working_day || saving}
+                      style={styles.input}
+                    />
+                  </label>
+
+                  <label style={styles.field}>
+                    <span style={styles.fieldLabel}>Break</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={5}
+                      value={row.unpaid_break_minutes}
+                      onChange={(event) =>
+                        updateRow(row.day_of_week, {
+                          unpaid_break_minutes: Number(event.target.value),
+                        })
+                      }
+                      disabled={!row.is_working_day || saving}
+                      style={styles.breakInput}
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div style={styles.footer}>
+            <button
+              type="button"
+              onClick={saveSchedule}
+              style={styles.primaryButton}
+              disabled={saving}
+            >
+              {saving ? "Saving..." : "Save Schedule"}
+            </button>
+          </div>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -354,6 +403,25 @@ const styles: Record<string, CSSProperties> = {
     justifyContent: "flex-end",
     gap: 10,
     flexWrap: "wrap",
+  },
+  compactSummary: {
+    padding: "12px 14px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.control,
+    background: MR_THEME.colors.cardBgSoft,
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 1.45,
+  },
+  unsavedNotice: {
+    marginBottom: 16,
+    padding: "12px 14px",
+    border: `1px solid ${MR_THEME.colors.borderStrong}`,
+    borderRadius: MR_THEME.radius.control,
+    background: "#fff8e6",
+    color: "#92400e",
+    fontSize: 13,
+    lineHeight: 1.45,
   },
   summaryPill: {
     display: "inline-flex",

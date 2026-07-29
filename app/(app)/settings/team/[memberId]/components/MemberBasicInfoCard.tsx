@@ -14,7 +14,6 @@ type MemberProfile = {
     full_name: string | null;
     email: string | null;
     role: MemberRole;
-    include_in_employee_payments: boolean;
 };
 
 type MemberBasicInfoCardProps = {
@@ -26,13 +25,11 @@ type MemberBasicInfoCardProps = {
     companyName: string | null;
     fullNameInput: string;
     roleInput: MemberRole;
-    includeInEmployeePaymentsInput: boolean;
     savingBasicInfo: boolean;
     onDeactivateMember: () => void;
     onStartEdit: () => void;
     onFullNameChange: (value: string) => void;
     onRoleChange: (value: MemberRole) => void;
-    onIncludeInEmployeePaymentsChange: (value: boolean) => void;
     onSaveBasicInfo: () => void;
     onCancelEdit: () => void;
     onSendResetPassword: () => void;
@@ -48,13 +45,11 @@ export default function MemberBasicInfoCard({
     companyName,
     fullNameInput,
     roleInput,
-    includeInEmployeePaymentsInput,
     savingBasicInfo,
     onDeactivateMember,
     onStartEdit,
     onFullNameChange,
     onRoleChange,
-    onIncludeInEmployeePaymentsChange,
     onSaveBasicInfo,
     onCancelEdit,
     onSendResetPassword,
@@ -130,33 +125,11 @@ export default function MemberBasicInfoCard({
                             </select>
                         </label>
 
-                        <label style={labelStyle}>
-                            Include in Employee Payments
-                            <select
-                                value={
-                                    includeInEmployeePaymentsInput
-                                        ? "yes"
-                                        : "no"
-                                }
-                                onChange={(e) =>
-                                    onIncludeInEmployeePaymentsChange(
-                                        e.target.value === "yes"
-                                    )
-                                }
-                                style={inputStyle}
-                            >
-                                <option value="yes">Yes</option>
-                                <option value="no">No</option>
-                            </select>
-                            <span style={helperTextStyle}>
-                                Include this member when reviewing hourly employee payments.
-                            </span>
-                        </label>
                     </div>
 
                     <div style={statsGridStyle}>
                         <InfoCard label="Email" value={memberEmail} />
-                        <InfoCard label="Company" value={companyName || "—"} />
+                       <InfoCard label="Company" value={companyName || "—"} />
                     </div>
 
                     <div style={buttonRowStyle}>
@@ -193,14 +166,6 @@ export default function MemberBasicInfoCard({
                     <InfoCard
                         label="Role"
                         value={humanRole(memberProfile?.role)}
-                    />
-                    <InfoCard
-                        label="Employee Payments"
-                        value={
-                            memberProfile?.include_in_employee_payments
-                                ? "Included"
-                                : "Not included"
-                        }
                     />
                     <InfoCard label="Company" value={companyName || "—"} />
                 </div>
@@ -346,9 +311,3 @@ const emailValueStyle: CSSProperties = {
     lineHeight: 1.25,
 };
 
-const helperTextStyle: CSSProperties = {
-    color: "#6b7280",
-    fontSize: 12,
-    fontWeight: 500,
-    lineHeight: 1.4,
-};
