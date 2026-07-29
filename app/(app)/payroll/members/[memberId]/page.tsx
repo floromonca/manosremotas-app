@@ -43,6 +43,21 @@ type ShiftRow = PayrollShiftInput & {
   note: string | null;
 };
 
+type PaymentPeriodBalanceRow = {
+  payment_period_id: string;
+  period_start: string;
+  period_end: string;
+  approved_hours: number;
+  hourly_rate: number;
+  currency_code: string;
+  approved_amount: number;
+  approval_status: "draft" | "approved";
+  approved_at: string | null;
+  amount_paid: number;
+  balance_due: number;
+  payment_status: "draft" | "approved" | "partially_paid" | "paid";
+};
+
 function humanRole(role: string | null) {
   if (!role) return "Member";
 
@@ -223,9 +238,14 @@ export default function PayrollMemberProfilePage() {
   const [payRate, setPayRate] = useState<PayRateRow | null>(null);
   const [schedule, setSchedule] = useState<MemberWorkScheduleRow[]>([]);
   const [paymentSummary, setPaymentSummary] = useState<PayrollV1Row | null>(null);
+  const [paymentApproval, setPaymentApproval] =
+    useState<PaymentPeriodBalanceRow | null>(null);
   const [shiftHistory, setShiftHistory] = useState<ShiftRow[]>([]);
   const [paymentPeriod, setPaymentPeriod] = useState(() => getThisWeekRange());
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
+  const [isSavingApproval, setIsSavingApproval] = useState(false);
+  const [approvalMessage, setApprovalMessage] = useState<string | null>(null);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [warningMessage, setWarningMessage] = useState<string | null>(null);
@@ -388,32 +408,49 @@ export default function PayrollMemberProfilePage() {
       const shiftRows = (shifts ?? []) as ShiftRow[];
       setShiftHistory(shiftRows);
 
-      setPaymentSummary(
-        buildPayrollV1Row({
-          user_id: member.user_id,
-          full_name: member.full_name,
-          role: member.role,
-          scheduleRows: schedule.map((row) => ({
-            day_of_week: row.day_of_week,
-            is_working_day: row.is_working_day,
-            start_time: row.start_time,
-            end_time: row.end_time,
-            unpaid_break_minutes: row.unpaid_break_minutes,
-          })),
-          shifts: shiftRows.map((shift) => ({
-            check_in_at: shift.check_in_at,
-            check_out_at: shift.check_out_at,
-          })),
-          rate: {
-            hourly_rate:
-              payRate?.hourly_rate != null
-                ? Number(payRate.hourly_rate)
-                : null,
-            currency_code: payRate?.currency_code ?? "CAD",
-          },
-          startDate,
-          endDate,
-        })
+      const nextSummary = buildPayrollV1Row({
+        user_id: member.user_id,
+        full_name: member.full_name,
+        role: member.role,
+        scheduleRows: schedule.map((row) => ({
+          day_of_week: row.day_of_week,
+          is_working_day: row.is_working_day,
+          start_time: row.start_time,
+          end_time: row.end_time,
+          unpaid_break_minutes: row.unpaid_break_minutes,
+        })),
+        shifts: shiftRows.map((shift) => ({
+          check_in_at: shift.check_in_at,
+          check_out_at: shift.check_out_at,
+        })),
+        rate: {
+          hourly_rate:
+            payRate?.hourly_rate != null
+              ? Number(payRate.hourly_rate)
+              : null,
+          currency_code: payRate?.currency_code ?? "CAD",
+        },
+        startDate,
+        endDate,
+      });
+
+      setPaymentSummary(nextSummary);
+
+      const { data: approvalData, error: approvalLoadError } = await supabase
+        .from("employee_payment_period_balances")
+        .select(
+          "payment_period_id, period_start, period_end, approved_hours, hourly_rate, currency_code, approved_amount, approval_status, approved_at, amount_paid, balance_due, payment_status"
+        )
+        .eq("company_id", companyId)
+        .eq("employee_user_id", memberId)
+        .eq("period_start", startDate)
+        .eq("period_end", endDate)
+        .maybeSingle();
+
+      if (approvalLoadError) throw approvalLoadError;
+
+      setPaymentApproval(
+        (approvalData as PaymentPeriodBalanceRow | null) ?? null
       );
     } catch (error) {
       console.error("[payroll-profile] Could not load payment summary:", {
@@ -422,6 +459,7 @@ export default function PayrollMemberProfilePage() {
         error,
       });
       setPaymentSummary(null);
+      setPaymentApproval(null);
       setShiftHistory([]);
     } finally {
       setIsLoadingSummary(false);
@@ -431,6 +469,72 @@ export default function PayrollMemberProfilePage() {
   useEffect(() => {
     void loadPaymentSummary();
   }, [loadPaymentSummary]);
+
+  const approveCurrentPayment = useCallback(async () => {
+    if (
+      !companyId ||
+      !memberId ||
+      !user ||
+      !paymentSummary ||
+      paymentSummary.hourly_rate == null ||
+      paymentSummary.estimated_pay == null ||
+      paymentSummary.worked_hours <= 0
+    ) {
+      return;
+    }
+
+    const hasBlockingIssue =
+      paymentSummary.flags.includes("Open shift") ||
+      paymentSummary.flags.includes("Long shift") ||
+      paymentSummary.flags.includes("Missing rate");
+
+    if (hasBlockingIssue) return;
+
+    setIsSavingApproval(true);
+    setApprovalMessage(null);
+    setApprovalError(null);
+
+    try {
+      const { error } = await supabase
+        .from("employee_payment_periods")
+        .upsert(
+          {
+            company_id: companyId,
+            employee_user_id: memberId,
+            period_start: paymentPeriod.startDate,
+            period_end: paymentPeriod.endDate,
+            approved_hours: paymentSummary.worked_hours,
+            hourly_rate: paymentSummary.hourly_rate,
+            currency_code: paymentSummary.currency_code.toUpperCase(),
+            approved_amount: paymentSummary.estimated_pay,
+            approval_status: "approved",
+            approved_by: user.id,
+            approved_at: new Date().toISOString(),
+          },
+          {
+            onConflict:
+              "company_id,employee_user_id,period_start,period_end",
+          }
+        );
+
+      if (error) throw error;
+
+      setApprovalMessage("Employee payment approved.");
+      await loadPaymentSummary();
+    } catch (error) {
+      setApprovalError(getErrorMessage(error));
+    } finally {
+      setIsSavingApproval(false);
+    }
+  }, [
+    companyId,
+    loadPaymentSummary,
+    memberId,
+    paymentPeriod.endDate,
+    paymentPeriod.startDate,
+    paymentSummary,
+    user,
+  ]);
 
   const memberName = useMemo(() => {
     if (!member) return "Employee";
@@ -573,6 +677,18 @@ export default function PayrollMemberProfilePage() {
             />
           </section>
 
+          <PaymentApprovalCard
+            summary={paymentSummary}
+            approval={paymentApproval}
+            loading={isLoadingSummary}
+            saving={isSavingApproval}
+            successMessage={approvalMessage}
+            errorMessage={approvalError}
+            startDate={paymentPeriod.startDate}
+            endDate={paymentPeriod.endDate}
+            onApprove={approveCurrentPayment}
+          />
+
           <PayrollPayRateCard
             companyId={companyId}
             userId={member.user_id}
@@ -634,6 +750,209 @@ function InfoCard({
       <p style={styles.cardValue}>{value}</p>
       <p style={styles.cardDetail}>{detail}</p>
     </article>
+  );
+}
+
+function PaymentApprovalCard({
+  summary,
+  approval,
+  loading,
+  saving,
+  successMessage,
+  errorMessage,
+  startDate,
+  endDate,
+  onApprove,
+}: {
+  summary: PayrollV1Row | null;
+  approval: PaymentPeriodBalanceRow | null;
+  loading: boolean;
+  saving: boolean;
+  successMessage: string | null;
+  errorMessage: string | null;
+  startDate: string;
+  endDate: string;
+  onApprove: () => void;
+}) {
+  const hasOpenShift = summary?.flags.includes("Open shift") ?? false;
+  const hasLongShift = summary?.flags.includes("Long shift") ?? false;
+  const hasMissingRate = summary?.flags.includes("Missing rate") ?? false;
+  const hasValidHours = Number(summary?.worked_hours ?? 0) > 0;
+
+  const canApprove =
+    Boolean(summary) &&
+    !approval &&
+    hasValidHours &&
+    !hasOpenShift &&
+    !hasLongShift &&
+    !hasMissingRate &&
+    summary?.estimated_pay != null;
+
+  let unavailableMessage =
+    "No valid closed hours are available to approve for this period.";
+
+  if (hasOpenShift && hasLongShift) {
+    unavailableMessage =
+      "Resolve the open shift and review the long shift before approving this employee payment.";
+  } else if (hasOpenShift) {
+    unavailableMessage =
+      "Resolve the open shift before approving this employee payment.";
+  } else if (hasLongShift) {
+    unavailableMessage =
+      "Review the long shift before approving this employee payment.";
+  } else if (hasMissingRate) {
+    unavailableMessage =
+      "Set an hourly rate before approving this employee payment.";
+  }
+
+  return (
+    <section style={styles.approvalCard}>
+      <div style={styles.approvalHeader}>
+        <div>
+          <p style={styles.eyebrow}>Payment Approval</p>
+          <h2 style={styles.approvalTitle}>Review and approve this period</h2>
+          <p style={{ ...styles.muted, marginTop: 6 }}>
+            {formatDate(startDate)} – {formatDate(endDate)}
+          </p>
+        </div>
+
+        <span
+          style={{
+            ...styles.statusPill,
+            ...(approval
+              ? styles.successPill
+              : canApprove
+                ? styles.neutralPill
+                : styles.warningPill),
+          }}
+        >
+          {approval
+            ? approval.payment_status.replaceAll("_", " ")
+            : canApprove
+              ? "Ready to approve"
+              : "Not approved"}
+        </span>
+      </div>
+
+      {successMessage ? (
+        <div style={styles.approvalSuccess}>{successMessage}</div>
+      ) : null}
+
+      {errorMessage ? (
+        <div style={styles.approvalError}>{errorMessage}</div>
+      ) : null}
+
+      {loading ? (
+        <p style={styles.muted}>Loading payment approval...</p>
+      ) : approval ? (
+        <>
+          <div style={styles.approvalMetrics}>
+            <ApprovalMetric
+              label="Approved hours"
+              value={formatHours(approval.approved_hours)}
+            />
+            <ApprovalMetric
+              label="Approved amount"
+              value={formatMoney(
+                approval.approved_amount,
+                approval.currency_code
+              )}
+            />
+            <ApprovalMetric
+              label="Amount paid"
+              value={formatMoney(
+                approval.amount_paid,
+                approval.currency_code
+              )}
+            />
+            <ApprovalMetric
+              label="Balance due"
+              value={formatMoney(
+                approval.balance_due,
+                approval.currency_code
+              )}
+            />
+          </div>
+
+          <p style={styles.approvalNote}>
+            Approved values are now frozen for this period. Payments can be
+            recorded against the remaining balance.
+          </p>
+        </>
+      ) : (
+        <>
+          <div style={styles.approvalMetrics}>
+            <ApprovalMetric
+              label="Valid hours"
+              value={formatHours(summary?.worked_hours)}
+            />
+            <ApprovalMetric
+              label="Hourly rate"
+              value={
+                summary?.hourly_rate != null
+                  ? formatMoney(
+                      summary.hourly_rate,
+                      summary.currency_code
+                    )
+                  : "Not configured"
+              }
+            />
+            <ApprovalMetric
+              label="Estimated amount"
+              value={
+                summary?.estimated_pay != null
+                  ? formatMoney(
+                      summary.estimated_pay,
+                      summary.currency_code
+                    )
+                  : "Unavailable"
+              }
+            />
+          </div>
+
+          {canApprove ? (
+            <div style={styles.approvalActions}>
+              <div>
+                <strong>Ready for approval</strong>
+                <p style={styles.approvalActionText}>
+                  Approving freezes the valid hours, hourly rate, and amount
+                  for this period.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={onApprove}
+                disabled={saving}
+                style={styles.primaryButton}
+              >
+                {saving ? "Approving..." : "Approve Payment"}
+              </button>
+            </div>
+          ) : (
+            <div style={styles.approvalUnavailable}>
+              <strong>Approval unavailable</strong>
+              <p style={styles.approvalActionText}>{unavailableMessage}</p>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ApprovalMetric({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+  return (
+    <div style={styles.approvalMetric}>
+      <p style={styles.cardLabel}>{label}</p>
+      <p style={styles.approvalMetricValue}>{value}</p>
+    </div>
   );
 }
 
@@ -975,6 +1294,109 @@ const styles: Record<string, CSSProperties> = {
     borderRadius: MR_THEME.radius.card,
     background: MR_THEME.colors.cardBg,
     boxShadow: MR_THEME.shadows.cardSoft,
+  },
+  approvalCard: {
+    marginTop: 16,
+    padding: "22px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.card,
+    background: "linear-gradient(135deg, #ffffff 0%, #f8fbff 100%)",
+    boxShadow: MR_THEME.shadows.cardSoft,
+  },
+  approvalHeader: {
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 16,
+    marginBottom: 18,
+    flexWrap: "wrap",
+  },
+  approvalTitle: {
+    margin: "4px 0 0",
+    fontSize: 24,
+    lineHeight: 1.2,
+    fontWeight: 850,
+  },
+  approvalMetrics: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+    gap: 12,
+  },
+  approvalMetric: {
+    padding: "14px 16px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.control,
+    background: MR_THEME.colors.cardBg,
+  },
+  approvalMetricValue: {
+    margin: "8px 0 0",
+    fontSize: 20,
+    lineHeight: 1.2,
+    fontWeight: 850,
+  },
+  approvalActions: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 18,
+    marginTop: 16,
+    padding: "14px 16px",
+    border: "1px solid #bbf7d0",
+    borderRadius: MR_THEME.radius.control,
+    background: "#ecfdf3",
+    color: "#166534",
+    flexWrap: "wrap",
+  },
+  approvalUnavailable: {
+    marginTop: 16,
+    padding: "14px 16px",
+    border: `1px solid ${MR_THEME.colors.borderStrong}`,
+    borderRadius: MR_THEME.radius.control,
+    background: "#fff8e6",
+    color: "#92400e",
+  },
+  approvalActionText: {
+    margin: "5px 0 0",
+    fontSize: 13,
+    lineHeight: 1.45,
+  },
+  approvalNote: {
+    margin: "14px 0 0",
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 1.45,
+  },
+  approvalSuccess: {
+    marginBottom: 14,
+    padding: "12px 14px",
+    border: "1px solid #bbf7d0",
+    borderRadius: MR_THEME.radius.control,
+    background: "#ecfdf3",
+    color: "#166534",
+    fontSize: 13,
+    fontWeight: 700,
+  },
+  approvalError: {
+    marginBottom: 14,
+    padding: "12px 14px",
+    border: "1px solid #fecaca",
+    borderRadius: MR_THEME.radius.control,
+    background: "#fff5f5",
+    color: "#991b1b",
+    fontSize: 13,
+    fontWeight: 700,
+  },
+  primaryButton: {
+    minHeight: 42,
+    padding: "0 18px",
+    border: "none",
+    borderRadius: MR_THEME.radius.control,
+    background: MR_THEME.colors.primary,
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: 850,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
   },
   cardHeader: {
     display: "flex",
