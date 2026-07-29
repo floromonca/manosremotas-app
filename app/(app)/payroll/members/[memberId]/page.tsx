@@ -1496,6 +1496,127 @@ function PaymentShiftHistoryCard({
   endDate: string;
 }) {
   const bounds = getRangeBounds(startDate, endDate);
+  const [selectedShiftIds, setSelectedShiftIds] = useState<Set<string>>(
+    () => new Set()
+  );
+
+  const selectableShiftIds = useMemo(() => {
+    const nextIds = new Set<string>();
+
+    for (const shift of shifts) {
+      const open = !shift.check_out_at;
+      const long = isLongShift(shift);
+      const alreadyApproved = approvedShiftIds.has(shift.shift_id);
+      const validHours = getShiftDurationHours(
+        shift,
+        bounds.start,
+        bounds.endExclusive
+      );
+
+      if (
+        !open &&
+        !long &&
+        !alreadyApproved &&
+        validHours != null &&
+        validHours > 0 &&
+        hourlyRate != null
+      ) {
+        nextIds.add(shift.shift_id);
+      }
+    }
+
+    return nextIds;
+  }, [
+    approvedShiftIds,
+    bounds.endExclusive,
+    bounds.start,
+    hourlyRate,
+    shifts,
+  ]);
+
+  useEffect(() => {
+    setSelectedShiftIds((current) => {
+      const next = new Set(
+        [...current].filter((shiftId) =>
+          selectableShiftIds.has(shiftId)
+        )
+      );
+
+      if (
+        next.size === current.size &&
+        [...next].every((shiftId) => current.has(shiftId))
+      ) {
+        return current;
+      }
+
+      return next;
+    });
+  }, [selectableShiftIds]);
+
+  const selectedTotals = useMemo(() => {
+    let hours = 0;
+
+    for (const shift of shifts) {
+      if (!selectedShiftIds.has(shift.shift_id)) continue;
+
+      const validHours = getShiftDurationHours(
+        shift,
+        bounds.start,
+        bounds.endExclusive
+      );
+
+      if (validHours != null && validHours > 0) {
+        hours += validHours;
+      }
+    }
+
+    const roundedHours = Math.round(hours * 100) / 100;
+
+    return {
+      count: selectedShiftIds.size,
+      hours: roundedHours,
+      amount:
+        hourlyRate != null
+          ? Math.round(roundedHours * hourlyRate * 100) / 100
+          : null,
+    };
+  }, [
+    bounds.endExclusive,
+    bounds.start,
+    hourlyRate,
+    selectedShiftIds,
+    shifts,
+  ]);
+
+  const allSelectableSelected =
+    selectableShiftIds.size > 0 &&
+    [...selectableShiftIds].every((shiftId) =>
+      selectedShiftIds.has(shiftId)
+    );
+
+  const toggleShiftSelection = (shiftId: string) => {
+    if (!selectableShiftIds.has(shiftId)) return;
+
+    setSelectedShiftIds((current) => {
+      const next = new Set(current);
+
+      if (next.has(shiftId)) {
+        next.delete(shiftId);
+      } else {
+        next.add(shiftId);
+      }
+
+      return next;
+    });
+  };
+
+  const toggleAllSelectableShifts = () => {
+    setSelectedShiftIds(
+      allSelectableSelected
+        ? new Set()
+        : new Set(selectableShiftIds)
+    );
+  };
 
   return (
     <section
@@ -1532,6 +1653,55 @@ function PaymentShiftHistoryCard({
         </span>
       </div>
 
+      {!loading && shifts.length > 0 ? (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 16,
+            marginBottom: 14,
+            padding: "14px 16px",
+            border: `1px solid ${MR_THEME.colors.border}`,
+            borderRadius: MR_THEME.radius.control,
+            background: MR_THEME.colors.cardBgSoft,
+            flexWrap: "wrap",
+          }}
+        >
+          <div>
+            <strong>
+              {selectedTotals.count} shift
+              {selectedTotals.count === 1 ? "" : "s"} selected
+            </strong>
+            <p style={{ ...styles.muted, marginTop: 4, fontSize: 13 }}>
+              {formatHours(selectedTotals.hours)} ·{" "}
+              {selectedTotals.amount != null
+                ? formatMoney(selectedTotals.amount, currencyCode)
+                : "Set an hourly rate to calculate the amount"}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleAllSelectableShifts}
+            disabled={selectableShiftIds.size === 0}
+            style={{
+              ...styles.secondaryButton,
+              minHeight: 38,
+              opacity: selectableShiftIds.size === 0 ? 0.55 : 1,
+              cursor:
+                selectableShiftIds.size === 0
+                  ? "not-allowed"
+                  : "pointer",
+            }}
+          >
+            {allSelectableSelected
+              ? "Clear selection"
+              : "Select ready shifts"}
+          </button>
+        </div>
+      ) : null}
+
       {loading ? (
         <p style={styles.muted}>Loading shift history...</p>
       ) : shifts.length === 0 ? (
@@ -1556,6 +1726,7 @@ function PaymentShiftHistoryCard({
             <thead>
               <tr style={{ background: MR_THEME.colors.cardBgSoft }}>
                 {[
+                  "Select",
                   "Date",
                   "Check-in",
                   "Check-out",
@@ -1599,6 +1770,18 @@ function PaymentShiftHistoryCard({
                     ? validHours * hourlyRate
                     : null;
 
+                const selectable =
+                  !alreadyApproved &&
+                  !open &&
+                  !long &&
+                  validHours != null &&
+                  validHours > 0 &&
+                  hourlyRate != null;
+
+                const selected = selectedShiftIds.has(
+                  shift.shift_id
+                );
+
                 const status = alreadyApproved
                   ? "Already approved"
                   : open
@@ -1618,7 +1801,40 @@ function PaymentShiftHistoryCard({
                         : "Unavailable";
 
                 return (
-                  <tr key={shift.shift_id}>
+                  <tr
+                    key={shift.shift_id}
+                    style={{
+                      background: selected
+                        ? MR_THEME.colors.cardBgSoft
+                        : undefined,
+                    }}
+                  >
+                    <td
+                      style={{
+                        ...historyCellStyle,
+                        width: 72,
+                        textAlign: "center",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        disabled={!selectable}
+                        onChange={() =>
+                          toggleShiftSelection(shift.shift_id)
+                        }
+                        aria-label={`Select shift from ${formatShiftDate(
+                          shift.check_in_at
+                        )}`}
+                        style={{
+                          width: 17,
+                          height: 17,
+                          cursor: selectable
+                            ? "pointer"
+                            : "not-allowed",
+                        }}
+                      />
+                    </td>
                     <td style={historyCellStyle}>
                       <strong>{formatShiftDate(shift.check_in_at)}</strong>
                     </td>
