@@ -96,6 +96,14 @@ function statusStyles(status: WorkOrderStatus): CSSProperties {
     };
 }
 
+function statusAccentColor(status: WorkOrderStatus) {
+    if (status === "in_progress") return "#7c3aed";
+    if (status === "resolved") return "#16a34a";
+    if (status === "closed") return "#64748b";
+    if (status === "cancelled") return "#dc2626";
+    return "#d97706";
+}
+
 function priorityStyles(priority: string): CSSProperties {
     const normalized = (priority || "").toLowerCase();
 
@@ -138,22 +146,24 @@ function formatScheduledDate(value: string | null) {
 const chipBaseStyle: CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
-    gap: 6,
-    padding: "6px 10px",
+    gap: 5,
+    minHeight: 26,
+    padding: "4px 9px",
     borderRadius: MR_THEME.radius.pill,
-    fontSize: 12,
+    fontSize: 11,
     lineHeight: 1.2,
     whiteSpace: "nowrap",
 };
 
 const secondaryButtonStyle: CSSProperties = {
-    padding: "8px 10px",
+    minHeight: 32,
+    padding: "6px 10px",
     borderRadius: MR_THEME.radius.control,
     border: `1px solid ${MR_THEME.colors.borderStrong}`,
     background: MR_THEME.colors.cardBg,
     cursor: "pointer",
     fontSize: 12,
-    fontWeight: 800,
+    fontWeight: 850,
     color: MR_THEME.colors.textPrimary,
 };
 
@@ -191,18 +201,20 @@ export default function WorkOrderCard({
     const [showAssignPicker, setShowAssignPicker] = useState(false);
 
     const statusStyle = statusStyles(wo.status);
+    const statusAccent = statusAccentColor(wo.status);
     const priorityStyle = priorityStyles(wo.priority || "");
 
     return (
         <div
             style={{
-                padding: 16,
+                padding: "15px 16px",
                 border: `1px solid ${MR_THEME.colors.border}`,
+                borderLeft: `4px solid ${statusAccent}`,
                 borderRadius: MR_THEME.radius.card,
                 background: MR_THEME.colors.cardBg,
-                boxShadow: MR_THEME.shadows.card,
+                boxShadow: "0 3px 12px rgba(15, 23, 42, 0.045)",
                 display: "grid",
-                gap: 14,
+                gap: 11,
             }}
         >
             <div
@@ -226,11 +238,11 @@ export default function WorkOrderCard({
                     >
                         <div
                             style={{
-                                fontWeight: 900,
-                                fontSize: 17,
+                                fontWeight: 950,
+                                fontSize: 18,
                                 lineHeight: 1.2,
                                 color: MR_THEME.colors.textPrimary,
-                                letterSpacing: "-0.02em",
+                                letterSpacing: "-0.025em",
                             }}
                         >
                             {wo.job_type}
@@ -272,9 +284,12 @@ export default function WorkOrderCard({
                 <div
                     style={{
                         ...chipBaseStyle,
-                        padding: "7px 12px",
-                        fontWeight: 900,
-                        textTransform: "capitalize",
+                        minHeight: 28,
+                        padding: "5px 10px",
+                        fontSize: 10,
+                        fontWeight: 950,
+                        letterSpacing: "0.045em",
+                        textTransform: "uppercase",
                         ...statusStyle,
                     }}
                 >
@@ -328,11 +343,11 @@ export default function WorkOrderCard({
             {shortDescription ? (
                 <div
                     style={{
-                        padding: "10px 12px",
+                        padding: "9px 11px",
                         borderRadius: MR_THEME.radius.control,
                         background: MR_THEME.colors.cardBgSoft,
                         border: `1px solid ${MR_THEME.colors.border}`,
-                        fontSize: 13,
+                        fontSize: 12,
                         lineHeight: 1.5,
                         color: MR_THEME.colors.textSecondary,
                     }}
@@ -348,7 +363,8 @@ export default function WorkOrderCard({
                     alignItems: "center",
                     gap: 10,
                     flexWrap: "wrap",
-                    paddingTop: 2,
+                    paddingTop: 11,
+                    borderTop: `1px solid ${MR_THEME.colors.border}`,
                 }}
             >
                 <div
@@ -363,10 +379,11 @@ export default function WorkOrderCard({
                         style={{
                             display: "inline-flex",
                             alignItems: "center",
-                            padding: "6px 9px",
-                            borderRadius: MR_THEME.radius.pill,
+                            minHeight: 28,
+                            padding: "5px 9px",
+                            borderRadius: MR_THEME.radius.control,
                             background: MR_THEME.colors.primarySoft,
-                            border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                            border: `1px solid ${MR_THEME.colors.primarySurface}`,
                             color: MR_THEME.colors.primaryHover,
                             fontSize: 12,
                             fontWeight: 900,
@@ -486,15 +503,16 @@ export default function WorkOrderCard({
                         type="button"
                         onClick={() => onOpenWorkOrder(wo.work_order_id)}
                         style={{
-                            padding: "9px 13px",
+                            minHeight: 34,
+                            padding: "7px 12px",
                             borderRadius: MR_THEME.radius.control,
-                            border: `1px solid ${MR_THEME.colors.primaryHover}`,
-                            background: MR_THEME.colors.primaryHover,
-                            color: "white",
+                            border: `1px solid ${MR_THEME.colors.primary}`,
+                            background: MR_THEME.colors.primary,
+                            color: "#ffffff",
                             cursor: "pointer",
                             fontSize: 12,
-                            fontWeight: 900,
-                            boxShadow: "0 1px 2px rgba(29,78,216,0.18)",
+                            fontWeight: 950,
+                            boxShadow: "0 3px 8px rgba(37, 99, 235, 0.16)",
                         }}
                     >
                         Open
