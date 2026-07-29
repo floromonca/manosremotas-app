@@ -586,68 +586,7 @@ export default function PayrollMemberProfilePage() {
         (rangeBalanceData as PaymentRangeBalanceRow | null) ?? null
       );
 
-      if (!approvalRow) {
-        setPaymentTransactions([]);
-      } else {
-        const { data: transactionData, error: transactionLoadError } =
-          await supabase
-            .from("employee_payment_transactions")
-            .select(
-              "payment_transaction_id, amount, currency_code, payment_date, payment_method, reference, notes, recorded_by, created_at"
-            )
-            .eq("company_id", companyId)
-            .eq("payment_period_id", approvalRow.payment_period_id)
-            .order("payment_date", { ascending: false })
-            .order("created_at", { ascending: false });
-
-        if (transactionLoadError) throw transactionLoadError;
-
-        const transactionRows =
-          (transactionData ?? []) as Omit<
-            EmployeePaymentTransactionRow,
-            "recorded_by_name"
-          >[];
-
-        const recorderIds = Array.from(
-          new Set(
-            transactionRows
-              .map((transaction) => transaction.recorded_by)
-              .filter((value): value is string => Boolean(value))
-          )
-        );
-
-        const recorderNames = new Map<string, string>();
-
-        if (recorderIds.length > 0) {
-          const { data: recorderData, error: recorderLoadError } =
-            await supabase
-              .from("company_members")
-              .select("user_id, full_name, email")
-              .eq("company_id", companyId)
-              .in("user_id", recorderIds);
-
-          if (recorderLoadError) throw recorderLoadError;
-
-          for (const recorder of recorderData ?? []) {
-            recorderNames.set(
-              recorder.user_id,
-              recorder.full_name ||
-                recorder.email ||
-                "Company administrator"
-            );
-          }
-        }
-
-        setPaymentTransactions(
-          transactionRows.map((transaction) => ({
-            ...transaction,
-            recorded_by_name: transaction.recorded_by
-              ? recorderNames.get(transaction.recorded_by) ||
-                "Company administrator"
-              : "Company administrator",
-          }))
-        );
-      }
+      setPaymentTransactions([]);
     } catch (error) {
       console.error("[payroll-profile] Could not load payment summary:", {
         companyId,
@@ -724,6 +663,21 @@ export default function PayrollMemberProfilePage() {
     ]
   );
 
+  const selectedPaymentApproval = useMemo(
+    () =>
+      paymentApprovals.find(
+        (approval) =>
+          approval.payment_period_id === selectedPaymentPeriodId
+      ) ??
+      paymentApproval ??
+      null,
+    [
+      paymentApproval,
+      paymentApprovals,
+      selectedPaymentPeriodId,
+    ]
+  );
+
   const recordEmployeePayment = useCallback(
     async ({
       amount,
@@ -743,19 +697,19 @@ export default function PayrollMemberProfilePage() {
       reference: string;
       notes: string;
     }) => {
-      if (!companyId || !user || !paymentApproval) {
-        throw new Error("An approved employee payment period is required.");
+      if (!companyId || !user || !selectedPaymentApproval) {
+        throw new Error("Select an approved employee payment batch.");
       }
 
       if (!Number.isFinite(amount) || amount <= 0) {
         throw new Error("Enter a payment amount greater than zero.");
       }
 
-      if (amount > Number(paymentApproval.balance_due)) {
+      if (amount > Number(selectedPaymentApproval.balance_due)) {
         throw new Error(
           `Payment cannot exceed the remaining balance of ${formatMoney(
-            paymentApproval.balance_due,
-            paymentApproval.currency_code
+            selectedPaymentApproval.balance_due,
+            selectedPaymentApproval.currency_code
           )}.`
         );
       }
@@ -763,10 +717,10 @@ export default function PayrollMemberProfilePage() {
       const { error } = await supabase
         .from("employee_payment_transactions")
         .insert({
-          payment_period_id: paymentApproval.payment_period_id,
+          payment_period_id: selectedPaymentApproval.payment_period_id,
           company_id: companyId,
           amount,
-          currency_code: paymentApproval.currency_code.toUpperCase(),
+          currency_code: selectedPaymentApproval.currency_code.toUpperCase(),
           payment_date: paymentDate,
           payment_method: paymentMethod,
           reference: reference.trim() || null,
@@ -778,23 +732,115 @@ export default function PayrollMemberProfilePage() {
 
       await loadPaymentSummary();
     },
-    [companyId, loadPaymentSummary, paymentApproval, user]
-  );
-
-  const selectedPaymentApproval = useMemo(
-    () =>
-      paymentApprovals.find(
-        (approval) =>
-          approval.payment_period_id === selectedPaymentPeriodId
-      ) ??
-      paymentApproval ??
-      null,
     [
-      paymentApproval,
-      paymentApprovals,
-      selectedPaymentPeriodId,
+      companyId,
+      loadPaymentSummary,
+      selectedPaymentApproval,
+      user,
     ]
   );
+
+  useEffect(() => {
+    if (!companyId || !selectedPaymentApproval) {
+      setPaymentTransactions([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadSelectedPaymentTransactions = async () => {
+      try {
+        const {
+          data: transactionData,
+          error: transactionLoadError,
+        } = await supabase
+          .from("employee_payment_transactions")
+          .select(
+            "payment_transaction_id, amount, currency_code, payment_date, payment_method, reference, notes, recorded_by, created_at"
+          )
+          .eq("company_id", companyId)
+          .eq(
+            "payment_period_id",
+            selectedPaymentApproval.payment_period_id
+          )
+          .order("payment_date", { ascending: false })
+          .order("created_at", { ascending: false });
+
+        if (transactionLoadError) throw transactionLoadError;
+
+        const transactionRows =
+          (transactionData ?? []) as Omit<
+            EmployeePaymentTransactionRow,
+            "recorded_by_name"
+          >[];
+
+        const recorderIds = Array.from(
+          new Set(
+            transactionRows
+              .map((transaction) => transaction.recorded_by)
+              .filter((value): value is string => Boolean(value))
+          )
+        );
+
+        const recorderNames = new Map<string, string>();
+
+        if (recorderIds.length > 0) {
+          const {
+            data: recorderData,
+            error: recorderLoadError,
+          } = await supabase
+            .from("company_members")
+            .select("user_id, full_name, email")
+            .eq("company_id", companyId)
+            .in("user_id", recorderIds);
+
+          if (recorderLoadError) throw recorderLoadError;
+
+          for (const recorder of recorderData ?? []) {
+            recorderNames.set(
+              recorder.user_id,
+              recorder.full_name ||
+                recorder.email ||
+                "Company administrator"
+            );
+          }
+        }
+
+        if (cancelled) return;
+
+        setPaymentTransactions(
+          transactionRows.map((transaction) => ({
+            ...transaction,
+            recorded_by_name: transaction.recorded_by
+              ? recorderNames.get(transaction.recorded_by) ||
+                "Company administrator"
+              : "Company administrator",
+          }))
+        );
+      } catch (error) {
+        if (cancelled) return;
+
+        console.error(
+          "[payroll-profile] Could not load selected payment transactions:",
+          {
+            companyId,
+            paymentPeriodId:
+              selectedPaymentApproval.payment_period_id,
+            error,
+          }
+        );
+
+        setPaymentTransactions([]);
+      }
+    };
+
+    setPaymentTransactions([]);
+    void loadSelectedPaymentTransactions();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId, selectedPaymentApproval]);
 
   const memberName = useMemo(() => {
     if (!member) return "Employee";
@@ -964,7 +1010,10 @@ export default function PayrollMemberProfilePage() {
             errorMessage={approvalError}
             startDate={paymentPeriod.startDate}
             endDate={paymentPeriod.endDate}
-            recordingEnabled={false}
+            recordingEnabled={
+              Boolean(selectedPaymentApproval) &&
+              Number(selectedPaymentApproval?.balance_due ?? 0) > 0
+            }
             onRecordPayment={recordEmployeePayment}
           />
 
