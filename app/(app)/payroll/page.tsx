@@ -706,7 +706,7 @@ export default function PayrollPage() {
                                                         type="button"
                                                         onClick={() =>
                                                             router.push(
-                                                                `/payroll/members/${row.user_id}`
+                                                                `/payroll/members/${row.user_id}#shift-history`
                                                             )
                                                         }
                                                         style={openShiftButtonStyle}
@@ -762,7 +762,7 @@ export default function PayrollPage() {
                                                 type="button"
                                                 onClick={() =>
                                                     router.push(
-                                                        `/payroll/members/${row.user_id}`
+                                                        `/payroll/members/${row.user_id}#shift-history`
                                                     )
                                                 }
                                                 style={openShiftButtonStyle}

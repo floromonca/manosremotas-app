@@ -1465,7 +1465,14 @@ function PaymentShiftHistoryCard({
   const bounds = getRangeBounds(startDate, endDate);
 
   return (
-    <section style={{ ...styles.card, marginTop: 16 }}>
+    <section
+      id="shift-history"
+      style={{
+        ...styles.card,
+        marginTop: 16,
+        scrollMarginTop: 24,
+      }}
+    >
       <div
         style={{
           display: "flex",
