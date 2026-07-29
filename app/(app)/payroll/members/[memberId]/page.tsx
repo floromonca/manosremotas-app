@@ -512,6 +512,9 @@ export default function PayrollMemberProfilePage() {
         .eq("employee_user_id", memberId)
         .eq("period_start", startDate)
         .eq("period_end", endDate)
+        .eq("approval_status", "approved")
+        .order("approved_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
 
       if (approvalLoadError) throw approvalLoadError;
@@ -603,71 +606,58 @@ export default function PayrollMemberProfilePage() {
     void loadPaymentSummary();
   }, [loadPaymentSummary]);
 
-  const approveCurrentPayment = useCallback(async () => {
-    if (
-      !companyId ||
-      !memberId ||
-      !user ||
-      !paymentSummary ||
-      paymentSummary.hourly_rate == null ||
-      paymentSummary.estimated_pay == null ||
-      paymentSummary.worked_hours <= 0
-    ) {
-      return;
-    }
+  const approveRecordedShifts = useCallback(
+    async (shiftIds: string[]) => {
+      if (
+        !companyId ||
+        !memberId ||
+        !user ||
+        shiftIds.length === 0
+      ) {
+        return;
+      }
 
-    const hasBlockingIssue =
-      paymentSummary.flags.includes("Open shift") ||
-      paymentSummary.flags.includes("Long shift") ||
-      paymentSummary.flags.includes("Missing rate");
+      setIsSavingApproval(true);
+      setApprovalMessage(null);
+      setApprovalError(null);
 
-    if (hasBlockingIssue) return;
-
-    setIsSavingApproval(true);
-    setApprovalMessage(null);
-    setApprovalError(null);
-
-    try {
-      const { error } = await supabase
-        .from("employee_payment_periods")
-        .upsert(
+      try {
+        const { error } = await supabase.rpc(
+          "approve_recorded_employee_shifts",
           {
-            company_id: companyId,
-            employee_user_id: memberId,
-            period_start: paymentPeriod.startDate,
-            period_end: paymentPeriod.endDate,
-            approved_hours: paymentSummary.worked_hours,
-            hourly_rate: paymentSummary.hourly_rate,
-            currency_code: paymentSummary.currency_code.toUpperCase(),
-            approved_amount: paymentSummary.estimated_pay,
-            approval_status: "approved",
-            approved_by: user.id,
-            approved_at: new Date().toISOString(),
-          },
-          {
-            onConflict:
-              "company_id,employee_user_id,period_start,period_end",
+            p_company_id: companyId,
+            p_employee_user_id: memberId,
+            p_period_start: paymentPeriod.startDate,
+            p_period_end: paymentPeriod.endDate,
+            p_shift_ids: shiftIds,
           }
         );
 
-      if (error) throw error;
+        if (error) throw error;
 
-      setApprovalMessage("Employee payment approved.");
-      await loadPaymentSummary();
-    } catch (error) {
-      setApprovalError(getErrorMessage(error));
-    } finally {
-      setIsSavingApproval(false);
-    }
-  }, [
-    companyId,
-    loadPaymentSummary,
-    memberId,
-    paymentPeriod.endDate,
-    paymentPeriod.startDate,
-    paymentSummary,
-    user,
-  ]);
+        setApprovalMessage(
+          `${shiftIds.length} recorded shift${
+            shiftIds.length === 1 ? "" : "s"
+          } approved.`
+        );
+
+        await loadPaymentSummary();
+      } catch (error) {
+        setApprovalError(getErrorMessage(error));
+        throw error;
+      } finally {
+        setIsSavingApproval(false);
+      }
+    },
+    [
+      companyId,
+      loadPaymentSummary,
+      memberId,
+      paymentPeriod.endDate,
+      paymentPeriod.startDate,
+      user,
+    ]
+  );
 
   const recordEmployeePayment = useCallback(
     async ({
@@ -877,7 +867,6 @@ export default function PayrollMemberProfilePage() {
             errorMessage={approvalError}
             startDate={paymentPeriod.startDate}
             endDate={paymentPeriod.endDate}
-            onApprove={approveCurrentPayment}
             onRecordPayment={recordEmployeePayment}
           />
 
@@ -907,6 +896,9 @@ export default function PayrollMemberProfilePage() {
             currencyCode={payRate?.currency_code ?? "CAD"}
             startDate={paymentPeriod.startDate}
             endDate={paymentPeriod.endDate}
+            savingApproval={isSavingApproval}
+            approvalError={approvalError}
+            onApproveRecordedShifts={approveRecordedShifts}
           />
         </>
       ) : null}
@@ -956,7 +948,6 @@ function PaymentApprovalCard({
   errorMessage,
   startDate,
   endDate,
-  onApprove,
   onRecordPayment,
 }: {
   summary: PayrollV1Row | null;
@@ -968,7 +959,6 @@ function PaymentApprovalCard({
   errorMessage: string | null;
   startDate: string;
   endDate: string;
-  onApprove: () => void;
   onRecordPayment: (input: {
     amount: number;
     paymentDate: string;
@@ -1011,14 +1001,10 @@ function PaymentApprovalCard({
     setPaymentAmount(Number(approval.balance_due).toFixed(2));
   }, [approval]);
 
-  const canApprove =
-    Boolean(summary) &&
+  const canApproveFromShiftHistory =
     !approval &&
     hasValidHours &&
-    !hasOpenShift &&
-    !hasLongShift &&
-    !hasMissingRate &&
-    summary?.estimated_pay != null;
+    !hasMissingRate;
 
   let unavailableMessage =
     "No valid closed hours are available to approve for this period.";
@@ -1081,15 +1067,15 @@ function PaymentApprovalCard({
             ...styles.statusPill,
             ...(approval
               ? styles.successPill
-              : canApprove
+              : canApproveFromShiftHistory
                 ? styles.neutralPill
                 : styles.warningPill),
           }}
         >
           {approval
             ? approval.payment_status.replaceAll("_", " ")
-            : canApprove
-              ? "Ready to approve"
+            : canApproveFromShiftHistory
+              ? "Select shifts below"
               : "Not approved"}
         </span>
       </div>
@@ -1337,24 +1323,15 @@ function PaymentApprovalCard({
             />
           </div>
 
-          {canApprove ? (
+          {canApproveFromShiftHistory ? (
             <div style={styles.approvalActions}>
               <div>
-                <strong>Ready for approval</strong>
+                <strong>Select recorded shifts below</strong>
                 <p style={styles.approvalActionText}>
-                  Approving freezes the valid hours, hourly rate, and amount
-                  for this period.
+                  Open, long, invalid, and previously approved shifts remain
+                  excluded. Approval is completed from Shift History.
                 </p>
               </div>
-
-              <button
-                type="button"
-                onClick={onApprove}
-                disabled={saving}
-                style={styles.primaryButton}
-              >
-                {saving ? "Approving..." : "Approve Payment"}
-              </button>
             </div>
           ) : (
             <div style={styles.approvalUnavailable}>
@@ -1486,6 +1463,9 @@ function PaymentShiftHistoryCard({
   currencyCode,
   startDate,
   endDate,
+  savingApproval,
+  approvalError,
+  onApproveRecordedShifts,
 }: {
   loading: boolean;
   shifts: ShiftRow[];
@@ -1494,6 +1474,9 @@ function PaymentShiftHistoryCard({
   currencyCode: string;
   startDate: string;
   endDate: string;
+  savingApproval: boolean;
+  approvalError: string | null;
+  onApproveRecordedShifts: (shiftIds: string[]) => Promise<void>;
 }) {
   const bounds = getRangeBounds(startDate, endDate);
   const [selectedShiftIds, setSelectedShiftIds] = useState<Set<string>>(
@@ -1681,10 +1664,21 @@ function PaymentShiftHistoryCard({
             </p>
           </div>
 
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              flexWrap: "wrap",
+            }}
+          >
           <button
             type="button"
             onClick={toggleAllSelectableShifts}
-            disabled={selectableShiftIds.size === 0}
+            disabled={
+              selectableShiftIds.size === 0 ||
+              savingApproval
+            }
             style={{
               ...styles.secondaryButton,
               minHeight: 38,
@@ -1699,6 +1693,48 @@ function PaymentShiftHistoryCard({
               ? "Clear selection"
               : "Select ready shifts"}
           </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              void onApproveRecordedShifts(
+                [...selectedShiftIds]
+              )
+                .then(() => {
+                  setSelectedShiftIds(new Set());
+                })
+                .catch(() => undefined)
+            }
+            disabled={
+              selectedShiftIds.size === 0 ||
+              savingApproval
+            }
+            style={{
+              ...styles.primaryButton,
+              minHeight: 38,
+              opacity:
+                selectedShiftIds.size === 0 ||
+                savingApproval
+                  ? 0.55
+                  : 1,
+              cursor:
+                selectedShiftIds.size === 0 ||
+                savingApproval
+                  ? "not-allowed"
+                  : "pointer",
+            }}
+          >
+            {savingApproval
+              ? "Approving..."
+              : `Approve selected (${selectedShiftIds.size})`}
+          </button>
+          </div>
+        </div>
+      ) : null}
+
+      {approvalError ? (
+        <div style={styles.approvalError}>
+          {approvalError}
         </div>
       ) : null}
 
