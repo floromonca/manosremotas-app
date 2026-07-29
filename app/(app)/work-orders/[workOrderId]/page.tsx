@@ -995,7 +995,14 @@ export default function WorkOrderDetailPage() {
         }
 
         if (!myRole) {
-            setErr("No pude determinar tu rol (owner/admin/tech). Reintenta.");
+            setErr("We could not determine your role. Please refresh and try again.");
+            return;
+        }
+
+        if (!isAdmin && !canOperate) {
+            const message = "Start your shift in My Day before adding an extra item.";
+            setErr(message);
+            window.alert(message);
             return;
         }
 
@@ -1064,11 +1071,42 @@ export default function WorkOrderDetailPage() {
             });
             setShowForm(false);
         } catch (e: unknown) {
-            setErr(e instanceof Error ? e.message : "Error creando item");
+            const error =
+                e && typeof e === "object"
+                    ? (e as {
+                        message?: string;
+                        details?: string;
+                        hint?: string;
+                        code?: string;
+                    })
+                    : null;
+
+            const message =
+                error?.code === "42501"
+                    ? !isAdmin && !canOperate
+                        ? "Start your shift in My Day before adding an extra item."
+                        : "You do not have permission to add this item."
+                    : error?.message ||
+                      error?.details ||
+                      error?.hint ||
+                      "The extra item could not be added. Please try again.";
+
+            setErr(message);
+            window.alert(message);
         } finally {
             setSavingItem(false);
         }
-    }, [roleLoading, myRole, newItem, wo, isAdmin, workOrderId, refreshItemsOnly, syncDraftInvoiceIfNeeded]);
+    }, [
+        roleLoading,
+        myRole,
+        newItem,
+        wo,
+        isAdmin,
+        canOperate,
+        workOrderId,
+        refreshItemsOnly,
+        syncDraftInvoiceIfNeeded,
+    ]);
 
 
     return (
