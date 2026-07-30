@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabaseClient";
 import { useActiveCompany } from "../../../hooks/useActiveCompany";
@@ -222,7 +222,7 @@ function payrollFlagTone(flag: PayrollV1Flag): PayrollFlag["tone"] {
     return "neutral";
 }
 
-export default function PayrollPage() {
+function PayrollPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const { user, authLoading } = useAuthState();
@@ -966,6 +966,21 @@ function StatCard({ label, value, detail }: { label: string; value: string; deta
             <div style={statValueStyle}>{value}</div>
             {detail ? <div style={statDetailStyle}>{detail}</div> : null}
         </div>
+    );
+}
+
+export default function PayrollPage() {
+    return (
+        <Suspense
+            fallback={
+                <PageState
+                    title="Employee Payments"
+                    message="Loading employee payment period..."
+                />
+            }
+        >
+            <PayrollPageContent />
+        </Suspense>
     );
 }
 

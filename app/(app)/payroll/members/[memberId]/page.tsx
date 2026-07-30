@@ -900,6 +900,98 @@ export default function PayrollMemberProfilePage() {
     ]
   );
 
+  const correctShift = useCallback(
+    async ({
+      shiftId,
+      correctedCheckInAt,
+      correctedCheckOutAt,
+      correctionReason,
+    }: {
+      shiftId: string;
+      correctedCheckInAt: string;
+      correctedCheckOutAt: string;
+      correctionReason: string;
+    }) => {
+      if (!companyId || !memberId || !user) {
+        throw new Error(
+          "Company, employee, and authenticated user are required."
+        );
+      }
+
+      const correctedCheckIn = new Date(correctedCheckInAt);
+      const correctedCheckOut = new Date(correctedCheckOutAt);
+      const reason = correctionReason.trim();
+
+      if (
+        Number.isNaN(correctedCheckIn.getTime()) ||
+        Number.isNaN(correctedCheckOut.getTime())
+      ) {
+        throw new Error(
+          "Enter valid corrected check-in and check-out times."
+        );
+      }
+
+      if (correctedCheckOut <= correctedCheckIn) {
+        throw new Error(
+          "Corrected check-out must be after corrected check-in."
+        );
+      }
+
+      const correctedHours =
+        (correctedCheckOut.getTime() - correctedCheckIn.getTime()) /
+        1000 /
+        60 /
+        60;
+
+      if (correctedHours >= 24) {
+        throw new Error(
+          "A corrected shift must be shorter than 24 hours."
+        );
+      }
+
+      if (!reason) {
+        throw new Error("Enter a reason for correcting this shift.");
+      }
+
+      setIsSavingApproval(true);
+      setApprovalMessage(null);
+      setApprovalError(null);
+
+      try {
+        const { error } = await supabase.rpc(
+          "correct_employee_shift",
+          {
+            p_shift_id: shiftId,
+            p_corrected_check_in_at:
+              correctedCheckIn.toISOString(),
+            p_corrected_check_out_at:
+              correctedCheckOut.toISOString(),
+            p_correction_reason: reason,
+          }
+        );
+
+        if (error) throw error;
+
+        setApprovalMessage(
+          "Employee shift corrected successfully. The original times remain available in the audit history."
+        );
+
+        await loadPaymentSummary();
+      } catch (error) {
+        setApprovalError(getErrorMessage(error));
+        throw error;
+      } finally {
+        setIsSavingApproval(false);
+      }
+    },
+    [
+      companyId,
+      loadPaymentSummary,
+      memberId,
+      user,
+    ]
+  );
+
   const selectedPaymentApproval = useMemo(
     () =>
       paymentApprovals.find(
@@ -1465,6 +1557,7 @@ export default function PayrollMemberProfilePage() {
             approvalError={approvalError}
             onApproveRecordedShifts={approveRecordedShifts}
             onAdjustAndApproveShift={adjustAndApproveShift}
+            onCorrectShift={correctShift}
           />
         </>
       ) : null}
@@ -3026,6 +3119,7 @@ function PaymentShiftHistoryCard({
   approvalError,
   onApproveRecordedShifts,
   onAdjustAndApproveShift,
+  onCorrectShift,
 }: {
   loading: boolean;
   shifts: ShiftRow[];
@@ -3043,6 +3137,12 @@ function PaymentShiftHistoryCard({
     approvedCheckOutAt: string;
     adjustmentReason: string;
   }) => Promise<void>;
+  onCorrectShift: (input: {
+    shiftId: string;
+    correctedCheckInAt: string;
+    correctedCheckOutAt: string;
+    correctionReason: string;
+  }) => Promise<void>;
 }) {
   const bounds = getRangeBounds(startDate, endDate);
   const [selectedShiftIds, setSelectedShiftIds] = useState<Set<string>>(
@@ -3054,6 +3154,13 @@ function PaymentShiftHistoryCard({
   const [adjustedCheckOutAt, setAdjustedCheckOutAt] = useState("");
   const [adjustmentReason, setAdjustmentReason] = useState("");
   const [adjustmentFormError, setAdjustmentFormError] =
+    useState<string | null>(null);
+  const [correctingShiftId, setCorrectingShiftId] =
+    useState<string | null>(null);
+  const [correctedCheckInAt, setCorrectedCheckInAt] = useState("");
+  const [correctedCheckOutAt, setCorrectedCheckOutAt] = useState("");
+  const [correctionReason, setCorrectionReason] = useState("");
+  const [correctionFormError, setCorrectionFormError] =
     useState<string | null>(null);
 
   const selectableShiftIds = useMemo(() => {
@@ -3187,6 +3294,51 @@ function PaymentShiftHistoryCard({
     setAdjustedCheckOutAt("");
     setAdjustmentReason("");
     setAdjustmentFormError(null);
+  };
+
+  const openCorrectionForm = (shift: ShiftRow) => {
+    setCorrectingShiftId(shift.shift_id);
+    setCorrectedCheckInAt(
+      shift.check_in_at
+        ? toDateTimeLocalInputValue(shift.check_in_at)
+        : ""
+    );
+    setCorrectedCheckOutAt(
+      shift.check_out_at
+        ? toDateTimeLocalInputValue(shift.check_out_at)
+        : ""
+    );
+    setCorrectionReason("");
+    setCorrectionFormError(null);
+    setAdjustingShiftId(null);
+    setSelectedShiftIds(new Set());
+  };
+
+  const closeCorrectionForm = () => {
+    setCorrectingShiftId(null);
+    setCorrectedCheckInAt("");
+    setCorrectedCheckOutAt("");
+    setCorrectionReason("");
+    setCorrectionFormError(null);
+  };
+
+  const submitShiftCorrection = async () => {
+    if (!correctingShiftId) return;
+
+    setCorrectionFormError(null);
+
+    try {
+      await onCorrectShift({
+        shiftId: correctingShiftId,
+        correctedCheckInAt,
+        correctedCheckOutAt,
+        correctionReason,
+      });
+
+      closeCorrectionForm();
+    } catch (error) {
+      setCorrectionFormError(getErrorMessage(error));
+    }
   };
 
   const submitAdjustedApproval = async () => {
@@ -3408,6 +3560,15 @@ function PaymentShiftHistoryCard({
               {shifts.map((shift) => {
                 const open = !shift.check_out_at;
                 const long = isLongShift(shift);
+                const openHours =
+                  open && shift.check_in_at
+                    ? (Date.now() -
+                        new Date(shift.check_in_at).getTime()) /
+                      1000 /
+                      60 /
+                      60
+                    : 0;
+                const staleOpen = open && openHours >= 24;
                 const alreadyApproved = approvedShiftIds.has(
                   shift.shift_id
                 );
@@ -3532,24 +3693,53 @@ function PaymentShiftHistoryCard({
                     </td>
 
                     <td style={historyCellStyle}>
-                      <button
-                        type="button"
-                        disabled={!selectable || savingApproval}
-                        onClick={() => openAdjustmentForm(shift)}
+                      <div
                         style={{
-                          ...styles.secondaryButton,
-                          minHeight: 34,
-                          padding: "6px 12px",
-                          opacity:
-                            !selectable || savingApproval ? 0.55 : 1,
-                          cursor:
-                            !selectable || savingApproval
-                              ? "not-allowed"
-                              : "pointer",
+                          display: "flex",
+                          gap: 8,
+                          flexWrap: "wrap",
                         }}
                       >
-                        Adjust
-                      </button>
+                        {selectable ? (
+                          <button
+                            type="button"
+                            disabled={savingApproval}
+                            onClick={() => openAdjustmentForm(shift)}
+                            style={{
+                              ...styles.secondaryButton,
+                              minHeight: 34,
+                              padding: "6px 12px",
+                              opacity: savingApproval ? 0.55 : 1,
+                              cursor: savingApproval
+                                ? "not-allowed"
+                                : "pointer",
+                            }}
+                          >
+                            Adjust
+                          </button>
+                        ) : null}
+
+                        {!alreadyApproved &&
+                        (staleOpen ||
+                          (!open && (long || validHours == null))) ? (
+                          <button
+                            type="button"
+                            disabled={savingApproval}
+                            onClick={() => openCorrectionForm(shift)}
+                            style={{
+                              ...styles.secondaryButton,
+                              minHeight: 34,
+                              padding: "6px 12px",
+                              opacity: savingApproval ? 0.55 : 1,
+                              cursor: savingApproval
+                                ? "not-allowed"
+                                : "pointer",
+                            }}
+                          >
+                            Correct shift
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
 
@@ -3729,6 +3919,197 @@ function PaymentShiftHistoryCard({
                             {savingApproval
                               ? "Approving..."
                               : "Adjust and approve"}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : null}
+
+                  {correctingShiftId === shift.shift_id ? (
+                    <tr key={`${shift.shift_id}-correction`}>
+                      <td
+                        colSpan={9}
+                        style={{
+                          padding: 16,
+                          borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                          background: MR_THEME.colors.cardBgSoft,
+                        }}
+                      >
+                        <div style={{ marginBottom: 14 }}>
+                          <p style={styles.cardLabel}>Correct recorded shift</p>
+                          <p
+                            style={{
+                              ...styles.muted,
+                              marginTop: 5,
+                              fontSize: 13,
+                            }}
+                          >
+                            Update the recorded check-in and check-out. The
+                            original times and correction reason will remain in
+                            the audit history.
+                          </p>
+                        </div>
+
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns:
+                              "repeat(auto-fit, minmax(210px, 1fr))",
+                            gap: 14,
+                          }}
+                        >
+                          <label
+                            style={{
+                              display: "grid",
+                              gap: 7,
+                              minWidth: 0,
+                              color: MR_THEME.colors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: 700,
+                            }}
+                          >
+                            Corrected check-in
+                            <input
+                              type="datetime-local"
+                              value={correctedCheckInAt}
+                              onChange={(event) =>
+                                setCorrectedCheckInAt(event.target.value)
+                              }
+                              style={{
+                                width: "100%",
+                                minWidth: 0,
+                                minHeight: 42,
+                                padding: "9px 11px",
+                                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBg,
+                                color: MR_THEME.colors.textPrimary,
+                                fontSize: 14,
+                                boxSizing: "border-box",
+                              }}
+                            />
+                          </label>
+
+                          <label
+                            style={{
+                              display: "grid",
+                              gap: 7,
+                              minWidth: 0,
+                              color: MR_THEME.colors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: 700,
+                            }}
+                          >
+                            Corrected check-out
+                            <input
+                              type="datetime-local"
+                              value={correctedCheckOutAt}
+                              onChange={(event) =>
+                                setCorrectedCheckOutAt(event.target.value)
+                              }
+                              style={{
+                                width: "100%",
+                                minWidth: 0,
+                                minHeight: 42,
+                                padding: "9px 11px",
+                                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBg,
+                                color: MR_THEME.colors.textPrimary,
+                                fontSize: 14,
+                                boxSizing: "border-box",
+                              }}
+                            />
+                          </label>
+
+                          <label
+                            style={{
+                              display: "grid",
+                              gap: 7,
+                              minWidth: 0,
+                              color: MR_THEME.colors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: 700,
+                            }}
+                          >
+                            Correction reason
+                            <input
+                              type="text"
+                              value={correctionReason}
+                              onChange={(event) =>
+                                setCorrectionReason(event.target.value)
+                              }
+                              placeholder="Example: Employee forgot to check out"
+                              style={{
+                                width: "100%",
+                                minWidth: 0,
+                                minHeight: 42,
+                                padding: "9px 11px",
+                                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBg,
+                                color: MR_THEME.colors.textPrimary,
+                                fontSize: 14,
+                                boxSizing: "border-box",
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        {correctionFormError ? (
+                          <div
+                            style={{
+                              ...styles.approvalError,
+                              marginTop: 12,
+                            }}
+                          >
+                            {correctionFormError}
+                          </div>
+                        ) : null}
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "flex-end",
+                            gap: 10,
+                            marginTop: 14,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={closeCorrectionForm}
+                            disabled={savingApproval}
+                            style={styles.secondaryButton}
+                          >
+                            Cancel
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void submitShiftCorrection()
+                            }
+                            disabled={
+                              savingApproval ||
+                              !correctedCheckInAt ||
+                              !correctedCheckOutAt ||
+                              !correctionReason.trim()
+                            }
+                            style={{
+                              ...styles.primaryButton,
+                              opacity:
+                                savingApproval ||
+                                !correctedCheckInAt ||
+                                !correctedCheckOutAt ||
+                                !correctionReason.trim()
+                                  ? 0.55
+                                  : 1,
+                            }}
+                          >
+                            {savingApproval
+                              ? "Saving..."
+                              : "Save correction"}
                           </button>
                         </div>
                       </td>
