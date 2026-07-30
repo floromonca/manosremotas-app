@@ -71,6 +71,26 @@ type PaymentRangeBalanceRow = {
   payment_status: "draft" | "approved" | "partially_paid" | "paid";
 };
 
+type EmployeePaymentApprovalShiftRow = {
+  payment_period_shift_id: string;
+  payment_period_id: string;
+  shift_id: string;
+  original_check_in_at: string;
+  original_check_out_at: string;
+  original_hours: number;
+  approved_check_in_at: string;
+  approved_check_out_at: string;
+  approved_hours: number;
+  hourly_rate: number;
+  currency_code: string;
+  approved_amount: number;
+  approval_mode: "recorded_time" | "adjusted_time";
+  adjustment_reason: string | null;
+  approved_by: string;
+  approved_at: string;
+  approved_by_name: string;
+};
+
 type EmployeePaymentTransactionRow = {
   payment_transaction_id: string;
   amount: number;
@@ -319,6 +339,9 @@ export default function PayrollMemberProfilePage() {
     useState<PaymentRangeBalanceRow | null>(null);
   const [paymentTransactions, setPaymentTransactions] = useState<
     EmployeePaymentTransactionRow[]
+  >([]);
+  const [paymentApprovalShifts, setPaymentApprovalShifts] = useState<
+    EmployeePaymentApprovalShiftRow[]
   >([]);
   const [shiftHistory, setShiftHistory] = useState<ShiftRow[]>([]);
   const [approvedShiftIds, setApprovedShiftIds] = useState<Set<string>>(
@@ -650,6 +673,7 @@ export default function PayrollMemberProfilePage() {
       setSelectedPaymentPeriodId(null);
       setPaymentRangeBalance(null);
       setPaymentTransactions([]);
+      setPaymentApprovalShifts([]);
       setShiftHistory([]);
       setApprovedShiftIds(new Set());
     } finally {
@@ -979,6 +1003,125 @@ export default function PayrollMemberProfilePage() {
     };
   }, [companyId, selectedPaymentApproval]);
 
+  useEffect(() => {
+    if (!companyId || !selectedPaymentApproval) {
+      setPaymentApprovalShifts([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadSelectedPaymentApprovalShifts = async () => {
+      try {
+        const {
+          data: approvalShiftData,
+          error: approvalShiftLoadError,
+        } = await supabase
+          .from("employee_payment_period_shifts")
+          .select(
+            [
+              "payment_period_shift_id",
+              "payment_period_id",
+              "shift_id",
+              "original_check_in_at",
+              "original_check_out_at",
+              "original_hours",
+              "approved_check_in_at",
+              "approved_check_out_at",
+              "approved_hours",
+              "hourly_rate",
+              "currency_code",
+              "approved_amount",
+              "approval_mode",
+              "adjustment_reason",
+              "approved_by",
+              "approved_at",
+            ].join(",")
+          )
+          .eq("company_id", companyId)
+          .eq(
+            "payment_period_id",
+            selectedPaymentApproval.payment_period_id
+          )
+          .order("approved_check_in_at", { ascending: true });
+
+        if (approvalShiftLoadError) {
+          throw approvalShiftLoadError;
+        }
+
+        const approvalShiftRows =
+          (approvalShiftData ?? []) as unknown as Omit<
+            EmployeePaymentApprovalShiftRow,
+            "approved_by_name"
+          >[];
+
+        const approverIds = Array.from(
+          new Set(
+            approvalShiftRows
+              .map((item) => item.approved_by)
+              .filter((value): value is string => Boolean(value))
+          )
+        );
+
+        const approverNames = new Map<string, string>();
+
+        if (approverIds.length > 0) {
+          const {
+            data: approverData,
+            error: approverLoadError,
+          } = await supabase
+            .from("company_members")
+            .select("user_id, full_name, email")
+            .eq("company_id", companyId)
+            .in("user_id", approverIds);
+
+          if (approverLoadError) throw approverLoadError;
+
+          for (const approver of approverData ?? []) {
+            approverNames.set(
+              approver.user_id,
+              approver.full_name ||
+                approver.email ||
+                "Company administrator"
+            );
+          }
+        }
+
+        if (cancelled) return;
+
+        setPaymentApprovalShifts(
+          approvalShiftRows.map((item) => ({
+            ...item,
+            approved_by_name:
+              approverNames.get(item.approved_by) ||
+              "Company administrator",
+          }))
+        );
+      } catch (error) {
+        if (cancelled) return;
+
+        console.error(
+          "[payroll-profile] Could not load selected approval shifts:",
+          {
+            companyId,
+            paymentPeriodId:
+              selectedPaymentApproval.payment_period_id,
+            error,
+          }
+        );
+
+        setPaymentApprovalShifts([]);
+      }
+    };
+
+    setPaymentApprovalShifts([]);
+    void loadSelectedPaymentApprovalShifts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId, selectedPaymentApproval]);
+
   const memberName = useMemo(() => {
     if (!member) return "Employee";
     return member.full_name || member.email || "Employee";
@@ -1140,6 +1283,7 @@ export default function PayrollMemberProfilePage() {
           <PaymentApprovalCard
             summary={paymentSummary}
             approval={selectedPaymentApproval}
+            approvalShifts={paymentApprovalShifts}
             transactions={paymentTransactions}
             loading={isLoadingSummary}
             saving={isSavingApproval}
@@ -1516,6 +1660,7 @@ function PaymentBatchList({
 function PaymentApprovalCard({
   summary,
   approval,
+  approvalShifts,
   transactions,
   loading,
   saving,
@@ -1528,6 +1673,7 @@ function PaymentApprovalCard({
 }: {
   summary: PayrollV1Row | null;
   approval: PaymentPeriodBalanceRow | null;
+  approvalShifts: EmployeePaymentApprovalShiftRow[];
   transactions: EmployeePaymentTransactionRow[];
   loading: boolean;
   saving: boolean;
@@ -1701,6 +1847,11 @@ function PaymentApprovalCard({
             Approved values are now frozen for this period. Payments can be
             recorded against the remaining balance.
           </p>
+
+          <ApprovedShiftAudit
+            shifts={approvalShifts}
+            currencyCode={approval.currency_code}
+          />
 
           {Number(approval.balance_due) > 0 ? (
             <div style={styles.recordPaymentPanel}>
@@ -1923,6 +2074,221 @@ function PaymentApprovalCard({
         </>
       )}
     </section>
+  );
+}
+
+function ApprovedShiftAudit({
+  shifts,
+  currencyCode,
+}: {
+  shifts: EmployeePaymentApprovalShiftRow[];
+  currencyCode: string;
+}) {
+  return (
+    <div
+      style={{
+        marginTop: 18,
+        padding: 16,
+        border: `1px solid ${MR_THEME.colors.border}`,
+        borderRadius: MR_THEME.radius.card,
+        background: MR_THEME.colors.cardBgSoft,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: 12,
+          flexWrap: "wrap",
+          marginBottom: 14,
+        }}
+      >
+        <div>
+          <p style={styles.cardLabel}>Approved Shift Audit</p>
+          <h3 style={styles.recordPaymentTitle}>
+            Frozen time entries
+          </h3>
+          <p style={styles.cardDetail}>
+            Original recorded time remains preserved beside the approved
+            payable time.
+          </p>
+        </div>
+
+        <span style={styles.neutralPill}>
+          {shifts.length} approved shift{shifts.length === 1 ? "" : "s"}
+        </span>
+      </div>
+
+      {shifts.length === 0 ? (
+        <p style={styles.muted}>
+          No approved shift details were found for this batch.
+        </p>
+      ) : (
+        <div
+          style={{
+            display: "grid",
+            gap: 12,
+          }}
+        >
+          {shifts.map((shift) => {
+            const adjusted = shift.approval_mode === "adjusted_time";
+
+            return (
+              <article
+                key={shift.payment_period_shift_id}
+                style={{
+                  padding: 14,
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  background: MR_THEME.colors.cardBg,
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    flexWrap: "wrap",
+                    marginBottom: 12,
+                  }}
+                >
+                  <div>
+                    <strong>
+                      {formatShiftDate(shift.original_check_in_at)}
+                    </strong>
+                    <p
+                      style={{
+                        ...styles.muted,
+                        marginTop: 4,
+                      }}
+                    >
+                      Approved by {shift.approved_by_name}
+                    </p>
+                  </div>
+
+                  <span
+                    style={{
+                      ...styles.statusPill,
+                      ...(adjusted
+                        ? styles.warningPill
+                        : styles.successPill),
+                    }}
+                  >
+                    {adjusted ? "Adjusted time" : "Recorded time"}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns:
+                      "repeat(auto-fit, minmax(190px, 1fr))",
+                    gap: 10,
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.cardBgSoft,
+                    }}
+                  >
+                    <p style={styles.cardLabel}>Original time</p>
+                    <strong>
+                      {formatShiftTime(shift.original_check_in_at)} –{" "}
+                      {formatShiftTime(shift.original_check_out_at)}
+                    </strong>
+                    <p style={{ ...styles.muted, marginTop: 4 }}>
+                      {formatHours(shift.original_hours)}
+                    </p>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.cardBgSoft,
+                    }}
+                  >
+                    <p style={styles.cardLabel}>Approved time</p>
+                    <strong>
+                      {formatShiftTime(shift.approved_check_in_at)} –{" "}
+                      {formatShiftTime(shift.approved_check_out_at)}
+                    </strong>
+                    <p style={{ ...styles.muted, marginTop: 4 }}>
+                      {formatHours(shift.approved_hours)}
+                    </p>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.cardBgSoft,
+                    }}
+                  >
+                    <p style={styles.cardLabel}>Approved amount</p>
+                    <strong>
+                      {formatMoney(
+                        shift.approved_amount,
+                        shift.currency_code || currencyCode
+                      )}
+                    </strong>
+                    <p style={{ ...styles.muted, marginTop: 4 }}>
+                      {formatMoney(
+                        shift.hourly_rate,
+                        shift.currency_code || currencyCode
+                      )}{" "}
+                      per hour
+                    </p>
+                  </div>
+                </div>
+
+                {adjusted && shift.adjustment_reason ? (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      padding: "10px 12px",
+                      borderLeft: `3px solid ${MR_THEME.colors.warning}`,
+                      borderRadius: MR_THEME.radius.control,
+                      background: "#fff8e6",
+                    }}
+                  >
+                    <p style={styles.cardLabel}>Adjustment reason</p>
+                    <p
+                      style={{
+                        margin: "4px 0 0",
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 14,
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      {shift.adjustment_reason}
+                    </p>
+                  </div>
+                ) : null}
+
+                <p
+                  style={{
+                    ...styles.muted,
+                    marginTop: 10,
+                    fontSize: 12,
+                  }}
+                >
+                  Approved{" "}
+                  {new Intl.DateTimeFormat("en-CA", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }).format(new Date(shift.approved_at))}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
