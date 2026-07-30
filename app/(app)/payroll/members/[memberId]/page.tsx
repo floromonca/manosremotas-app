@@ -110,7 +110,11 @@ type EmployeePaymentTransactionRow = {
   notes: string | null;
   recorded_by: string | null;
   created_at: string;
+  voided_at: string | null;
+  voided_by: string | null;
+  void_reason: string | null;
   recorded_by_name: string;
+  voided_by_name: string | null;
 };
 
 function humanRole(role: string | null) {
@@ -973,6 +977,59 @@ export default function PayrollMemberProfilePage() {
     ]
   );
 
+  const voidEmployeePayment = useCallback(
+    async ({
+      paymentTransactionId,
+      voidReason,
+    }: {
+      paymentTransactionId: string;
+      voidReason: string;
+    }) => {
+      if (!companyId || !user || !selectedPaymentApproval) {
+        throw new Error("Select an approved employee payment batch.");
+      }
+
+      const reason = voidReason.trim();
+
+      if (!reason) {
+        throw new Error("Enter a reason for voiding this payment.");
+      }
+
+      setIsSavingApproval(true);
+      setApprovalMessage(null);
+      setApprovalError(null);
+
+      try {
+        const { error } = await supabase.rpc(
+          "void_employee_payment_transaction",
+          {
+            p_payment_transaction_id: paymentTransactionId,
+            p_void_reason: reason,
+          }
+        );
+
+        if (error) throw error;
+
+        setApprovalMessage(
+          "Employee payment voided successfully. The original record remains available for audit."
+        );
+
+        await loadPaymentSummary();
+      } catch (error) {
+        setApprovalError(getErrorMessage(error));
+        throw error;
+      } finally {
+        setIsSavingApproval(false);
+      }
+    },
+    [
+      companyId,
+      loadPaymentSummary,
+      selectedPaymentApproval,
+      user,
+    ]
+  );
+
   useEffect(() => {
     if (!companyId || !selectedPaymentApproval) {
       setPaymentTransactions([]);
@@ -989,7 +1046,7 @@ export default function PayrollMemberProfilePage() {
         } = await supabase
           .from("employee_payment_transactions")
           .select(
-            "payment_transaction_id, amount, currency_code, payment_date, payment_method, reference, notes, recorded_by, created_at"
+            "payment_transaction_id, amount, currency_code, payment_date, payment_method, reference, notes, recorded_by, created_at, voided_at, voided_by, void_reason"
           )
           .eq("company_id", companyId)
           .eq(
@@ -1004,36 +1061,39 @@ export default function PayrollMemberProfilePage() {
         const transactionRows =
           (transactionData ?? []) as Omit<
             EmployeePaymentTransactionRow,
-            "recorded_by_name"
+            "recorded_by_name" | "voided_by_name"
           >[];
 
-        const recorderIds = Array.from(
+        const memberIds = Array.from(
           new Set(
             transactionRows
-              .map((transaction) => transaction.recorded_by)
+              .flatMap((transaction) => [
+                transaction.recorded_by,
+                transaction.voided_by,
+              ])
               .filter((value): value is string => Boolean(value))
           )
         );
 
-        const recorderNames = new Map<string, string>();
+        const memberNames = new Map<string, string>();
 
-        if (recorderIds.length > 0) {
+        if (memberIds.length > 0) {
           const {
-            data: recorderData,
-            error: recorderLoadError,
+            data: memberData,
+            error: memberLoadError,
           } = await supabase
             .from("company_members")
             .select("user_id, full_name, email")
             .eq("company_id", companyId)
-            .in("user_id", recorderIds);
+            .in("user_id", memberIds);
 
-          if (recorderLoadError) throw recorderLoadError;
+          if (memberLoadError) throw memberLoadError;
 
-          for (const recorder of recorderData ?? []) {
-            recorderNames.set(
-              recorder.user_id,
-              recorder.full_name ||
-                recorder.email ||
+          for (const memberRow of memberData ?? []) {
+            memberNames.set(
+              memberRow.user_id,
+              memberRow.full_name ||
+                memberRow.email ||
                 "Company administrator"
             );
           }
@@ -1045,9 +1105,13 @@ export default function PayrollMemberProfilePage() {
           transactionRows.map((transaction) => ({
             ...transaction,
             recorded_by_name: transaction.recorded_by
-              ? recorderNames.get(transaction.recorded_by) ||
+              ? memberNames.get(transaction.recorded_by) ||
                 "Company administrator"
               : "Company administrator",
+            voided_by_name: transaction.voided_by
+              ? memberNames.get(transaction.voided_by) ||
+                "Company administrator"
+              : null,
           }))
         );
       } catch (error) {
@@ -1368,6 +1432,7 @@ export default function PayrollMemberProfilePage() {
               Number(selectedPaymentApproval?.balance_due ?? 0) > 0
             }
             onRecordPayment={recordEmployeePayment}
+            onVoidPayment={voidEmployeePayment}
           />
 
           <PayrollPayRateCard
@@ -1742,6 +1807,7 @@ function PaymentApprovalCard({
   endDate,
   recordingEnabled,
   onRecordPayment,
+  onVoidPayment,
 }: {
   summary: PayrollV1Row | null;
   approval: PaymentPeriodBalanceRow | null;
@@ -1765,6 +1831,10 @@ function PaymentApprovalCard({
       | "other";
     reference: string;
     notes: string;
+  }) => Promise<void>;
+  onVoidPayment: (input: {
+    paymentTransactionId: string;
+    voidReason: string;
   }) => Promise<void>;
 }) {
   const hasOpenShift = summary?.flags.includes("Open shift") ?? false;
@@ -2094,6 +2164,8 @@ function PaymentApprovalCard({
 
           <PaymentTransactionHistory
             transactions={transactions}
+            saving={saving}
+            onVoidPayment={onVoidPayment}
           />
         </>
       ) : (
@@ -2366,9 +2438,58 @@ function ApprovedShiftAudit({
 
 function PaymentTransactionHistory({
   transactions,
+  saving,
+  onVoidPayment,
 }: {
   transactions: EmployeePaymentTransactionRow[];
+  saving: boolean;
+  onVoidPayment: (input: {
+    paymentTransactionId: string;
+    voidReason: string;
+  }) => Promise<void>;
 }) {
+  const [voidingPaymentId, setVoidingPaymentId] =
+    useState<string | null>(null);
+  const [voidReason, setVoidReason] = useState("");
+  const [voidError, setVoidError] = useState<string | null>(null);
+
+  const beginVoidingPayment = (paymentTransactionId: string) => {
+    setVoidingPaymentId(paymentTransactionId);
+    setVoidReason("");
+    setVoidError(null);
+  };
+
+  const cancelVoidingPayment = () => {
+    setVoidingPaymentId(null);
+    setVoidReason("");
+    setVoidError(null);
+  };
+
+  const submitVoidPayment = async (
+    paymentTransactionId: string
+  ) => {
+    const reason = voidReason.trim();
+
+    if (!reason) {
+      setVoidError("Enter a reason for voiding this payment.");
+      return;
+    }
+
+    setVoidError(null);
+
+    try {
+      await onVoidPayment({
+        paymentTransactionId,
+        voidReason: reason,
+      });
+
+      setVoidingPaymentId(null);
+      setVoidReason("");
+    } catch (error) {
+      setVoidError(getErrorMessage(error));
+    }
+  };
+
   return (
     <div style={styles.paymentHistoryPanel}>
       <div style={styles.paymentHistoryHeader}>
@@ -2400,7 +2521,9 @@ function PaymentTransactionHistory({
                   "Method",
                   "Reference",
                   "Recorded by",
+                  "Status",
                   "Notes",
+                  "Actions",
                 ].map((label) => (
                   <th
                     key={label}
@@ -2413,44 +2536,311 @@ function PaymentTransactionHistory({
             </thead>
 
             <tbody>
-              {transactions.map((transaction) => (
-                <tr key={transaction.payment_transaction_id}>
-                  <td style={historyCellStyle}>
-                    {formatDate(transaction.payment_date)}
-                  </td>
-                  <td
-                    style={{
-                      ...historyCellStyle,
-                      fontWeight: 850,
-                    }}
+              {transactions.flatMap((transaction) => {
+                const isVoided = Boolean(transaction.voided_at);
+                const isVoiding =
+                  voidingPaymentId ===
+                  transaction.payment_transaction_id;
+
+                const rows = [
+                  <tr
+                    key={transaction.payment_transaction_id}
+                    style={
+                      isVoided
+                        ? {
+                            background: MR_THEME.colors.cardBgSoft,
+                          }
+                        : undefined
+                    }
                   >
-                    {formatMoney(
-                      transaction.amount,
-                      transaction.currency_code
-                    )}
-                  </td>
-                  <td style={historyCellStyle}>
-                    {formatPaymentMethod(
-                      transaction.payment_method
-                    )}
-                  </td>
-                  <td style={historyCellStyle}>
-                    {transaction.reference || "—"}
-                  </td>
-                  <td style={historyCellStyle}>
-                    {transaction.recorded_by_name}
-                  </td>
-                  <td
-                    style={{
-                      ...historyCellStyle,
-                      whiteSpace: "normal",
-                      minWidth: 180,
-                    }}
-                  >
-                    {transaction.notes || "—"}
-                  </td>
-                </tr>
-              ))}
+                    <td style={historyCellStyle}>
+                      {formatDate(transaction.payment_date)}
+                    </td>
+
+                    <td
+                      style={{
+                        ...historyCellStyle,
+                        fontWeight: 850,
+                        textDecoration: isVoided
+                          ? "line-through"
+                          : "none",
+                        opacity: isVoided ? 0.65 : 1,
+                      }}
+                    >
+                      {formatMoney(
+                        transaction.amount,
+                        transaction.currency_code
+                      )}
+                    </td>
+
+                    <td style={historyCellStyle}>
+                      {formatPaymentMethod(
+                        transaction.payment_method
+                      )}
+                    </td>
+
+                    <td style={historyCellStyle}>
+                      {transaction.reference || "—"}
+                    </td>
+
+                    <td style={historyCellStyle}>
+                      {transaction.recorded_by_name}
+                    </td>
+
+                    <td
+                      style={{
+                        ...historyCellStyle,
+                        minWidth: 150,
+                        whiteSpace: "normal",
+                      }}
+                    >
+                      <span
+                        style={{
+                          ...styles.statusPill,
+                          ...(isVoided
+                            ? styles.warningPill
+                            : styles.successPill),
+                        }}
+                      >
+                        {isVoided ? "Voided" : "Active"}
+                      </span>
+
+                      {isVoided && transaction.voided_at ? (
+                        <div
+                          style={{
+                            marginTop: 8,
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 12,
+                            lineHeight: 1.45,
+                          }}
+                        >
+                          <div>
+                            By{" "}
+                            {transaction.voided_by_name ||
+                              "Company administrator"}
+                          </div>
+                          <div>
+                            {new Date(
+                              transaction.voided_at
+                            ).toLocaleString()}
+                          </div>
+                          <div
+                            style={{
+                              marginTop: 5,
+                              color: MR_THEME.colors.textPrimary,
+                            }}
+                          >
+                            Reason:{" "}
+                            {transaction.void_reason || "—"}
+                          </div>
+                        </div>
+                      ) : null}
+                    </td>
+
+                    <td
+                      style={{
+                        ...historyCellStyle,
+                        whiteSpace: "normal",
+                        minWidth: 120,
+                      }}
+                    >
+                      {transaction.notes || "—"}
+                    </td>
+
+                    <td
+                      style={{
+                        ...historyCellStyle,
+                        minWidth: 130,
+                      }}
+                    >
+                      {isVoided ? (
+                        <span
+                          style={{
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 13,
+                          }}
+                        >
+                          No further action
+                        </span>
+                      ) : isVoiding ? (
+                        <span
+                          style={{
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 13,
+                          }}
+                        >
+                          Review below
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            beginVoidingPayment(
+                              transaction.payment_transaction_id
+                            )
+                          }
+                          disabled={saving}
+                          style={{
+                            ...styles.secondaryButton,
+                            color: "#b42318",
+                            borderColor: "#f3b4ad",
+                            opacity: saving ? 0.65 : 1,
+                            cursor: saving
+                              ? "not-allowed"
+                              : "pointer",
+                          }}
+                        >
+                          Void payment
+                        </button>
+                      )}
+                    </td>
+                  </tr>,
+                ];
+
+                if (isVoiding) {
+                  rows.push(
+                    <tr
+                      key={`${transaction.payment_transaction_id}-void-form`}
+                    >
+                      <td
+                        colSpan={8}
+                        style={{
+                          padding: 16,
+                          borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                          background: "#fff8f7",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "grid",
+                            gap: 12,
+                            maxWidth: 720,
+                          }}
+                        >
+                          <div>
+                            <p
+                              style={{
+                                margin: 0,
+                                color: "#991b1b",
+                                fontSize: 14,
+                                fontWeight: 850,
+                              }}
+                            >
+                              Void recorded payment
+                            </p>
+
+                            <p
+                              style={{
+                                margin: "5px 0 0",
+                                color: MR_THEME.colors.textSecondary,
+                                fontSize: 13,
+                                lineHeight: 1.45,
+                              }}
+                            >
+                              The original payment will remain visible
+                              for audit, but it will no longer count
+                              toward the paid balance.
+                            </p>
+                          </div>
+
+                          <label
+                            style={{
+                              display: "grid",
+                              gap: 6,
+                              color: MR_THEME.colors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: 750,
+                            }}
+                          >
+                            Reason for voiding
+                            <textarea
+                              value={voidReason}
+                              onChange={(event) => {
+                                setVoidReason(event.target.value);
+                                setVoidError(null);
+                              }}
+                              rows={3}
+                              placeholder="Explain why this payment was recorded incorrectly."
+                              disabled={saving}
+                              style={{
+                                width: "100%",
+                                padding: "10px 12px",
+                                border: `1px solid ${
+                                  voidError
+                                    ? "#fca5a5"
+                                    : MR_THEME.colors.borderStrong
+                                }`,
+                                borderRadius:
+                                  MR_THEME.radius.control,
+                                background:
+                                  MR_THEME.colors.cardBg,
+                                color:
+                                  MR_THEME.colors.textPrimary,
+                                font: "inherit",
+                                resize: "vertical",
+                                boxSizing: "border-box",
+                              }}
+                            />
+                          </label>
+
+                          {voidError ? (
+                            <div style={styles.approvalError}>
+                              {voidError}
+                            </div>
+                          ) : null}
+
+                          <div
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: 8,
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void submitVoidPayment(
+                                  transaction.payment_transaction_id
+                                )
+                              }
+                              disabled={saving}
+                              style={{
+                                ...styles.primaryButton,
+                                background: "#b42318",
+                                opacity: saving ? 0.65 : 1,
+                                cursor: saving
+                                  ? "not-allowed"
+                                  : "pointer",
+                              }}
+                            >
+                              {saving
+                                ? "Voiding..."
+                                : "Confirm void"}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={cancelVoidingPayment}
+                              disabled={saving}
+                              style={{
+                                ...styles.secondaryButton,
+                                opacity: saving ? 0.65 : 1,
+                                cursor: saving
+                                  ? "not-allowed"
+                                  : "pointer",
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                }
+
+                return rows;
+              })}
             </tbody>
           </table>
         </div>
@@ -3519,7 +3909,7 @@ const styles: Record<string, CSSProperties> = {
   },
   paymentHistoryTable: {
     width: "100%",
-    minWidth: 900,
+    minWidth: 780,
     borderCollapse: "collapse",
   },
   paymentHistoryHeadCell: {
