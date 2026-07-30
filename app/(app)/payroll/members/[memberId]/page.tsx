@@ -21,6 +21,9 @@ import { getMemberWorkSchedule, type MemberWorkScheduleRow } from "@/lib/supabas
 import { supabase } from "@/lib/supabaseClient";
 import { MR_THEME } from "@/lib/theme";
 import MemberWorkScheduleCard from "../../components/MemberWorkScheduleCard";
+import MemberWorkTimeModeCard, {
+  type WorkTimeMode,
+} from "../../components/MemberWorkTimeModeCard";
 import PayrollPayRateCard from "../../components/PayrollPayRateCard";
 import { hasPlanFeature } from "@/lib/features/entitlements";
 import {
@@ -34,6 +37,7 @@ type MemberProfileRow = {
   full_name: string | null;
   email: string | null;
   role: string | null;
+  work_time_mode: WorkTimeMode;
 };
 
 type PayRateRow = {
@@ -445,7 +449,7 @@ export default function PayrollMemberProfilePage() {
     try {
       const memberRes = await supabase
         .from("company_members")
-        .select("user_id, full_name, email, role")
+        .select("user_id, full_name, email, role, work_time_mode")
         .eq("company_id", companyId)
         .eq("user_id", memberId)
         .maybeSingle();
@@ -1424,15 +1428,29 @@ export default function PayrollMemberProfilePage() {
               tone={payRate?.hourly_rate ? "success" : "warning"}
             />
             <InfoCard
-              label="Weekly Schedule"
-              value={scheduleSummary(schedule)}
-              detail={
-                schedule.length > 0
-                  ? "Used for scheduled hours."
-                  : "Set a weekly schedule to calculate scheduled hours."
+              label="Work Time Mode"
+              value={
+                member.work_time_mode === "scheduled"
+                  ? "Scheduled"
+                  : "Flexible hourly"
               }
-              status={schedule.length > 0 ? "Configured" : "Missing"}
-              tone={schedule.length > 0 ? "success" : "warning"}
+              detail={
+                member.work_time_mode === "scheduled"
+                  ? schedule.length > 0
+                    ? "Standard payable time follows the assigned weekly schedule."
+                    : "A weekly schedule is required for standard payable time."
+                  : "Closed check-in and check-out records define payable time."
+              }
+              status={
+                member.work_time_mode === "scheduled" && schedule.length === 0
+                  ? "Schedule missing"
+                  : "Configured"
+              }
+              tone={
+                member.work_time_mode === "scheduled" && schedule.length === 0
+                  ? "warning"
+                  : "success"
+              }
             />
             <InfoCard
               label="Selected Period"
@@ -1534,12 +1552,30 @@ export default function PayrollMemberProfilePage() {
             onPayRateSaved={setPayRate}
           />
 
-          <MemberWorkScheduleCard
+          <MemberWorkTimeModeCard
             companyId={companyId}
             userId={member.user_id}
-            schedule={schedule}
-            onScheduleSaved={setSchedule}
+            workTimeMode={member.work_time_mode}
+            onWorkTimeModeSaved={(workTimeMode) => {
+              setMember((current) =>
+                current
+                  ? {
+                      ...current,
+                      work_time_mode: workTimeMode,
+                    }
+                  : current
+              );
+            }}
           />
+
+          {member.work_time_mode === "scheduled" ? (
+            <MemberWorkScheduleCard
+              companyId={companyId}
+              userId={member.user_id}
+              schedule={schedule}
+              onScheduleSaved={setSchedule}
+            />
+          ) : null}
 
           <PaymentShiftHistoryCard
             loading={isLoadingSummary}
