@@ -16,6 +16,10 @@ import {
 
 import { useActiveCompany } from "@/hooks/useActiveCompany";
 import { useAuthState } from "@/hooks/useAuthState";
+import {
+  formatInCompanyTimeZone,
+  getCompanyDateRangeBounds,
+} from "@/lib/companyTime";
 import { canManagePayroll } from "@/lib/security/roles";
 import { getMemberWorkSchedule, type MemberWorkScheduleRow } from "@/lib/supabase/memberWorkSchedules";
 import { supabase } from "@/lib/supabaseClient";
@@ -249,23 +253,30 @@ function toDateTimeLocalInputValue(value: string) {
   ].join("");
 }
 
-function formatShiftDate(value: string | null) {
+function formatShiftDate(
+  value: string | null,
+  companyTimezone: string
+) {
   if (!value) return "—";
 
-  return new Intl.DateTimeFormat("en-CA", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(value));
+  return formatInCompanyTimeZone(
+    value,
+    companyTimezone,
+    "MMM d, yyyy"
+  );
 }
 
-function formatShiftTime(value: string | null) {
+function formatShiftTime(
+  value: string | null,
+  companyTimezone: string
+) {
   if (!value) return "—";
 
-  return new Intl.DateTimeFormat("en-CA", {
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return formatInCompanyTimeZone(
+    value,
+    companyTimezone,
+    "h:mm a"
+  );
 }
 
 function getShiftDurationHours(
@@ -378,6 +389,7 @@ export default function PayrollMemberProfilePage() {
   const {
     companyId,
     companyPlan,
+    companyTimezone,
     myRole,
     isLoadingCompany,
   } = useActiveCompany();
@@ -569,7 +581,18 @@ export default function PayrollMemberProfilePage() {
         startDate,
         endDate,
       } = requestedPaymentPeriod;
-      const bounds = getRangeBounds(startDate, endDate);
+      if (!companyTimezone) {
+        throw new Error(
+          "Configure the company timezone before reviewing employee payments."
+        );
+      }
+
+      const bounds = getCompanyDateRangeBounds(
+        startDate,
+        endDate,
+        companyTimezone
+      );
+
       setPaymentPeriod({ startDate, endDate });
 
       const { data: shifts, error: shiftsError } = await supabase
@@ -759,6 +782,7 @@ export default function PayrollMemberProfilePage() {
     requestedPaymentPeriod.endDate,
     requestedPaymentPeriod.startDate,
     schedule,
+    companyTimezone,
   ]);
 
   useEffect(() => {
@@ -1537,6 +1561,7 @@ export default function PayrollMemberProfilePage() {
             errorMessage={approvalError}
             startDate={paymentPeriod.startDate}
             endDate={paymentPeriod.endDate}
+            companyTimezone={companyTimezone!}
             recordingEnabled={
               Boolean(selectedPaymentApproval) &&
               Number(selectedPaymentApproval?.balance_due ?? 0) > 0
@@ -1589,6 +1614,7 @@ export default function PayrollMemberProfilePage() {
             currencyCode={payRate?.currency_code ?? "CAD"}
             startDate={paymentPeriod.startDate}
             endDate={paymentPeriod.endDate}
+            companyTimezone={companyTimezone!}
             savingApproval={isSavingApproval}
             approvalError={approvalError}
             onApproveRecordedShifts={approveRecordedShifts}
@@ -1934,6 +1960,7 @@ function PaymentApprovalCard({
   errorMessage,
   startDate,
   endDate,
+  companyTimezone,
   recordingEnabled,
   onRecordPayment,
   onVoidPayment,
@@ -1948,6 +1975,7 @@ function PaymentApprovalCard({
   errorMessage: string | null;
   startDate: string;
   endDate: string;
+  companyTimezone: string;
   recordingEnabled: boolean;
   onRecordPayment: (input: {
     amount: number;
@@ -2291,6 +2319,7 @@ function PaymentApprovalCard({
           <ApprovedShiftAudit
             shifts={approvalShifts}
             currencyCode={approval.currency_code}
+            companyTimezone={companyTimezone}
           />
 
           <PaymentTransactionHistory
@@ -2355,9 +2384,11 @@ function PaymentApprovalCard({
 function ApprovedShiftAudit({
   shifts,
   currencyCode,
+  companyTimezone,
 }: {
   shifts: EmployeePaymentApprovalShiftRow[];
   currencyCode: string;
+  companyTimezone: string;
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -2458,7 +2489,8 @@ function ApprovedShiftAudit({
                     <div>
                       <strong>
                         {formatShiftDate(
-                          shift.original_check_in_at
+                          shift.original_check_in_at,
+                          companyTimezone
                         )}
                       </strong>
 
@@ -2507,11 +2539,13 @@ function ApprovedShiftAudit({
                       </p>
                       <strong>
                         {formatShiftTime(
-                          shift.original_check_in_at
+                          shift.original_check_in_at,
+                          companyTimezone
                         )}{" "}
                         –{" "}
                         {formatShiftTime(
-                          shift.original_check_out_at
+                          shift.original_check_out_at,
+                          companyTimezone
                         )}
                       </strong>
                       <p
@@ -2537,11 +2571,13 @@ function ApprovedShiftAudit({
                       </p>
                       <strong>
                         {formatShiftTime(
-                          shift.approved_check_in_at
+                          shift.approved_check_in_at,
+                          companyTimezone
                         )}{" "}
                         –{" "}
                         {formatShiftTime(
-                          shift.approved_check_out_at
+                          shift.approved_check_out_at,
+                          companyTimezone
                         )}
                       </strong>
                       <p
@@ -3151,6 +3187,7 @@ function PaymentShiftHistoryCard({
   currencyCode,
   startDate,
   endDate,
+  companyTimezone,
   savingApproval,
   approvalError,
   onApproveRecordedShifts,
@@ -3164,6 +3201,7 @@ function PaymentShiftHistoryCard({
   currencyCode: string;
   startDate: string;
   endDate: string;
+  companyTimezone: string;
   savingApproval: boolean;
   approvalError: string | null;
   onApproveRecordedShifts: (shiftIds: string[]) => Promise<void>;
@@ -3180,7 +3218,12 @@ function PaymentShiftHistoryCard({
     correctionReason: string;
   }) => Promise<void>;
 }) {
-  const bounds = getRangeBounds(startDate, endDate);
+  const bounds = getCompanyDateRangeBounds(
+    startDate,
+    endDate,
+    companyTimezone
+  );
+
   const [selectedShiftIds, setSelectedShiftIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -3674,7 +3717,8 @@ function PaymentShiftHistoryCard({
                           toggleShiftSelection(shift.shift_id)
                         }
                         aria-label={`Select shift from ${formatShiftDate(
-                          shift.check_in_at
+                          shift.check_in_at,
+                          companyTimezone
                         )}`}
                         style={{
                           width: 17,
@@ -3686,15 +3730,24 @@ function PaymentShiftHistoryCard({
                       />
                     </td>
                     <td style={historyCellStyle}>
-                      <strong>{formatShiftDate(shift.check_in_at)}</strong>
+                      <strong>{formatShiftDate(
+                        shift.check_in_at,
+                        companyTimezone
+                      )}</strong>
                     </td>
                     <td style={historyCellStyle}>
-                      {formatShiftTime(shift.check_in_at)}
+                      {formatShiftTime(
+                        shift.check_in_at,
+                        companyTimezone
+                      )}
                     </td>
                     <td style={historyCellStyle}>
                       {open
                         ? "Running"
-                        : formatShiftTime(shift.check_out_at)}
+                        : formatShiftTime(
+                            shift.check_out_at,
+                            companyTimezone
+                          )}
                     </td>
                     <td style={historyCellStyle}>
                       {open

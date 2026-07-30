@@ -6,6 +6,9 @@ import { supabase } from "../../../lib/supabaseClient";
 import { useActiveCompany } from "../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../hooks/useAuthState";
 import { MR_THEME } from "@/lib/theme";
+import {
+    getCompanyDateRangeBounds,
+} from "@/lib/companyTime";
 import { canManagePayroll } from "@/lib/security/roles";
 import { hasPlanFeature } from "@/lib/features/entitlements";
 import LockedFeatureCard from "@/app/components/LockedFeatureCard";
@@ -146,19 +149,6 @@ function isValidPaymentRange(
     );
 }
 
-function getRangeBounds(startDate: string, endDate: string) {
-    const start = startOfLocalDay(new Date(`${startDate}T00:00:00`));
-    const endExclusive = startOfLocalDay(new Date(`${endDate}T00:00:00`));
-    endExclusive.setDate(endExclusive.getDate() + 1);
-
-    return {
-        start,
-        endExclusive,
-        startIso: start.toISOString(),
-        endIso: endExclusive.toISOString(),
-    };
-}
-
 function formatHours(value: number | null | undefined) {
     return `${Number(value ?? 0).toFixed(1)} h`;
 }
@@ -226,7 +216,14 @@ function PayrollPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const { user, authLoading } = useAuthState();
-    const { companyId, companyName, companyPlan, myRole, isLoadingCompany } = useActiveCompany();
+    const {
+        companyId,
+        companyName,
+        companyPlan,
+        companyTimezone,
+        myRole,
+        isLoadingCompany,
+    } = useActiveCompany();
     const canAccessPayroll =
         canManagePayroll(myRole) &&
         hasPlanFeature(companyPlan, "payroll");
@@ -294,7 +291,17 @@ function PayrollPageContent() {
         setErrorMsg("");
 
         try {
-            const bounds = getRangeBounds(startDate, endDate);
+            if (!companyTimezone) {
+                throw new Error(
+                    "Configure the company timezone before reviewing employee payments."
+                );
+            }
+
+            const bounds = getCompanyDateRangeBounds(
+                startDate,
+                endDate,
+                companyTimezone
+            );
 
             const [
                 { data: members, error: membersError },
@@ -477,7 +484,14 @@ function PayrollPageContent() {
         } finally {
             setLoading(false);
         }
-    }, [canAccessPayroll, companyId, endDate, startDate, user]);
+    }, [
+        canAccessPayroll,
+        companyId,
+        companyTimezone,
+        endDate,
+        startDate,
+        user,
+    ]);
 
     useEffect(() => {
         if (authLoading || isLoadingCompany) return;

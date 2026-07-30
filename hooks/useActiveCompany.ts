@@ -15,6 +15,8 @@ type CompanyRow = {
   company_id: string;
   company_name: string;
   plan_key: "starter" | "pro" | "business";
+  timezone: string | null;
+  currency_code: string | null;
 };
 
 export function useActiveCompany() {
@@ -23,6 +25,8 @@ export function useActiveCompany() {
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState<string>("");
   const [companyPlan, setCompanyPlan] = useState<CompanyRow["plan_key"]>("starter");
+  const [companyTimezone, setCompanyTimezone] = useState<string | null>(null);
+  const [companyCurrencyCode, setCompanyCurrencyCode] = useState<string>("CAD");
   const [myRole, setMyRole] = useState<Role | null>(null);
   const [isLoadingCompany, setIsLoadingCompany] = useState(true);
 
@@ -65,6 +69,8 @@ export function useActiveCompany() {
       }
       setCompanyId(null);
       setCompanyName("");
+      setCompanyTimezone(null);
+      setCompanyCurrencyCode("CAD");
       setMyRole(null);
       setIsLoadingCompany(false);
       return;
@@ -128,6 +134,8 @@ export function useActiveCompany() {
           if (!cancelled) {
             setCompanyId(null);
             setCompanyName("");
+            setCompanyTimezone(null);
+            setCompanyCurrencyCode("CAD");
             setMyRole(null);
           }
           return;
@@ -169,7 +177,7 @@ export function useActiveCompany() {
         const { data: c, error: cErr } = await supabase
           .from("companies")
           .select(
-            "company_id, company_name, plan_key"
+            "company_id, company_name, plan_key, timezone, currency_code"
           )
           .eq("company_id", chosen.company_id)
           .maybeSingle();
@@ -183,6 +191,10 @@ export function useActiveCompany() {
           setMyRole(chosen.role);
           setCompanyName(company?.company_name ?? "");
           setCompanyPlan(company?.plan_key ?? "starter");
+          setCompanyTimezone(company?.timezone ?? null);
+          setCompanyCurrencyCode(
+            company?.currency_code?.toUpperCase() ?? "CAD"
+          );
         }
       } catch (e: any) {
         console.log("[useActiveCompany] CATCH =", e);
@@ -196,6 +208,8 @@ export function useActiveCompany() {
           setCompanyId(null);
           setCompanyName("");
           setCompanyPlan("starter");
+          setCompanyTimezone(null);
+          setCompanyCurrencyCode("CAD");
           setMyRole(null);
         }
       } finally {
@@ -212,6 +226,8 @@ export function useActiveCompany() {
     companyId,
     companyName,
     companyPlan,
+    companyTimezone,
+    companyCurrencyCode,
     myRole,
     isLoadingCompany,
     refreshCompany,
