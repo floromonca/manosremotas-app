@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabaseClient";
 import { useActiveCompany } from "../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../hooks/useAuthState";
@@ -121,6 +121,31 @@ function getPresetRange(preset: PeriodPreset) {
     };
 }
 
+function isValidPaymentRange(
+    startDate: string | null,
+    endDate: string | null
+) {
+    if (!startDate || !endDate) return false;
+
+    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+    if (
+        !datePattern.test(startDate) ||
+        !datePattern.test(endDate)
+    ) {
+        return false;
+    }
+
+    const startTime = new Date(`${startDate}T00:00:00`).getTime();
+    const endTime = new Date(`${endDate}T00:00:00`).getTime();
+
+    return (
+        !Number.isNaN(startTime) &&
+        !Number.isNaN(endTime) &&
+        endTime >= startTime
+    );
+}
+
 function getRangeBounds(startDate: string, endDate: string) {
     const start = startOfLocalDay(new Date(`${startDate}T00:00:00`));
     const endExclusive = startOfLocalDay(new Date(`${endDate}T00:00:00`));
@@ -199,14 +224,35 @@ function payrollFlagTone(flag: PayrollV1Flag): PayrollFlag["tone"] {
 
 export default function PayrollPage() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { user, authLoading } = useAuthState();
     const { companyId, companyName, companyPlan, myRole, isLoadingCompany } = useActiveCompany();
     const canAccessPayroll =
         canManagePayroll(myRole) &&
         hasPlanFeature(companyPlan, "payroll");
 
-    const initialRange = useMemo(() => getPresetRange("this_week"), []);
-    const [preset, setPreset] = useState<PeriodPreset>("this_week");
+    const initialRange = useMemo(() => {
+        const fallbackRange = getPresetRange("this_week");
+        const queryStartDate = searchParams.get("start");
+        const queryEndDate = searchParams.get("end");
+
+        if (!isValidPaymentRange(queryStartDate, queryEndDate)) {
+            return {
+                ...fallbackRange,
+                fromQuery: false,
+            };
+        }
+
+        return {
+            startDate: queryStartDate as string,
+            endDate: queryEndDate as string,
+            fromQuery: true,
+        };
+    }, [searchParams]);
+
+    const [preset, setPreset] = useState<PeriodPreset>(
+        initialRange.fromQuery ? "custom" : "this_week"
+    );
     const [startDate, setStartDate] = useState(initialRange.startDate);
     const [endDate, setEndDate] = useState(initialRange.endDate);
     const [rows, setRows] = useState<PayrollListRow[]>([]);
@@ -439,6 +485,20 @@ export default function PayrollPage() {
         if (!canAccessPayroll) return;
         loadPayroll();
     }, [authLoading, canAccessPayroll, companyId, isLoadingCompany, loadPayroll, user]);
+
+    const openMemberPayrollProfile = useCallback(
+        (employeeUserId: string) => {
+            const query = new URLSearchParams({
+                start: startDate,
+                end: endDate,
+            });
+
+            router.push(
+                `/payroll/members/${employeeUserId}?${query.toString()}`
+            );
+        },
+        [endDate, router, startDate]
+    );
 
     const sortedRows = useMemo(() => {
         return [...rows].sort((a, b) => Number(b.worked_hours ?? 0) - Number(a.worked_hours ?? 0));
@@ -690,7 +750,7 @@ export default function PayrollPage() {
                                             <td style={tdStyle}>
                                                 <button
                                                     type="button"
-                                                    onClick={() => router.push(`/payroll/members/${row.user_id}`)}
+                                                    onClick={() => openMemberPayrollProfile(row.user_id)}
                                                     style={linkButtonStyle}
                                                 >
                                                     {memberName}
@@ -780,7 +840,7 @@ export default function PayrollPage() {
                                         <div style={{ minWidth: 0 }}>
                                             <button
                                                 type="button"
-                                                onClick={() => router.push(`/payroll/members/${row.user_id}`)}
+                                                onClick={() => openMemberPayrollProfile(row.user_id)}
                                                 style={{
                                                     ...mobileNameButtonStyle,
                                                     cursor: "pointer",

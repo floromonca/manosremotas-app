@@ -8,7 +8,11 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { useParams, useRouter } from "next/navigation";
+import {
+  useParams,
+  useRouter,
+  useSearchParams,
+} from "next/navigation";
 
 import { useActiveCompany } from "@/hooks/useActiveCompany";
 import { useAuthState } from "@/hooks/useAuthState";
@@ -175,6 +179,39 @@ function getThisWeekRange() {
   };
 }
 
+function getRequestedPaymentRange(
+  startDate: string | null,
+  endDate: string | null
+) {
+  const fallbackRange = getThisWeekRange();
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+  if (
+    !startDate ||
+    !endDate ||
+    !datePattern.test(startDate) ||
+    !datePattern.test(endDate)
+  ) {
+    return fallbackRange;
+  }
+
+  const startTime = new Date(`${startDate}T00:00:00`).getTime();
+  const endTime = new Date(`${endDate}T00:00:00`).getTime();
+
+  if (
+    Number.isNaN(startTime) ||
+    Number.isNaN(endTime) ||
+    endTime < startTime
+  ) {
+    return fallbackRange;
+  }
+
+  return {
+    startDate,
+    endDate,
+  };
+}
+
 function getRangeBounds(startDate: string, endDate: string) {
   const start = new Date(`${startDate}T00:00:00`);
   const endExclusive = new Date(`${endDate}T00:00:00`);
@@ -304,8 +341,30 @@ function getErrorMessage(error: unknown) {
 
 export default function PayrollMemberProfilePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const params = useParams<{ memberId: string }>();
   const memberId = params.memberId;
+
+  const requestedPaymentPeriod = useMemo(
+    () =>
+      getRequestedPaymentRange(
+        searchParams.get("start"),
+        searchParams.get("end")
+      ),
+    [searchParams]
+  );
+
+  const payrollReturnPath = useMemo(() => {
+    const query = new URLSearchParams({
+      start: requestedPaymentPeriod.startDate,
+      end: requestedPaymentPeriod.endDate,
+    });
+
+    return `/payroll?${query.toString()}`;
+  }, [
+    requestedPaymentPeriod.endDate,
+    requestedPaymentPeriod.startDate,
+  ]);
 
   const { user, authLoading } = useAuthState();
   const {
@@ -347,7 +406,9 @@ export default function PayrollMemberProfilePage() {
   const [approvedShiftIds, setApprovedShiftIds] = useState<Set<string>>(
     () => new Set()
   );
-  const [paymentPeriod, setPaymentPeriod] = useState(() => getThisWeekRange());
+  const [paymentPeriod, setPaymentPeriod] = useState(
+    requestedPaymentPeriod
+  );
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
   const [isSavingApproval, setIsSavingApproval] = useState(false);
   const [approvalMessage, setApprovalMessage] = useState<string | null>(null);
@@ -496,7 +557,10 @@ export default function PayrollMemberProfilePage() {
     setIsLoadingSummary(true);
 
     try {
-      const { startDate, endDate } = getThisWeekRange();
+      const {
+        startDate,
+        endDate,
+      } = requestedPaymentPeriod;
       const bounds = getRangeBounds(startDate, endDate);
       setPaymentPeriod({ startDate, endDate });
 
@@ -679,7 +743,15 @@ export default function PayrollMemberProfilePage() {
     } finally {
       setIsLoadingSummary(false);
     }
-  }, [companyId, member, memberId, payRate, schedule]);
+  }, [
+    companyId,
+    member,
+    memberId,
+    payRate,
+    requestedPaymentPeriod.endDate,
+    requestedPaymentPeriod.startDate,
+    schedule,
+  ]);
 
   useEffect(() => {
     void loadPaymentSummary();
@@ -1137,7 +1209,7 @@ export default function PayrollMemberProfilePage() {
         title="Employee Payment Profile"
         message="No active company selected."
         actionLabel="Back to Employee Payments"
-        onAction={() => router.push("/payroll")}
+        onAction={() => router.push(payrollReturnPath)}
       />
     );
   }
@@ -1154,7 +1226,7 @@ export default function PayrollMemberProfilePage() {
         </div>
         <button
           type="button"
-          onClick={() => router.push("/payroll")}
+          onClick={() => router.push(payrollReturnPath)}
           style={styles.secondaryButton}
         >
           Back to Employee Payments
@@ -1207,7 +1279,7 @@ export default function PayrollMemberProfilePage() {
               tone={schedule.length > 0 ? "success" : "warning"}
             />
             <InfoCard
-              label="This Week"
+              label="Selected Period"
               value={
                 isLoadingSummary
                   ? "Loading..."
@@ -2628,7 +2700,7 @@ function PaymentShiftHistoryCard({
             Shift History
           </h2>
           <p style={{ ...styles.muted, marginTop: 6 }}>
-            Current week: {formatDate(startDate)} – {formatDate(endDate)}
+            Period: {formatDate(startDate)} – {formatDate(endDate)}
           </p>
         </div>
 
