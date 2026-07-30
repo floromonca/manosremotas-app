@@ -112,9 +112,12 @@ function getPresetRange(preset: PeriodPreset) {
         };
     }
 
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+
     return {
         startDate: toDateInputValue(monday),
-        endDate: toDateInputValue(today),
+        endDate: toDateInputValue(sunday),
     };
 }
 
@@ -278,13 +281,14 @@ export default function PayrollPage() {
                         .select("user_id, day_of_week, is_working_day, start_time, end_time, unpaid_break_minutes")
                         .eq("company_id", companyId),
                     supabase
-                        .from("employee_payment_range_balances")
+                        .from("employee_payment_period_balances")
                         .select(
                             "employee_user_id, approved_amount, amount_paid, balance_due, payment_status"
                         )
                         .eq("company_id", companyId)
-                        .eq("period_start", startDate)
-                        .eq("period_end", endDate),
+                        .gte("period_start", startDate)
+                        .lte("period_end", endDate)
+                        .eq("approval_status", "approved"),
                 ]);
 
             if (membersError) throw membersError;
@@ -327,9 +331,48 @@ export default function PayrollPage() {
 
             ((paymentBalances ?? []) as PaymentBalanceRow[]).forEach(
                 (paymentBalance) => {
+                    const current = paymentBalanceByUser.get(
+                        paymentBalance.employee_user_id
+                    );
+
+                    const approvedAmount =
+                        Number(current?.approved_amount ?? 0) +
+                        Number(paymentBalance.approved_amount);
+
+                    const amountPaid =
+                        Number(current?.amount_paid ?? 0) +
+                        Number(paymentBalance.amount_paid);
+
+                    const balanceDue =
+                        Number(current?.balance_due ?? 0) +
+                        Number(paymentBalance.balance_due);
+
+                    const paymentStatus:
+                        | "approved"
+                        | "partially_paid"
+                        | "paid" =
+                        balanceDue <= 0
+                            ? "paid"
+                            : amountPaid > 0
+                                ? "partially_paid"
+                                : "approved";
+
                     paymentBalanceByUser.set(
                         paymentBalance.employee_user_id,
-                        paymentBalance
+                        {
+                            employee_user_id:
+                                paymentBalance.employee_user_id,
+                            approved_amount: Number(
+                                approvedAmount.toFixed(2)
+                            ),
+                            amount_paid: Number(
+                                amountPaid.toFixed(2)
+                            ),
+                            balance_due: Number(
+                                balanceDue.toFixed(2)
+                            ),
+                            payment_status: paymentStatus,
+                        }
                     );
                 }
             );

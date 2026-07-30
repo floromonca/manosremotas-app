@@ -141,12 +141,16 @@ function getThisWeekRange() {
 
   const day = today.getDay();
   const diffToMonday = day === 0 ? -6 : 1 - day;
+
   const monday = new Date(today);
   monday.setDate(today.getDate() + diffToMonday);
 
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
   return {
     startDate: toDateInputValue(monday),
-    endDate: toDateInputValue(today),
+    endDate: toDateInputValue(sunday),
   };
 }
 
@@ -531,8 +535,8 @@ export default function PayrollMemberProfilePage() {
         )
         .eq("company_id", companyId)
         .eq("employee_user_id", memberId)
-        .eq("period_start", startDate)
-        .eq("period_end", endDate)
+        .gte("period_start", startDate)
+        .lte("period_end", endDate)
         .eq("approval_status", "approved")
         .order("approved_at", { ascending: false });
 
@@ -566,25 +570,55 @@ export default function PayrollMemberProfilePage() {
         );
       });
 
-      const {
-        data: rangeBalanceData,
-        error: rangeBalanceLoadError,
-      } = await supabase
-        .from("employee_payment_range_balances")
-        .select(
-          "period_start, period_end, approved_batch_count, draft_batch_count, approved_hours, approved_amount, amount_paid, balance_due, payment_status"
-        )
-        .eq("company_id", companyId)
-        .eq("employee_user_id", memberId)
-        .eq("period_start", startDate)
-        .eq("period_end", endDate)
-        .maybeSingle();
+      if (approvalRows.length === 0) {
+        setPaymentRangeBalance(null);
+      } else {
+        const approvedHours = approvalRows.reduce(
+          (total, approval) =>
+            total + Number(approval.approved_hours),
+          0
+        );
 
-      if (rangeBalanceLoadError) throw rangeBalanceLoadError;
+        const approvedAmount = approvalRows.reduce(
+          (total, approval) =>
+            total + Number(approval.approved_amount),
+          0
+        );
 
-      setPaymentRangeBalance(
-        (rangeBalanceData as PaymentRangeBalanceRow | null) ?? null
-      );
+        const amountPaid = approvalRows.reduce(
+          (total, approval) =>
+            total + Number(approval.amount_paid),
+          0
+        );
+
+        const balanceDue = approvalRows.reduce(
+          (total, approval) =>
+            total + Number(approval.balance_due),
+          0
+        );
+
+        const paymentStatus:
+          | "approved"
+          | "partially_paid"
+          | "paid" =
+          balanceDue <= 0
+            ? "paid"
+            : amountPaid > 0
+              ? "partially_paid"
+              : "approved";
+
+        setPaymentRangeBalance({
+          period_start: startDate,
+          period_end: endDate,
+          approved_batch_count: approvalRows.length,
+          draft_batch_count: 0,
+          approved_hours: Number(approvedHours.toFixed(2)),
+          approved_amount: Number(approvedAmount.toFixed(2)),
+          amount_paid: Number(amountPaid.toFixed(2)),
+          balance_due: Number(balanceDue.toFixed(2)),
+          payment_status: paymentStatus,
+        });
+      }
 
       setPaymentTransactions([]);
     } catch (error) {
