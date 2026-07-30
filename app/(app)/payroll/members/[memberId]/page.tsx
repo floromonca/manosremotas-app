@@ -1921,7 +1921,9 @@ function PaymentApprovalCard({
       <div style={styles.approvalHeader}>
         <div>
           <p style={styles.eyebrow}>Payment Approval</p>
-          <h2 style={styles.approvalTitle}>Review and approve this period</h2>
+          <h2 style={styles.approvalTitle}>
+            {approval ? "Payment details" : "Review and approve this period"}
+          </h2>
           <p style={{ ...styles.muted, marginTop: 6 }}>
             {formatDate(startDate)} – {formatDate(endDate)}
           </p>
@@ -1989,11 +1991,6 @@ function PaymentApprovalCard({
             Approved values are now frozen for this period. Payments can be
             recorded against the remaining balance.
           </p>
-
-          <ApprovedShiftAudit
-            shifts={approvalShifts}
-            currencyCode={approval.currency_code}
-          />
 
           {Number(approval.balance_due) > 0 ? (
             <div style={styles.recordPaymentPanel}>
@@ -2162,6 +2159,11 @@ function PaymentApprovalCard({
             </div>
           )}
 
+          <ApprovedShiftAudit
+            shifts={approvalShifts}
+            currencyCode={approval.currency_code}
+          />
+
           <PaymentTransactionHistory
             transactions={transactions}
             saving={saving}
@@ -2228,210 +2230,277 @@ function ApprovedShiftAudit({
   shifts: EmployeePaymentApprovalShiftRow[];
   currencyCode: string;
 }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  const totalApprovedHours = shifts.reduce(
+    (total, shift) => total + Number(shift.approved_hours),
+    0
+  );
+
+  const adjustedShiftCount = shifts.filter(
+    (shift) => shift.approval_mode === "adjusted_time"
+  ).length;
+
   return (
     <div
       style={{
         marginTop: 18,
         padding: 16,
         border: `1px solid ${MR_THEME.colors.border}`,
-        borderRadius: MR_THEME.radius.card,
-        background: MR_THEME.colors.cardBgSoft,
+        borderRadius: MR_THEME.radius.control,
+        background: MR_THEME.colors.cardBg,
       }}
     >
       <div
         style={{
           display: "flex",
-          alignItems: "flex-start",
+          alignItems: "center",
           justifyContent: "space-between",
-          gap: 12,
+          gap: 16,
           flexWrap: "wrap",
-          marginBottom: 14,
         }}
       >
         <div>
-          <p style={styles.cardLabel}>Approved Shift Audit</p>
+          <p style={styles.cardLabel}>Approved Time</p>
+
           <h3 style={styles.recordPaymentTitle}>
-            Frozen time entries
+            {formatHours(totalApprovedHours)} across {shifts.length} shift
+            {shifts.length === 1 ? "" : "s"}
           </h3>
+
           <p style={styles.cardDetail}>
-            Original recorded time remains preserved beside the approved
-            payable time.
+            {adjustedShiftCount > 0
+              ? `${adjustedShiftCount} shift${
+                  adjustedShiftCount === 1 ? " includes" : "s include"
+                } an approved time adjustment.`
+              : "The approved time used to calculate this payment."}
           </p>
         </div>
 
-        <span style={styles.neutralPill}>
-          {shifts.length} approved shift{shifts.length === 1 ? "" : "s"}
-        </span>
+        <button
+          type="button"
+          onClick={() => setIsExpanded((current) => !current)}
+          aria-expanded={isExpanded}
+          style={styles.secondaryButton}
+        >
+          {isExpanded ? "Hide approved time" : "View approved time"}
+        </button>
       </div>
 
-      {shifts.length === 0 ? (
-        <p style={styles.muted}>
-          No approved shift details were found for this batch.
-        </p>
-      ) : (
+      {isExpanded ? (
         <div
           style={{
             display: "grid",
             gap: 12,
+            marginTop: 16,
+            paddingTop: 16,
+            borderTop: `1px solid ${MR_THEME.colors.border}`,
           }}
         >
-          {shifts.map((shift) => {
-            const adjusted = shift.approval_mode === "adjusted_time";
+          {shifts.length === 0 ? (
+            <p style={styles.muted}>
+              No approved shift details were found for this payment.
+            </p>
+          ) : (
+            shifts.map((shift) => {
+              const adjusted =
+                shift.approval_mode === "adjusted_time";
 
-            return (
-              <article
-                key={shift.payment_period_shift_id}
-                style={{
-                  padding: 14,
-                  border: `1px solid ${MR_THEME.colors.border}`,
-                  borderRadius: MR_THEME.radius.control,
-                  background: MR_THEME.colors.cardBg,
-                }}
-              >
-                <div
+              return (
+                <article
+                  key={shift.payment_period_shift_id}
                   style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    flexWrap: "wrap",
-                    marginBottom: 12,
+                    padding: 14,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderRadius: MR_THEME.radius.control,
+                    background: MR_THEME.colors.cardBgSoft,
                   }}
                 >
-                  <div>
-                    <strong>
-                      {formatShiftDate(shift.original_check_in_at)}
-                    </strong>
-                    <p
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      flexWrap: "wrap",
+                      marginBottom: 12,
+                    }}
+                  >
+                    <div>
+                      <strong>
+                        {formatShiftDate(
+                          shift.original_check_in_at
+                        )}
+                      </strong>
+
+                      <p
+                        style={{
+                          ...styles.muted,
+                          marginTop: 4,
+                          fontSize: 13,
+                        }}
+                      >
+                        Approved by {shift.approved_by_name}
+                      </p>
+                    </div>
+
+                    <span
                       style={{
-                        ...styles.muted,
-                        marginTop: 4,
+                        ...styles.statusPill,
+                        ...(adjusted
+                          ? styles.warningPill
+                          : styles.successPill),
                       }}
                     >
-                      Approved by {shift.approved_by_name}
-                    </p>
-                  </div>
-
-                  <span
-                    style={{
-                      ...styles.statusPill,
-                      ...(adjusted
-                        ? styles.warningPill
-                        : styles.successPill),
-                    }}
-                  >
-                    {adjusted ? "Adjusted time" : "Recorded time"}
-                  </span>
-                </div>
-
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns:
-                      "repeat(auto-fit, minmax(190px, 1fr))",
-                    gap: 10,
-                  }}
-                >
-                  <div
-                    style={{
-                      padding: 12,
-                      borderRadius: MR_THEME.radius.control,
-                      background: MR_THEME.colors.cardBgSoft,
-                    }}
-                  >
-                    <p style={styles.cardLabel}>Original time</p>
-                    <strong>
-                      {formatShiftTime(shift.original_check_in_at)} –{" "}
-                      {formatShiftTime(shift.original_check_out_at)}
-                    </strong>
-                    <p style={{ ...styles.muted, marginTop: 4 }}>
-                      {formatHours(shift.original_hours)}
-                    </p>
+                      {adjusted
+                        ? "Time adjusted"
+                        : "Recorded time"}
+                    </span>
                   </div>
 
                   <div
                     style={{
-                      padding: 12,
-                      borderRadius: MR_THEME.radius.control,
-                      background: MR_THEME.colors.cardBgSoft,
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(180px, 1fr))",
+                      gap: 10,
                     }}
                   >
-                    <p style={styles.cardLabel}>Approved time</p>
-                    <strong>
-                      {formatShiftTime(shift.approved_check_in_at)} –{" "}
-                      {formatShiftTime(shift.approved_check_out_at)}
-                    </strong>
-                    <p style={{ ...styles.muted, marginTop: 4 }}>
-                      {formatHours(shift.approved_hours)}
-                    </p>
-                  </div>
-
-                  <div
-                    style={{
-                      padding: 12,
-                      borderRadius: MR_THEME.radius.control,
-                      background: MR_THEME.colors.cardBgSoft,
-                    }}
-                  >
-                    <p style={styles.cardLabel}>Approved amount</p>
-                    <strong>
-                      {formatMoney(
-                        shift.approved_amount,
-                        shift.currency_code || currencyCode
-                      )}
-                    </strong>
-                    <p style={{ ...styles.muted, marginTop: 4 }}>
-                      {formatMoney(
-                        shift.hourly_rate,
-                        shift.currency_code || currencyCode
-                      )}{" "}
-                      per hour
-                    </p>
-                  </div>
-                </div>
-
-                {adjusted && shift.adjustment_reason ? (
-                  <div
-                    style={{
-                      marginTop: 12,
-                      padding: "10px 12px",
-                      borderLeft: `3px solid ${MR_THEME.colors.warning}`,
-                      borderRadius: MR_THEME.radius.control,
-                      background: "#fff8e6",
-                    }}
-                  >
-                    <p style={styles.cardLabel}>Adjustment reason</p>
-                    <p
+                    <div
                       style={{
-                        margin: "4px 0 0",
-                        color: MR_THEME.colors.textPrimary,
-                        fontSize: 14,
-                        lineHeight: 1.5,
+                        padding: 12,
+                        borderRadius: MR_THEME.radius.control,
+                        background: MR_THEME.colors.cardBg,
                       }}
                     >
-                      {shift.adjustment_reason}
-                    </p>
-                  </div>
-                ) : null}
+                      <p style={styles.cardLabel}>
+                        Recorded time
+                      </p>
+                      <strong>
+                        {formatShiftTime(
+                          shift.original_check_in_at
+                        )}{" "}
+                        –{" "}
+                        {formatShiftTime(
+                          shift.original_check_out_at
+                        )}
+                      </strong>
+                      <p
+                        style={{
+                          ...styles.muted,
+                          marginTop: 4,
+                          fontSize: 13,
+                        }}
+                      >
+                        {formatHours(shift.original_hours)}
+                      </p>
+                    </div>
 
-                <p
-                  style={{
-                    ...styles.muted,
-                    marginTop: 10,
-                    fontSize: 12,
-                  }}
-                >
-                  Approved{" "}
-                  {new Intl.DateTimeFormat("en-CA", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  }).format(new Date(shift.approved_at))}
-                </p>
-              </article>
-            );
-          })}
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: MR_THEME.radius.control,
+                        background: MR_THEME.colors.cardBg,
+                      }}
+                    >
+                      <p style={styles.cardLabel}>
+                        Approved time
+                      </p>
+                      <strong>
+                        {formatShiftTime(
+                          shift.approved_check_in_at
+                        )}{" "}
+                        –{" "}
+                        {formatShiftTime(
+                          shift.approved_check_out_at
+                        )}
+                      </strong>
+                      <p
+                        style={{
+                          ...styles.muted,
+                          marginTop: 4,
+                          fontSize: 13,
+                        }}
+                      >
+                        {formatHours(shift.approved_hours)}
+                      </p>
+                    </div>
+
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: MR_THEME.radius.control,
+                        background: MR_THEME.colors.cardBg,
+                      }}
+                    >
+                      <p style={styles.cardLabel}>Amount</p>
+                      <strong>
+                        {formatMoney(
+                          shift.approved_amount,
+                          shift.currency_code || currencyCode
+                        )}
+                      </strong>
+                      <p
+                        style={{
+                          ...styles.muted,
+                          marginTop: 4,
+                          fontSize: 13,
+                        }}
+                      >
+                        {formatMoney(
+                          shift.hourly_rate,
+                          shift.currency_code || currencyCode
+                        )}{" "}
+                        per hour
+                      </p>
+                    </div>
+                  </div>
+
+                  {adjusted && shift.adjustment_reason ? (
+                    <div
+                      style={{
+                        marginTop: 12,
+                        padding: "10px 12px",
+                        borderLeft: `3px solid ${MR_THEME.colors.warning}`,
+                        borderRadius: MR_THEME.radius.control,
+                        background: "#fff8e6",
+                      }}
+                    >
+                      <strong style={{ fontSize: 13 }}>
+                        Why the time was adjusted
+                      </strong>
+                      <p
+                        style={{
+                          margin: "4px 0 0",
+                          color: MR_THEME.colors.textPrimary,
+                          fontSize: 14,
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        {shift.adjustment_reason}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  <p
+                    style={{
+                      ...styles.muted,
+                      marginTop: 10,
+                      fontSize: 12,
+                    }}
+                  >
+                    Approved{" "}
+                    {new Intl.DateTimeFormat("en-CA", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }).format(new Date(shift.approved_at))}
+                  </p>
+                </article>
+              );
+            })
+          )}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -2448,10 +2517,17 @@ function PaymentTransactionHistory({
     voidReason: string;
   }) => Promise<void>;
 }) {
+  const [isExpanded, setIsExpanded] = useState(false);
   const [voidingPaymentId, setVoidingPaymentId] =
     useState<string | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [voidError, setVoidError] = useState<string | null>(null);
+
+  const voidedCount = transactions.filter(
+    (transaction) => Boolean(transaction.voided_at)
+  ).length;
+
+  const activeCount = transactions.length - voidedCount;
 
   const beginVoidingPayment = (paymentTransactionId: string) => {
     setVoidingPaymentId(paymentTransactionId);
@@ -2491,75 +2567,114 @@ function PaymentTransactionHistory({
   };
 
   return (
-    <div style={styles.paymentHistoryPanel}>
-      <div style={styles.paymentHistoryHeader}>
+    <div
+      style={{
+        marginTop: 18,
+        padding: 16,
+        border: `1px solid ${MR_THEME.colors.border}`,
+        borderRadius: MR_THEME.radius.control,
+        background: MR_THEME.colors.cardBg,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 16,
+          flexWrap: "wrap",
+        }}
+      >
         <div>
           <p style={styles.cardLabel}>Payment History</p>
+
           <h3 style={styles.recordPaymentTitle}>
-            Recorded payments
+            {transactions.length === 0
+              ? "No payments recorded yet"
+              : `${transactions.length} payment record${
+                  transactions.length === 1 ? "" : "s"
+                }`}
           </h3>
+
+          <p style={styles.cardDetail}>
+            {transactions.length === 0
+              ? "Payments recorded for this batch will appear here."
+              : activeCount === 0 && voidedCount > 0
+                ? `${voidedCount} canceled payment${
+                    voidedCount === 1 ? "" : "s"
+                  }`
+                : voidedCount === 0
+                  ? `${activeCount} recorded payment${
+                      activeCount === 1 ? "" : "s"
+                    }`
+                  : `${activeCount} recorded · ${voidedCount} canceled`}
+          </p>
         </div>
 
-        <span style={styles.neutralPill}>
-          {transactions.length} payment
-          {transactions.length === 1 ? "" : "s"}
-        </span>
+        {transactions.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => {
+              setIsExpanded((current) => !current);
+              setVoidingPaymentId(null);
+              setVoidReason("");
+              setVoidError(null);
+            }}
+            aria-expanded={isExpanded}
+            style={styles.secondaryButton}
+          >
+            {isExpanded
+              ? "Hide payment history"
+              : "View payment history"}
+          </button>
+        ) : null}
       </div>
 
-      {transactions.length === 0 ? (
-        <p style={styles.muted}>
-          No payments have been recorded for this approved period.
-        </p>
-      ) : (
-        <div style={styles.paymentHistoryTableWrap}>
-          <table style={styles.paymentHistoryTable}>
-            <thead>
-              <tr style={{ background: MR_THEME.colors.cardBgSoft }}>
-                {[
-                  "Payment date",
-                  "Amount",
-                  "Method",
-                  "Reference",
-                  "Recorded by",
-                  "Status",
-                  "Notes",
-                  "Actions",
-                ].map((label) => (
-                  <th
-                    key={label}
-                    style={styles.paymentHistoryHeadCell}
-                  >
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
+      {isExpanded && transactions.length > 0 ? (
+        <div
+          style={{
+            display: "grid",
+            gap: 12,
+            marginTop: 16,
+            paddingTop: 16,
+            borderTop: `1px solid ${MR_THEME.colors.border}`,
+          }}
+        >
+          {transactions.map((transaction) => {
+            const isVoided = Boolean(transaction.voided_at);
+            const isVoiding =
+              voidingPaymentId ===
+              transaction.payment_transaction_id;
 
-            <tbody>
-              {transactions.flatMap((transaction) => {
-                const isVoided = Boolean(transaction.voided_at);
-                const isVoiding =
-                  voidingPaymentId ===
-                  transaction.payment_transaction_id;
+            return (
+              <article
+                key={transaction.payment_transaction_id}
+                style={{
+                  padding: 16,
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  background: isVoided
+                    ? MR_THEME.colors.cardBgSoft
+                    : MR_THEME.colors.cardBg,
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: 14,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <p style={styles.cardLabel}>Payment</p>
 
-                const rows = [
-                  <tr
-                    key={transaction.payment_transaction_id}
-                    style={
-                      isVoided
-                        ? {
-                            background: MR_THEME.colors.cardBgSoft,
-                          }
-                        : undefined
-                    }
-                  >
-                    <td style={historyCellStyle}>
-                      {formatDate(transaction.payment_date)}
-                    </td>
-
-                    <td
+                    <h4
                       style={{
-                        ...historyCellStyle,
+                        margin: "5px 0 0",
+                        fontSize: 20,
+                        lineHeight: 1.2,
                         fontWeight: 850,
                         textDecoration: isVoided
                           ? "line-through"
@@ -2571,280 +2686,315 @@ function PaymentTransactionHistory({
                         transaction.amount,
                         transaction.currency_code
                       )}
-                    </td>
+                    </h4>
 
-                    <td style={historyCellStyle}>
+                    <p
+                      style={{
+                        ...styles.cardDetail,
+                        marginTop: 6,
+                      }}
+                    >
+                      {formatDate(transaction.payment_date)} ·{" "}
                       {formatPaymentMethod(
                         transaction.payment_method
                       )}
-                    </td>
+                    </p>
+                  </div>
 
-                    <td style={historyCellStyle}>
-                      {transaction.reference || "—"}
-                    </td>
+                  <span
+                    style={{
+                      ...styles.statusPill,
+                      ...(isVoided
+                        ? styles.warningPill
+                        : styles.successPill),
+                    }}
+                  >
+                    {isVoided ? "Canceled" : "Recorded"}
+                  </span>
+                </div>
 
-                    <td style={historyCellStyle}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns:
+                      "repeat(auto-fit, minmax(180px, 1fr))",
+                    gap: 10,
+                    marginTop: 14,
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.cardBgSoft,
+                    }}
+                  >
+                    <p style={styles.cardLabel}>Reference</p>
+                    <p
+                      style={{
+                        margin: "5px 0 0",
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 14,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      {transaction.reference || "Not provided"}
+                    </p>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.cardBgSoft,
+                    }}
+                  >
+                    <p style={styles.cardLabel}>Recorded by</p>
+                    <p
+                      style={{
+                        margin: "5px 0 0",
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 14,
+                        lineHeight: 1.45,
+                      }}
+                    >
                       {transaction.recorded_by_name}
-                    </td>
+                    </p>
+                  </div>
 
-                    <td
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.cardBgSoft,
+                    }}
+                  >
+                    <p style={styles.cardLabel}>Notes</p>
+                    <p
                       style={{
-                        ...historyCellStyle,
-                        minWidth: 150,
-                        whiteSpace: "normal",
+                        margin: "5px 0 0",
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 14,
+                        lineHeight: 1.45,
                       }}
                     >
-                      <span
+                      {transaction.notes || "No notes"}
+                    </p>
+                  </div>
+                </div>
+
+                {isVoided && transaction.voided_at ? (
+                  <div
+                    style={{
+                      marginTop: 14,
+                      padding: 12,
+                      borderLeft: `3px solid ${MR_THEME.colors.warning}`,
+                      borderRadius: MR_THEME.radius.control,
+                      background: "#fff8e6",
+                    }}
+                  >
+                    <strong style={{ fontSize: 13 }}>
+                      Payment cancellation details
+                    </strong>
+
+                    <p
+                      style={{
+                        margin: "6px 0 0",
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 14,
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      Canceled by{" "}
+                      {transaction.voided_by_name ||
+                        "Company administrator"}
+                    </p>
+
+                    <p
+                      style={{
+                        margin: "3px 0 0",
+                        color: MR_THEME.colors.textSecondary,
+                        fontSize: 13,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      {new Intl.DateTimeFormat("en-CA", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(new Date(transaction.voided_at))}
+                    </p>
+
+                    <p
+                      style={{
+                        margin: "6px 0 0",
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 14,
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      Reason: {transaction.void_reason || "Not provided"}
+                    </p>
+                  </div>
+                ) : null}
+
+                {!isVoided && !isVoiding ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "flex-end",
+                      marginTop: 14,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        beginVoidingPayment(
+                          transaction.payment_transaction_id
+                        )
+                      }
+                      disabled={saving}
+                      style={{
+                        ...styles.secondaryButton,
+                        color: "#b42318",
+                        borderColor: "#f3b4ad",
+                        opacity: saving ? 0.65 : 1,
+                        cursor: saving
+                          ? "not-allowed"
+                          : "pointer",
+                      }}
+                    >
+                      Cancel payment
+                    </button>
+                  </div>
+                ) : null}
+
+                {isVoiding ? (
+                  <div
+                    style={{
+                      display: "grid",
+                      gap: 12,
+                      marginTop: 14,
+                      padding: 14,
+                      borderRadius: MR_THEME.radius.control,
+                      background: "#fff8f7",
+                    }}
+                  >
+                    <div>
+                      <strong style={{ color: "#991b1b" }}>
+                        Cancel recorded payment
+                      </strong>
+
+                      <p
                         style={{
-                          ...styles.statusPill,
-                          ...(isVoided
-                            ? styles.warningPill
-                            : styles.successPill),
+                          margin: "5px 0 0",
+                          color: MR_THEME.colors.textSecondary,
+                          fontSize: 13,
+                          lineHeight: 1.45,
                         }}
                       >
-                        {isVoided ? "Voided" : "Active"}
-                      </span>
+                        The original payment will remain visible,
+                        but it will no longer count toward the paid
+                        balance.
+                      </p>
+                    </div>
 
-                      {isVoided && transaction.voided_at ? (
-                        <div
-                          style={{
-                            marginTop: 8,
-                            color: MR_THEME.colors.textSecondary,
-                            fontSize: 12,
-                            lineHeight: 1.45,
-                          }}
-                        >
-                          <div>
-                            By{" "}
-                            {transaction.voided_by_name ||
-                              "Company administrator"}
-                          </div>
-                          <div>
-                            {new Date(
-                              transaction.voided_at
-                            ).toLocaleString()}
-                          </div>
-                          <div
-                            style={{
-                              marginTop: 5,
-                              color: MR_THEME.colors.textPrimary,
-                            }}
-                          >
-                            Reason:{" "}
-                            {transaction.void_reason || "—"}
-                          </div>
-                        </div>
-                      ) : null}
-                    </td>
-
-                    <td
+                    <label
                       style={{
-                        ...historyCellStyle,
-                        whiteSpace: "normal",
-                        minWidth: 120,
+                        display: "grid",
+                        gap: 6,
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 13,
+                        fontWeight: 750,
                       }}
                     >
-                      {transaction.notes || "—"}
-                    </td>
-
-                    <td
-                      style={{
-                        ...historyCellStyle,
-                        minWidth: 130,
-                      }}
-                    >
-                      {isVoided ? (
-                        <span
-                          style={{
-                            color: MR_THEME.colors.textSecondary,
-                            fontSize: 13,
-                          }}
-                        >
-                          No further action
-                        </span>
-                      ) : isVoiding ? (
-                        <span
-                          style={{
-                            color: MR_THEME.colors.textSecondary,
-                            fontSize: 13,
-                          }}
-                        >
-                          Review below
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            beginVoidingPayment(
-                              transaction.payment_transaction_id
-                            )
-                          }
-                          disabled={saving}
-                          style={{
-                            ...styles.secondaryButton,
-                            color: "#b42318",
-                            borderColor: "#f3b4ad",
-                            opacity: saving ? 0.65 : 1,
-                            cursor: saving
-                              ? "not-allowed"
-                              : "pointer",
-                          }}
-                        >
-                          Void payment
-                        </button>
-                      )}
-                    </td>
-                  </tr>,
-                ];
-
-                if (isVoiding) {
-                  rows.push(
-                    <tr
-                      key={`${transaction.payment_transaction_id}-void-form`}
-                    >
-                      <td
-                        colSpan={8}
+                      Reason for cancellation
+                      <textarea
+                        value={voidReason}
+                        onChange={(event) => {
+                          setVoidReason(event.target.value);
+                          setVoidError(null);
+                        }}
+                        rows={3}
+                        placeholder="Explain why this payment must be canceled."
+                        disabled={saving}
                         style={{
-                          padding: 16,
-                          borderBottom: `1px solid ${MR_THEME.colors.border}`,
-                          background: "#fff8f7",
+                          width: "100%",
+                          padding: "10px 12px",
+                          border: `1px solid ${
+                            voidError
+                              ? "#fca5a5"
+                              : MR_THEME.colors.borderStrong
+                          }`,
+                          borderRadius:
+                            MR_THEME.radius.control,
+                          background:
+                            MR_THEME.colors.cardBg,
+                          color:
+                            MR_THEME.colors.textPrimary,
+                          font: "inherit",
+                          resize: "vertical",
+                          boxSizing: "border-box",
+                        }}
+                      />
+                    </label>
+
+                    {voidError ? (
+                      <div style={styles.approvalError}>
+                        {voidError}
+                      </div>
+                    ) : null}
+
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 8,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void submitVoidPayment(
+                            transaction.payment_transaction_id
+                          )
+                        }
+                        disabled={saving}
+                        style={{
+                          ...styles.primaryButton,
+                          background: "#b42318",
+                          opacity: saving ? 0.65 : 1,
+                          cursor: saving
+                            ? "not-allowed"
+                            : "pointer",
                         }}
                       >
-                        <div
-                          style={{
-                            display: "grid",
-                            gap: 12,
-                            maxWidth: 720,
-                          }}
-                        >
-                          <div>
-                            <p
-                              style={{
-                                margin: 0,
-                                color: "#991b1b",
-                                fontSize: 14,
-                                fontWeight: 850,
-                              }}
-                            >
-                              Void recorded payment
-                            </p>
+                        {saving
+                          ? "Canceling..."
+                          : "Confirm cancellation"}
+                      </button>
 
-                            <p
-                              style={{
-                                margin: "5px 0 0",
-                                color: MR_THEME.colors.textSecondary,
-                                fontSize: 13,
-                                lineHeight: 1.45,
-                              }}
-                            >
-                              The original payment will remain visible
-                              for audit, but it will no longer count
-                              toward the paid balance.
-                            </p>
-                          </div>
-
-                          <label
-                            style={{
-                              display: "grid",
-                              gap: 6,
-                              color: MR_THEME.colors.textPrimary,
-                              fontSize: 13,
-                              fontWeight: 750,
-                            }}
-                          >
-                            Reason for voiding
-                            <textarea
-                              value={voidReason}
-                              onChange={(event) => {
-                                setVoidReason(event.target.value);
-                                setVoidError(null);
-                              }}
-                              rows={3}
-                              placeholder="Explain why this payment was recorded incorrectly."
-                              disabled={saving}
-                              style={{
-                                width: "100%",
-                                padding: "10px 12px",
-                                border: `1px solid ${
-                                  voidError
-                                    ? "#fca5a5"
-                                    : MR_THEME.colors.borderStrong
-                                }`,
-                                borderRadius:
-                                  MR_THEME.radius.control,
-                                background:
-                                  MR_THEME.colors.cardBg,
-                                color:
-                                  MR_THEME.colors.textPrimary,
-                                font: "inherit",
-                                resize: "vertical",
-                                boxSizing: "border-box",
-                              }}
-                            />
-                          </label>
-
-                          {voidError ? (
-                            <div style={styles.approvalError}>
-                              {voidError}
-                            </div>
-                          ) : null}
-
-                          <div
-                            style={{
-                              display: "flex",
-                              flexWrap: "wrap",
-                              gap: 8,
-                            }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void submitVoidPayment(
-                                  transaction.payment_transaction_id
-                                )
-                              }
-                              disabled={saving}
-                              style={{
-                                ...styles.primaryButton,
-                                background: "#b42318",
-                                opacity: saving ? 0.65 : 1,
-                                cursor: saving
-                                  ? "not-allowed"
-                                  : "pointer",
-                              }}
-                            >
-                              {saving
-                                ? "Voiding..."
-                                : "Confirm void"}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={cancelVoidingPayment}
-                              disabled={saving}
-                              style={{
-                                ...styles.secondaryButton,
-                                opacity: saving ? 0.65 : 1,
-                                cursor: saving
-                                  ? "not-allowed"
-                                  : "pointer",
-                              }}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                }
-
-                return rows;
-              })}
-            </tbody>
-          </table>
+                      <button
+                        type="button"
+                        onClick={cancelVoidingPayment}
+                        disabled={saving}
+                        style={{
+                          ...styles.secondaryButton,
+                          opacity: saving ? 0.65 : 1,
+                          cursor: saving
+                            ? "not-allowed"
+                            : "pointer",
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </article>
+            );
+          })}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
