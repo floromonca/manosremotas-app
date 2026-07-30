@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -165,6 +166,22 @@ function getRangeBounds(startDate: string, endDate: string) {
     startIso: start.toISOString(),
     endIso: endExclusive.toISOString(),
   };
+}
+
+function toDateTimeLocalInputValue(value: string) {
+  const date = new Date(value);
+
+  return [
+    date.getFullYear(),
+    "-",
+    padDatePart(date.getMonth() + 1),
+    "-",
+    padDatePart(date.getDate()),
+    "T",
+    padDatePart(date.getHours()),
+    ":",
+    padDatePart(date.getMinutes()),
+  ].join("");
 }
 
 function formatShiftDate(value: string | null) {
@@ -697,6 +714,92 @@ export default function PayrollMemberProfilePage() {
     ]
   );
 
+  const adjustAndApproveShift = useCallback(
+    async ({
+      shiftId,
+      approvedCheckInAt,
+      approvedCheckOutAt,
+      adjustmentReason,
+    }: {
+      shiftId: string;
+      approvedCheckInAt: string;
+      approvedCheckOutAt: string;
+      adjustmentReason: string;
+    }) => {
+      if (!companyId || !memberId || !user) {
+        throw new Error(
+          "Company, employee, and authenticated user are required."
+        );
+      }
+
+      const approvedCheckIn = new Date(approvedCheckInAt);
+      const approvedCheckOut = new Date(approvedCheckOutAt);
+      const reason = adjustmentReason.trim();
+
+      if (
+        Number.isNaN(approvedCheckIn.getTime()) ||
+        Number.isNaN(approvedCheckOut.getTime())
+      ) {
+        throw new Error(
+          "Enter valid approved check-in and check-out times."
+        );
+      }
+
+      if (approvedCheckOut <= approvedCheckIn) {
+        throw new Error(
+          "Approved check-out must be after approved check-in."
+        );
+      }
+
+      if (!reason) {
+        throw new Error("Enter a reason for the time adjustment.");
+      }
+
+      setIsSavingApproval(true);
+      setApprovalMessage(null);
+      setApprovalError(null);
+
+      try {
+        const { error } = await supabase.rpc(
+          "adjust_and_approve_employee_shift",
+          {
+            p_company_id: companyId,
+            p_employee_user_id: memberId,
+            p_period_start: paymentPeriod.startDate,
+            p_period_end: paymentPeriod.endDate,
+            p_shift_id: shiftId,
+            p_approved_check_in_at:
+              approvedCheckIn.toISOString(),
+            p_approved_check_out_at:
+              approvedCheckOut.toISOString(),
+            p_adjustment_reason: reason,
+          }
+        );
+
+        if (error) throw error;
+
+        setApprovalMessage(
+          "Adjusted employee shift approved successfully."
+        );
+
+        await loadPaymentSummary();
+      } catch (error) {
+        setApprovalError(getErrorMessage(error));
+        throw error;
+      } finally {
+        setIsSavingApproval(false);
+      }
+    },
+    [
+      companyId,
+      loadPaymentSummary,
+      memberId,
+      paymentPeriod.endDate,
+      paymentPeriod.startDate,
+      user,
+    ]
+  );
+
   const selectedPaymentApproval = useMemo(
     () =>
       paymentApprovals.find(
@@ -1080,6 +1183,7 @@ export default function PayrollMemberProfilePage() {
             savingApproval={isSavingApproval}
             approvalError={approvalError}
             onApproveRecordedShifts={approveRecordedShifts}
+            onAdjustAndApproveShift={adjustAndApproveShift}
           />
         </>
       ) : null}
@@ -1943,6 +2047,7 @@ function PaymentShiftHistoryCard({
   savingApproval,
   approvalError,
   onApproveRecordedShifts,
+  onAdjustAndApproveShift,
 }: {
   loading: boolean;
   shifts: ShiftRow[];
@@ -1954,11 +2059,24 @@ function PaymentShiftHistoryCard({
   savingApproval: boolean;
   approvalError: string | null;
   onApproveRecordedShifts: (shiftIds: string[]) => Promise<void>;
+  onAdjustAndApproveShift: (input: {
+    shiftId: string;
+    approvedCheckInAt: string;
+    approvedCheckOutAt: string;
+    adjustmentReason: string;
+  }) => Promise<void>;
 }) {
   const bounds = getRangeBounds(startDate, endDate);
   const [selectedShiftIds, setSelectedShiftIds] = useState<Set<string>>(
     () => new Set()
   );
+  const [adjustingShiftId, setAdjustingShiftId] =
+    useState<string | null>(null);
+  const [adjustedCheckInAt, setAdjustedCheckInAt] = useState("");
+  const [adjustedCheckOutAt, setAdjustedCheckOutAt] = useState("");
+  const [adjustmentReason, setAdjustmentReason] = useState("");
+  const [adjustmentFormError, setAdjustmentFormError] =
+    useState<string | null>(null);
 
   const selectableShiftIds = useMemo(() => {
     const nextIds = new Set<string>();
@@ -2068,6 +2186,48 @@ function PaymentShiftHistoryCard({
 
       return next;
     });
+  };
+
+  const openAdjustmentForm = (shift: ShiftRow) => {
+    if (!shift.check_in_at || !shift.check_out_at) return;
+
+    setAdjustingShiftId(shift.shift_id);
+    setAdjustedCheckInAt(
+      toDateTimeLocalInputValue(shift.check_in_at)
+    );
+    setAdjustedCheckOutAt(
+      toDateTimeLocalInputValue(shift.check_out_at)
+    );
+    setAdjustmentReason("");
+    setAdjustmentFormError(null);
+    setSelectedShiftIds(new Set());
+  };
+
+  const closeAdjustmentForm = () => {
+    setAdjustingShiftId(null);
+    setAdjustedCheckInAt("");
+    setAdjustedCheckOutAt("");
+    setAdjustmentReason("");
+    setAdjustmentFormError(null);
+  };
+
+  const submitAdjustedApproval = async () => {
+    if (!adjustingShiftId) return;
+
+    setAdjustmentFormError(null);
+
+    try {
+      await onAdjustAndApproveShift({
+        shiftId: adjustingShiftId,
+        approvedCheckInAt: adjustedCheckInAt,
+        approvedCheckOutAt: adjustedCheckOutAt,
+        adjustmentReason,
+      });
+
+      closeAdjustmentForm();
+    } catch (error) {
+      setAdjustmentFormError(getErrorMessage(error));
+    }
   };
 
   const toggleAllSelectableShifts = () => {
@@ -2247,6 +2407,7 @@ function PaymentShiftHistoryCard({
                   "Rate",
                   "Estimated payment",
                   "Status",
+                  "Actions",
                 ].map((label) => (
                   <th
                     key={label}
@@ -2314,6 +2475,7 @@ function PaymentShiftHistoryCard({
                         : "Unavailable";
 
                 return (
+                  <Fragment key={shift.shift_id}>
                   <tr
                     key={shift.shift_id}
                     style={{
@@ -2390,7 +2552,211 @@ function PaymentShiftHistoryCard({
                         {status}
                       </span>
                     </td>
+
+                    <td style={historyCellStyle}>
+                      <button
+                        type="button"
+                        disabled={!selectable || savingApproval}
+                        onClick={() => openAdjustmentForm(shift)}
+                        style={{
+                          ...styles.secondaryButton,
+                          minHeight: 34,
+                          padding: "6px 12px",
+                          opacity:
+                            !selectable || savingApproval ? 0.55 : 1,
+                          cursor:
+                            !selectable || savingApproval
+                              ? "not-allowed"
+                              : "pointer",
+                        }}
+                      >
+                        Adjust
+                      </button>
+                    </td>
                   </tr>
+
+                  {adjustingShiftId === shift.shift_id ? (
+                    <tr key={`${shift.shift_id}-adjustment`}>
+                      <td
+                        colSpan={9}
+                        style={{
+                          padding: 16,
+                          borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                          background: MR_THEME.colors.cardBgSoft,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns:
+                              "repeat(auto-fit, minmax(210px, 1fr))",
+                            gap: 14,
+                          }}
+                        >
+                          <label
+                            style={{
+                              display: "grid",
+                              gap: 7,
+                              minWidth: 0,
+                              color: MR_THEME.colors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: 700,
+                            }}
+                          >
+                            Approved check-in
+                            <input
+                              type="datetime-local"
+                              value={adjustedCheckInAt}
+                              onChange={(event) =>
+                                setAdjustedCheckInAt(
+                                  event.target.value
+                                )
+                              }
+                              style={{
+                                width: "100%",
+                                minWidth: 0,
+                                minHeight: 42,
+                                padding: "9px 11px",
+                                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBg,
+                                color: MR_THEME.colors.textPrimary,
+                                fontSize: 14,
+                                boxSizing: "border-box",
+                              }}
+                            />
+                          </label>
+
+                          <label
+                            style={{
+                              display: "grid",
+                              gap: 7,
+                              minWidth: 0,
+                              color: MR_THEME.colors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: 700,
+                            }}
+                          >
+                            Approved check-out
+                            <input
+                              type="datetime-local"
+                              value={adjustedCheckOutAt}
+                              onChange={(event) =>
+                                setAdjustedCheckOutAt(
+                                  event.target.value
+                                )
+                              }
+                              style={{
+                                width: "100%",
+                                minWidth: 0,
+                                minHeight: 42,
+                                padding: "9px 11px",
+                                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBg,
+                                color: MR_THEME.colors.textPrimary,
+                                fontSize: 14,
+                                boxSizing: "border-box",
+                              }}
+                            />
+                          </label>
+
+                          <label
+                            style={{
+                              display: "grid",
+                              gap: 7,
+                              minWidth: 0,
+                              color: MR_THEME.colors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: 700,
+                            }}
+                          >
+                            Adjustment reason
+                            <input
+                              type="text"
+                              value={adjustmentReason}
+                              onChange={(event) =>
+                                setAdjustmentReason(
+                                  event.target.value
+                                )
+                              }
+                              placeholder="Explain why payable time changed"
+                              style={{
+                                width: "100%",
+                                minWidth: 0,
+                                minHeight: 42,
+                                padding: "9px 11px",
+                                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBg,
+                                color: MR_THEME.colors.textPrimary,
+                                fontSize: 14,
+                                boxSizing: "border-box",
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        {adjustmentFormError ? (
+                          <div
+                            style={{
+                              ...styles.approvalError,
+                              marginTop: 12,
+                            }}
+                          >
+                            {adjustmentFormError}
+                          </div>
+                        ) : null}
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "flex-end",
+                            gap: 10,
+                            marginTop: 14,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={closeAdjustmentForm}
+                            disabled={savingApproval}
+                            style={styles.secondaryButton}
+                          >
+                            Cancel
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void submitAdjustedApproval()
+                            }
+                            disabled={
+                              savingApproval ||
+                              !adjustedCheckInAt ||
+                              !adjustedCheckOutAt ||
+                              !adjustmentReason.trim()
+                            }
+                            style={{
+                              ...styles.primaryButton,
+                              opacity:
+                                savingApproval ||
+                                !adjustedCheckInAt ||
+                                !adjustedCheckOutAt ||
+                                !adjustmentReason.trim()
+                                  ? 0.55
+                                  : 1,
+                            }}
+                          >
+                            {savingApproval
+                              ? "Approving..."
+                              : "Adjust and approve"}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : null}
+                  </Fragment>
                 );
               })}
             </tbody>
