@@ -345,12 +345,26 @@ export async function checkIn(companyId: string, note?: string) {
     .single();
 }
 
-export async function checkOut(shiftId: string) {
+export async function checkOut(
+  shiftId: string,
+  note?: string | null
+) {
   if (!shiftId) throw new Error("shiftId requerido");
+
+  const updatePayload: {
+    check_out_at: string;
+    note?: string | null;
+  } = {
+    check_out_at: new Date().toISOString(),
+  };
+
+  if (note !== undefined) {
+    updatePayload.note = note;
+  }
 
   return await supabase
     .from("shifts")
-    .update({ check_out_at: new Date().toISOString() })
+    .update(updatePayload)
     .eq("shift_id", shiftId)
     .select(SHIFT_SELECT)
     .single();

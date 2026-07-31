@@ -187,6 +187,133 @@ export function calculateScheduledHoursForRange(
   return roundToTwo(totalHours);
 }
 
+export type ShiftScheduleAction = "check_in" | "check_out";
+
+export type ShiftExplanationDirection =
+  | "early"
+  | "late"
+  | "on_time";
+
+export type ScheduledShiftExplanationInput = {
+  action: ShiftScheduleAction;
+  actionAt: string | Date;
+  shiftCheckInAt?: string | Date | null;
+  workTimeMode: WorkTimeMode;
+  scheduleRows: PayrollScheduleInput[];
+  companyTimezone: string;
+  toleranceMinutes?: number;
+};
+
+export type ScheduledShiftExplanationRequirement = {
+  required: boolean;
+  has_schedule: boolean;
+  deviation_minutes: number | null;
+  direction: ShiftExplanationDirection | null;
+  scheduled_time: string | null;
+};
+
+export function getScheduledShiftExplanationRequirement({
+  action,
+  actionAt,
+  shiftCheckInAt,
+  workTimeMode,
+  scheduleRows,
+  companyTimezone,
+  toleranceMinutes = 30,
+}: ScheduledShiftExplanationInput): ScheduledShiftExplanationRequirement {
+  const noRequirement = {
+    required: false,
+    has_schedule: false,
+    deviation_minutes: null,
+    direction: null,
+    scheduled_time: null,
+  };
+
+  if (workTimeMode !== "scheduled") {
+    return noRequirement;
+  }
+
+  const actionDate = new Date(actionAt);
+
+  if (Number.isNaN(actionDate.getTime())) {
+    return noRequirement;
+  }
+
+  const scheduleAnchor =
+    action === "check_out" && shiftCheckInAt
+      ? new Date(shiftCheckInAt)
+      : actionDate;
+
+  if (Number.isNaN(scheduleAnchor.getTime())) {
+    return noRequirement;
+  }
+
+  const localDate = formatInCompanyTimeZone(
+    scheduleAnchor,
+    companyTimezone,
+    "yyyy-MM-dd"
+  );
+
+  const localDay =
+    Number(
+      formatInCompanyTimeZone(
+        scheduleAnchor,
+        companyTimezone,
+        "i"
+      )
+    ) % 7;
+
+  const schedule = scheduleRows.find(
+    (row) =>
+      row.day_of_week === localDay &&
+      row.is_working_day &&
+      row.start_time &&
+      row.end_time
+  );
+
+  if (!schedule) {
+    return noRequirement;
+  }
+
+  const scheduledTime =
+    action === "check_in"
+      ? schedule.start_time
+      : schedule.end_time;
+
+  if (!scheduledTime) {
+    return noRequirement;
+  }
+
+  const scheduledAt = zonedLocalDateTimeToUtc(
+    localDate,
+    scheduledTime,
+    companyTimezone
+  );
+
+  const deviationMinutes = Math.round(
+    (actionDate.getTime() - scheduledAt.getTime()) /
+      1000 /
+      60
+  );
+
+  const direction: ShiftExplanationDirection =
+    deviationMinutes < 0
+      ? "early"
+      : deviationMinutes > 0
+        ? "late"
+        : "on_time";
+
+  return {
+    required:
+      Math.abs(deviationMinutes) >
+      Math.max(0, toleranceMinutes),
+    has_schedule: true,
+    deviation_minutes: deviationMinutes,
+    direction,
+    scheduled_time: scheduledTime.slice(0, 5),
+  };
+}
+
 export type ScheduledShiftBreakdown = {
   recorded_hours: number;
   standard_hours: number;

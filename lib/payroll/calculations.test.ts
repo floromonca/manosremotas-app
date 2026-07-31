@@ -576,3 +576,138 @@ describe("canApproveRecordedShiftDirectly", () => {
     ).toBe(false);
   });
 });
+
+describe("getScheduledShiftExplanationRequirement", () => {
+  const mondaySchedule = [
+    {
+      day_of_week: 1,
+      is_working_day: true,
+      start_time: "08:00",
+      end_time: "16:00",
+      unpaid_break_minutes: 0,
+    },
+  ];
+
+  it("does not require a check-in explanation inside the 30-minute window", async () => {
+    const { getScheduledShiftExplanationRequirement } =
+      await import("./calculations");
+
+    const result = getScheduledShiftExplanationRequirement({
+      action: "check_in",
+      actionAt: "2026-07-27T11:35:00.000Z",
+      workTimeMode: "scheduled",
+      scheduleRows: mondaySchedule,
+      companyTimezone: "America/Toronto",
+    });
+
+    expect(result.required).toBe(false);
+    expect(result.deviation_minutes).toBe(-25);
+    expect(result.direction).toBe("early");
+  });
+
+  it("requires a check-in explanation more than 30 minutes early", async () => {
+    const { getScheduledShiftExplanationRequirement } =
+      await import("./calculations");
+
+    const result = getScheduledShiftExplanationRequirement({
+      action: "check_in",
+      actionAt: "2026-07-27T11:29:00.000Z",
+      workTimeMode: "scheduled",
+      scheduleRows: mondaySchedule,
+      companyTimezone: "America/Toronto",
+    });
+
+    expect(result.required).toBe(true);
+    expect(result.deviation_minutes).toBe(-31);
+    expect(result.direction).toBe("early");
+    expect(result.scheduled_time).toBe("08:00");
+  });
+
+  it("requires a check-in explanation more than 30 minutes late", async () => {
+    const { getScheduledShiftExplanationRequirement } =
+      await import("./calculations");
+
+    const result = getScheduledShiftExplanationRequirement({
+      action: "check_in",
+      actionAt: "2026-07-27T12:31:00.000Z",
+      workTimeMode: "scheduled",
+      scheduleRows: mondaySchedule,
+      companyTimezone: "America/Toronto",
+    });
+
+    expect(result.required).toBe(true);
+    expect(result.deviation_minutes).toBe(31);
+    expect(result.direction).toBe("late");
+  });
+
+  it("does not require a checkout explanation inside the 30-minute window", async () => {
+    const { getScheduledShiftExplanationRequirement } =
+      await import("./calculations");
+
+    const result = getScheduledShiftExplanationRequirement({
+      action: "check_out",
+      actionAt: "2026-07-27T20:25:00.000Z",
+      shiftCheckInAt: "2026-07-27T12:00:00.000Z",
+      workTimeMode: "scheduled",
+      scheduleRows: mondaySchedule,
+      companyTimezone: "America/Toronto",
+    });
+
+    expect(result.required).toBe(false);
+    expect(result.deviation_minutes).toBe(25);
+    expect(result.direction).toBe("late");
+  });
+
+  it("requires a checkout explanation more than 30 minutes early", async () => {
+    const { getScheduledShiftExplanationRequirement } =
+      await import("./calculations");
+
+    const result = getScheduledShiftExplanationRequirement({
+      action: "check_out",
+      actionAt: "2026-07-27T19:29:00.000Z",
+      shiftCheckInAt: "2026-07-27T12:00:00.000Z",
+      workTimeMode: "scheduled",
+      scheduleRows: mondaySchedule,
+      companyTimezone: "America/Toronto",
+    });
+
+    expect(result.required).toBe(true);
+    expect(result.deviation_minutes).toBe(-31);
+    expect(result.direction).toBe("early");
+    expect(result.scheduled_time).toBe("16:00");
+  });
+
+  it("never requires schedule explanations for flexible hourly employees", async () => {
+    const { getScheduledShiftExplanationRequirement } =
+      await import("./calculations");
+
+    const result = getScheduledShiftExplanationRequirement({
+      action: "check_in",
+      actionAt: "2026-07-27T10:00:00.000Z",
+      workTimeMode: "flexible_hourly",
+      scheduleRows: [],
+      companyTimezone: "America/Toronto",
+    });
+
+    expect(result.required).toBe(false);
+    expect(result.has_schedule).toBe(false);
+    expect(result.deviation_minutes).toBeNull();
+  });
+
+  it("does not block a scheduled employee when no schedule exists for the day", async () => {
+    const { getScheduledShiftExplanationRequirement } =
+      await import("./calculations");
+
+    const result = getScheduledShiftExplanationRequirement({
+      action: "check_in",
+      actionAt: "2026-07-28T13:00:00.000Z",
+      workTimeMode: "scheduled",
+      scheduleRows: mondaySchedule,
+      companyTimezone: "America/Toronto",
+    });
+
+    expect(result.required).toBe(false);
+    expect(result.has_schedule).toBe(false);
+    expect(result.deviation_minutes).toBeNull();
+  });
+});

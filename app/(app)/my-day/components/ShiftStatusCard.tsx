@@ -2,6 +2,10 @@
 
 import React from "react";
 import type { ShiftRow } from "../../../../lib/supabase/shifts";
+import type {
+    ScheduledShiftExplanationRequirement,
+    ShiftScheduleAction,
+} from "../../../../lib/payroll/calculations";
 import { MR_THEME } from "../../../../lib/theme";
 
 type ShiftStatusCardProps = {
@@ -15,6 +19,14 @@ type ShiftStatusCardProps = {
     workedTodayLabel: string;
     shiftBusy: boolean;
     shiftMsg: string;
+    pendingTimingAction: {
+        action: ShiftScheduleAction;
+        requirement: ScheduledShiftExplanationRequirement;
+    } | null;
+    timingExplanation: string;
+    onTimingExplanationChange: (value: string) => void;
+    onConfirmTimingAction: () => void;
+    onCancelTimingAction: () => void;
     onCheckIn: () => void;
     onCheckOut: () => void;
     onViewWorkOrders: () => void;
@@ -31,6 +43,11 @@ export default function ShiftStatusCard({
     workedTodayLabel,
     shiftBusy,
     shiftMsg,
+    pendingTimingAction,
+    timingExplanation,
+    onTimingExplanationChange,
+    onConfirmTimingAction,
+    onCancelTimingAction,
     onCheckIn,
     onCheckOut,
     onViewWorkOrders,
@@ -132,18 +149,36 @@ export default function ShiftStatusCard({
                         <button
                             type="button"
                             onClick={onCheckOut}
-                            disabled={shiftBusy || loading}
+                            disabled={
+                                shiftBusy ||
+                                loading ||
+                                pendingTimingAction != null
+                            }
                             style={{
                                 ...secondaryButtonStyle,
                                 padding: compactDesktop ? "8px 12px" : secondaryButtonStyle.padding,
                                 border: `1.5px solid ${MR_THEME.colors.danger}`,
                                 background: "#ffffff",
                                 color: MR_THEME.colors.danger,
-                                opacity: shiftBusy || loading ? 0.7 : 1,
-                                cursor: shiftBusy || loading ? "not-allowed" : "pointer",
+                                opacity:
+                                    shiftBusy ||
+                                    loading ||
+                                    pendingTimingAction != null
+                                        ? 0.55
+                                        : 1,
+                                cursor:
+                                    shiftBusy ||
+                                    loading ||
+                                    pendingTimingAction != null
+                                        ? "not-allowed"
+                                        : "pointer",
                             }}
                         >
-                            {shiftBusy ? "Processing..." : "End shift"}
+                            {shiftBusy
+                                ? "Processing..."
+                                : pendingTimingAction
+                                  ? "Explanation required"
+                                  : "End shift"}
                         </button>
                     )}
 
@@ -159,6 +194,115 @@ export default function ShiftStatusCard({
                     </button>
                 </div>
             </div>
+
+            {pendingTimingAction ? (
+                <div
+                    style={{
+                        marginBottom: 14,
+                        padding: "14px",
+                        borderRadius: MR_THEME.radius.control,
+                        border: "1px solid #fbbf24",
+                        background: "#fffbeb",
+                    }}
+                >
+                    <div
+                        style={{
+                            fontSize: 14,
+                            fontWeight: 900,
+                            color: "#92400e",
+                            marginBottom: 6,
+                        }}
+                    >
+                        Explanation required
+                    </div>
+
+                    <div
+                        style={{
+                            fontSize: 13,
+                            color: "#78350f",
+                            lineHeight: 1.5,
+                            marginBottom: 10,
+                        }}
+                    >
+                        {pendingTimingAction.action === "check_in"
+                            ? "This check-in"
+                            : "This check-out"}{" "}
+                        is{" "}
+                        {Math.abs(
+                            pendingTimingAction.requirement
+                                .deviation_minutes ?? 0
+                        )}{" "}
+                        minutes{" "}
+                        {pendingTimingAction.requirement.direction}{" "}
+                        compared with the scheduled time of{" "}
+                        {pendingTimingAction.requirement
+                            .scheduled_time}.
+                    </div>
+
+                    <textarea
+                        value={timingExplanation}
+                        onChange={(event) =>
+                            onTimingExplanationChange(
+                                event.target.value
+                            )
+                        }
+                        rows={3}
+                        placeholder="Explain why the shift is starting or ending outside the scheduled window."
+                        style={{
+                            width: "100%",
+                            boxSizing: "border-box",
+                            padding: "10px 12px",
+                            borderRadius: MR_THEME.radius.control,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            font: "inherit",
+                            resize: "vertical",
+                            minHeight: 82,
+                        }}
+                    />
+
+                    <div
+                        style={{
+                            display: "flex",
+                            gap: 8,
+                            flexWrap: "wrap",
+                            marginTop: 10,
+                        }}
+                    >
+                        <button
+                            type="button"
+                            onClick={onConfirmTimingAction}
+                            disabled={
+                                shiftBusy ||
+                                !timingExplanation.trim()
+                            }
+                            style={{
+                                ...primaryButtonStyle,
+                                opacity:
+                                    shiftBusy ||
+                                    !timingExplanation.trim()
+                                        ? 0.6
+                                        : 1,
+                            }}
+                        >
+                            {shiftBusy
+                                ? "Processing..."
+                                : pendingTimingAction.action ===
+                                    "check_in"
+                                  ? "Start shift"
+                                  : "End shift"}
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={onCancelTimingAction}
+                            disabled={shiftBusy}
+                            style={secondaryButtonStyle}
+                        >
+                            Cancel
+                        </button>
+                    </div>
+                </div>
+            ) : null}
 
             {!loading && companyId && openShift ? (
                 <div

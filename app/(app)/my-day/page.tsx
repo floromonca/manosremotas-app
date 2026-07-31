@@ -12,7 +12,16 @@ import ShiftStatusCard from "./components/ShiftStatusCard";
 import CurrentWorkCard from "./components/CurrentWorkCard";
 import TodayAtAGlanceCard from "./components/TodayAtAGlanceCard";
 import RecentWorkOrdersCard from "./components/RecentWorkOrdersCard";
-
+import {
+    getMemberWorkSchedule,
+    type MemberWorkScheduleRow,
+} from "../../../lib/supabase/memberWorkSchedules";
+import {
+    getScheduledShiftExplanationRequirement,
+    type ScheduledShiftExplanationRequirement,
+    type ShiftScheduleAction,
+    type WorkTimeMode,
+} from "../../../lib/payroll/calculations";
 
 import {
     checkIn,
@@ -33,12 +42,22 @@ type WorkOrder = {
     assigned_to?: string | null;
 };
 
+type PendingShiftTimingAction = {
+    action: ShiftScheduleAction;
+    requirement: ScheduledShiftExplanationRequirement;
+};
+
 function MyDayContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const returnTo = searchParams.get("returnTo");
     const { user, authLoading } = useAuthState();
-    const { companyId, companyName, isLoadingCompany } = useActiveCompany();
+    const {
+        companyId,
+        companyName,
+        companyTimezone,
+        isLoadingCompany,
+    } = useActiveCompany();
 
     const [loading, setLoading] = useState(true);
     const [openShift, setOpenShift] = useState<ShiftRow | null>(null);
@@ -55,6 +74,13 @@ function MyDayContent() {
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
     const [workOrdersLoading, setWorkOrdersLoading] = useState(false);
     const [technicianDisplayName, setTechnicianDisplayName] = useState("");
+    const [workTimeMode, setWorkTimeMode] =
+        useState<WorkTimeMode>("scheduled");
+    const [scheduleRows, setScheduleRows] =
+        useState<MemberWorkScheduleRow[]>([]);
+    const [pendingTimingAction, setPendingTimingAction] =
+        useState<PendingShiftTimingAction | null>(null);
+    const [timingExplanation, setTimingExplanation] = useState("");
 
     useEffect(() => {
         setMounted(true);
@@ -91,6 +117,57 @@ function MyDayContent() {
             cancelled = true;
         };
     }, [user?.id, companyId]);
+
+    useEffect(() => {
+        if (!user?.id || !companyId) {
+            setWorkTimeMode("scheduled");
+            setScheduleRows([]);
+            return;
+        }
+
+        let cancelled = false;
+
+        (async () => {
+            try {
+                const [membershipResult, memberSchedule] =
+                    await Promise.all([
+                        supabase
+                            .from("company_members")
+                            .select("work_time_mode")
+                            .eq("company_id", companyId)
+                            .eq("user_id", user.id)
+                            .maybeSingle(),
+                        getMemberWorkSchedule(companyId, user.id),
+                    ]);
+
+                if (cancelled) return;
+
+                if (membershipResult.error) {
+                    throw membershipResult.error;
+                }
+
+                setWorkTimeMode(
+                    (membershipResult.data?.work_time_mode as
+                        | WorkTimeMode
+                        | null) ?? "scheduled"
+                );
+                setScheduleRows(memberSchedule);
+            } catch (error) {
+                if (cancelled) return;
+
+                console.warn(
+                    "Could not load employee work-time policy:",
+                    error
+                );
+                setWorkTimeMode("scheduled");
+                setScheduleRows([]);
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [companyId, user?.id]);
 
     useEffect(() => {
         const updateDensity = () => {
@@ -222,51 +299,206 @@ function MyDayContent() {
         user,
     ]);
 
-    const handleCheckIn = useCallback(async () => {
-        if (!companyId) return;
+    const buildTimingNote = useCallback(
+        (
+            action: ShiftScheduleAction,
+            requirement: ScheduledShiftExplanationRequirement,
+            explanation: string
+        ) => {
+            const actionLabel =
+                action === "check_in" ? "Check-in" : "Check-out";
+            const directionLabel =
+                requirement.direction === "early"
+                    ? "early"
+                    : requirement.direction === "late"
+                      ? "late"
+                      : "on time";
+            const deviation = Math.abs(
+                requirement.deviation_minutes ?? 0
+            );
 
-        setShiftBusy(true);
-        setShiftMsg("");
-        setErrorMsg("");
+            return `${actionLabel} schedule explanation: ${directionLabel} by ${deviation} minute${deviation === 1 ? "" : "s"}; scheduled ${requirement.scheduled_time ?? "time unavailable"}. ${explanation.trim()}`;
+        },
+        []
+    );
 
-        try {
-            const { data, error } = await checkIn(companyId);
-            if (error) throw error;
+    const performCheckIn = useCallback(
+        async (note?: string) => {
+            if (!companyId) return;
 
-            setOpenShift((data as ShiftRow) ?? null);
-            setShiftMsg("Shift started successfully.");
-            await refreshTodayShiftSummary(companyId);
+            setShiftBusy(true);
+            setShiftMsg("");
+            setErrorMsg("");
 
-            if (returnTo) {
-                router.replace(returnTo);
+            try {
+                const { data, error } = await checkIn(
+                    companyId,
+                    note
+                );
+                if (error) throw error;
+
+                setOpenShift((data as ShiftRow) ?? null);
+                setShiftMsg("Shift started successfully.");
+                setPendingTimingAction(null);
+                setTimingExplanation("");
+                await refreshTodayShiftSummary(companyId);
+
+                if (returnTo) {
+                    router.replace(returnTo);
+                }
+            } catch (e: any) {
+                setErrorMsg(e?.message ?? String(e));
+            } finally {
+                setShiftBusy(false);
             }
-        } catch (e: any) {
-            setErrorMsg(e?.message ?? String(e));
-        } finally {
-            setShiftBusy(false);
+        },
+        [
+            companyId,
+            refreshTodayShiftSummary,
+            returnTo,
+            router,
+        ]
+    );
+
+    const performCheckOut = useCallback(
+        async (note?: string) => {
+            if (!companyId || !openShift?.shift_id) return;
+
+            setShiftBusy(true);
+            setShiftMsg("");
+            setErrorMsg("");
+
+            try {
+                const nextNote = note
+                    ? [openShift.note?.trim(), note]
+                          .filter(Boolean)
+                          .join("\n")
+                    : undefined;
+
+                const { error } = await checkOut(
+                    openShift.shift_id,
+                    nextNote
+                );
+                if (error) throw error;
+
+                setShiftMsg("Shift ended successfully.");
+                setPendingTimingAction(null);
+                setTimingExplanation("");
+                await refreshShift(companyId);
+                await refreshTodayShiftSummary(companyId);
+            } catch (e: any) {
+                setErrorMsg(e?.message ?? String(e));
+            } finally {
+                setShiftBusy(false);
+            }
+        },
+        [
+            companyId,
+            openShift,
+            refreshShift,
+            refreshTodayShiftSummary,
+        ]
+    );
+
+    const handleCheckIn = useCallback(async () => {
+        const requirement =
+            getScheduledShiftExplanationRequirement({
+                action: "check_in",
+                actionAt: new Date(),
+                workTimeMode,
+                scheduleRows,
+                companyTimezone: companyTimezone ?? "UTC",
+            });
+
+        if (requirement.required) {
+            setPendingTimingAction({
+                action: "check_in",
+                requirement,
+            });
+            setTimingExplanation("");
+            setShiftMsg("");
+            setErrorMsg("");
+            return;
         }
-    }, [companyId, refreshTodayShiftSummary, returnTo, router]);
+
+        await performCheckIn();
+    }, [
+        companyTimezone,
+        performCheckIn,
+        scheduleRows,
+        workTimeMode,
+    ]);
 
     const handleCheckOut = useCallback(async () => {
-        if (!companyId || !openShift?.shift_id) return;
+        if (!openShift?.check_in_at) return;
 
-        setShiftBusy(true);
-        setShiftMsg("");
-        setErrorMsg("");
+        const requirement =
+            getScheduledShiftExplanationRequirement({
+                action: "check_out",
+                actionAt: new Date(),
+                shiftCheckInAt: openShift.check_in_at,
+                workTimeMode,
+                scheduleRows,
+                companyTimezone: companyTimezone ?? "UTC",
+            });
 
-        try {
-            const { error } = await checkOut(openShift.shift_id);
-            if (error) throw error;
-
-            setShiftMsg("Shift ended successfully.");
-            await refreshShift(companyId);
-            await refreshTodayShiftSummary(companyId);
-        } catch (e: any) {
-            setErrorMsg(e?.message ?? String(e));
-        } finally {
-            setShiftBusy(false);
+        if (requirement.required) {
+            setPendingTimingAction({
+                action: "check_out",
+                requirement,
+            });
+            setTimingExplanation("");
+            setShiftMsg("");
+            setErrorMsg("");
+            return;
         }
-    }, [companyId, openShift?.shift_id, refreshShift, refreshTodayShiftSummary]);
+
+        await performCheckOut();
+    }, [
+        companyTimezone,
+        openShift?.check_in_at,
+        performCheckOut,
+        scheduleRows,
+        workTimeMode,
+    ]);
+
+    const confirmTimingAction = useCallback(async () => {
+        if (!pendingTimingAction) return;
+
+        const explanation = timingExplanation.trim();
+
+        if (!explanation) {
+            setErrorMsg(
+                "Enter an explanation before continuing."
+            );
+            return;
+        }
+
+        const note = buildTimingNote(
+            pendingTimingAction.action,
+            pendingTimingAction.requirement,
+            explanation
+        );
+
+        if (pendingTimingAction.action === "check_in") {
+            await performCheckIn(note);
+            return;
+        }
+
+        await performCheckOut(note);
+    }, [
+        buildTimingNote,
+        pendingTimingAction,
+        performCheckIn,
+        performCheckOut,
+        timingExplanation,
+    ]);
+
+    const cancelTimingAction = useCallback(() => {
+        setPendingTimingAction(null);
+        setTimingExplanation("");
+        setErrorMsg("");
+    }, []);
 
     const myRows = useMemo(() => {
         const uid = user?.id ?? null;
@@ -417,6 +649,11 @@ function MyDayContent() {
                     workedTodayLabel={workedTodayLabel}
                     shiftBusy={shiftBusy}
                     shiftMsg={shiftMsg}
+                    pendingTimingAction={pendingTimingAction}
+                    timingExplanation={timingExplanation}
+                    onTimingExplanationChange={setTimingExplanation}
+                    onConfirmTimingAction={confirmTimingAction}
+                    onCancelTimingAction={cancelTimingAction}
                     onCheckIn={handleCheckIn}
                     onCheckOut={handleCheckOut}
                     onViewWorkOrders={() => router.push("/work-orders")}
