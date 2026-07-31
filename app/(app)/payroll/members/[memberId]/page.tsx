@@ -639,6 +639,7 @@ export default function PayrollMemberProfilePage() {
         user_id: member.user_id,
         full_name: member.full_name,
         role: member.role,
+        workTimeMode: member.work_time_mode,
         scheduleRows: schedule.map((row) => ({
           day_of_week: row.day_of_week,
           is_working_day: row.is_working_day,

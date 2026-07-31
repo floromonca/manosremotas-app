@@ -2,10 +2,11 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 
+import type { WorkTimeMode } from "@/lib/payroll/calculations";
 import { supabase } from "@/lib/supabaseClient";
 import { MR_THEME } from "@/lib/theme";
 
-export type WorkTimeMode = "scheduled" | "flexible_hourly";
+export type { WorkTimeMode };
 
 type MemberWorkTimeModeCardProps = {
   companyId: string;

@@ -20,6 +20,7 @@ import {
     type PayrollV1Flag,
     type PayrollV1Row,
     type PayrollV1Status,
+    type WorkTimeMode,
 } from "@/lib/payroll/calculations";
 import styles from "./payroll.module.css";
 
@@ -35,6 +36,7 @@ type MemberRow = {
     user_id: string;
     full_name: string | null;
     role: string | null;
+    work_time_mode: WorkTimeMode;
 };
 
 type PayRateRow = {
@@ -313,7 +315,7 @@ function PayrollPageContent() {
                 await Promise.all([
                     supabase
                         .from("company_members")
-                        .select("user_id, full_name, role")
+                        .select("user_id, full_name, role, work_time_mode")
                         .eq("company_id", companyId)
                         .eq("active", true)
                         .eq("include_in_employee_payments", true),
@@ -445,6 +447,7 @@ function PayrollPageContent() {
                         user_id: member.user_id,
                         full_name: member.full_name,
                         role: member.role,
+                        workTimeMode: member.work_time_mode,
                         scheduleRows:
                             schedulesByUser.get(member.user_id) ?? [],
                         shifts: shiftsByUser.get(member.user_id) ?? [],

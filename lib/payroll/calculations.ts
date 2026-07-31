@@ -1,5 +1,7 @@
 import { getCompanyDateRangeBounds } from "../companyTime";
 
+export type WorkTimeMode = "scheduled" | "flexible_hourly";
+
 export type PayrollV1Status =
   | "Ready"
   | "Needs Review"
@@ -39,6 +41,7 @@ export type PayrollV1Row = {
   user_id: string;
   full_name: string | null;
   role: string | null;
+  work_time_mode: WorkTimeMode;
   scheduled_hours: number;
   worked_hours: number;
   difference_hours: number;
@@ -53,6 +56,7 @@ export type PayrollV1RowInput = {
   user_id: string;
   full_name: string | null;
   role: string | null;
+  workTimeMode: WorkTimeMode;
   scheduleRows: PayrollScheduleInput[];
   shifts: PayrollShiftInput[];
   rate: PayrollRateInput | null;
@@ -66,6 +70,7 @@ type PayrollFlagInput = {
   workedHours: number;
   hasRate: boolean;
   hasSchedule: boolean;
+  requiresSchedule: boolean;
   hasOpenShift: boolean;
   hasLongShift: boolean;
 };
@@ -248,6 +253,9 @@ export function getPayrollFlags(input: PayrollFlagInput) {
   const workedHours = roundToTwo(input.workedHours);
 
   if (!input.hasRate) flags.push("Missing rate");
+  if (input.requiresSchedule && !input.hasSchedule) {
+    flags.push("Missing schedule");
+  }
   if (input.hasOpenShift) flags.push("Open shift");
   if (input.hasLongShift) flags.push("Long shift");
   if (workedHours === 0 && !input.hasOpenShift && !input.hasLongShift) {
@@ -255,6 +263,7 @@ export function getPayrollFlags(input: PayrollFlagInput) {
   }
 
   if (
+    input.requiresSchedule &&
     input.hasSchedule &&
     !input.hasOpenShift &&
     !input.hasLongShift &&
@@ -264,6 +273,7 @@ export function getPayrollFlags(input: PayrollFlagInput) {
   }
 
   if (
+    input.requiresSchedule &&
     input.hasSchedule &&
     !input.hasOpenShift &&
     !input.hasLongShift &&
@@ -280,6 +290,7 @@ export function getPayrollStatus(
   workedHours: number
 ): PayrollV1Status {
   if (flags.includes("Missing rate")) return "Missing Rate";
+  if (flags.includes("Missing schedule")) return "Missing Schedule";
   if (flags.includes("Open shift")) return "Open Shift";
   if (flags.includes("Long shift")) return "Needs Review";
   if (workedHours === 0) return "No Activity";
@@ -294,11 +305,14 @@ export function getPayrollStatus(
 }
 
 export function buildPayrollV1Row(input: PayrollV1RowInput): PayrollV1Row {
-  const scheduledHours = calculateScheduledHoursForRange(
-    input.scheduleRows,
-    input.startDate,
-    input.endDate
-  );
+  const requiresSchedule = input.workTimeMode === "scheduled";
+  const scheduledHours = requiresSchedule
+    ? calculateScheduledHoursForRange(
+        input.scheduleRows,
+        input.startDate,
+        input.endDate
+      )
+    : 0;
   const workedHours = calculateWorkedHoursFromShifts(
     input.shifts,
     input.startDate,
@@ -315,6 +329,7 @@ export function buildPayrollV1Row(input: PayrollV1RowInput): PayrollV1Row {
     workedHours,
     hasRate,
     hasSchedule,
+    requiresSchedule,
     hasOpenShift: openShift,
     hasLongShift: longShift,
   });
@@ -323,9 +338,12 @@ export function buildPayrollV1Row(input: PayrollV1RowInput): PayrollV1Row {
     user_id: input.user_id,
     full_name: input.full_name,
     role: input.role,
+    work_time_mode: input.workTimeMode,
     scheduled_hours: scheduledHours,
     worked_hours: workedHours,
-    difference_hours: roundToTwo(workedHours - scheduledHours),
+    difference_hours: requiresSchedule
+      ? roundToTwo(workedHours - scheduledHours)
+      : 0,
     hourly_rate: hourlyRate,
     currency_code: input.rate?.currency_code ?? DEFAULT_CURRENCY_CODE,
     estimated_pay: calculateEstimatedPay(workedHours, hourlyRate),
