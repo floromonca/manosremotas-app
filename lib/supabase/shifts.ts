@@ -320,17 +320,19 @@ export async function checkIn(companyId: string, note?: string) {
 
   const { data: existing, error: existingErr } = await supabase
     .from("shifts")
-    .select("shift_id")
-    .eq("company_id", companyId)
+    .select("shift_id, company_id")
     .eq("user_id", uid)
     .is("check_out_at", null)
+    .limit(1)
     .maybeSingle();
 
   if (existingErr) throw existingErr;
 
   if (existing) {
     throw new Error(
-      "Ya tienes una jornada activa. Debes hacer check-out primero."
+      existing.company_id === companyId
+        ? "You already have an active shift. End it before starting another one."
+        : "You already have an active shift in another company. End it before starting a new shift."
     );
   }
 
