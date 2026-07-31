@@ -659,6 +659,7 @@ export default function PayrollMemberProfilePage() {
         },
         startDate,
         endDate,
+        companyTimezone,
       });
 
       setPaymentSummary(nextSummary);

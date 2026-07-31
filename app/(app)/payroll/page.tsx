@@ -455,6 +455,7 @@ function PayrollPageContent() {
                         },
                         startDate,
                         endDate,
+                        companyTimezone,
                     });
 
                     return {

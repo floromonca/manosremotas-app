@@ -1,3 +1,5 @@
+import { getCompanyDateRangeBounds } from "../companyTime";
+
 export type PayrollV1Status =
   | "Ready"
   | "Needs Review"
@@ -56,6 +58,7 @@ export type PayrollV1RowInput = {
   rate: PayrollRateInput | null;
   startDate: string;
   endDate: string;
+  companyTimezone: string;
 };
 
 type PayrollFlagInput = {
@@ -144,18 +147,6 @@ function getScheduleHoursForDay(schedule: PayrollScheduleInput) {
   return scheduledMinutes / 60;
 }
 
-function getRangeBounds(startDate: string, endDate: string) {
-  const start = parseDateOnly(startDate);
-  const end = parseDateOnly(endDate);
-
-  if (!start || !end || end < start) return null;
-
-  return {
-    startMs: start.getTime(),
-    endMs: addUtcDays(end, 1).getTime(),
-  };
-}
-
 export function calculateScheduledHoursForRange(
   scheduleRows: PayrollScheduleInput[],
   startDate: string,
@@ -184,10 +175,18 @@ export function calculateScheduledHoursForRange(
 export function calculateWorkedHoursFromShifts(
   shifts: PayrollShiftInput[],
   startDate: string,
-  endDate: string
+  endDate: string,
+  companyTimezone: string
 ) {
-  const bounds = getRangeBounds(startDate, endDate);
-  if (!bounds || shifts.length === 0) return 0;
+  if (shifts.length === 0) return 0;
+
+  const bounds = getCompanyDateRangeBounds(
+    startDate,
+    endDate,
+    companyTimezone
+  );
+  const rangeStartMs = bounds.start.getTime();
+  const rangeEndMs = bounds.endExclusive.getTime();
 
   const totalMs = shifts.reduce((sum, shift) => {
     if (!shift.check_in_at || !shift.check_out_at) return sum;
@@ -204,8 +203,8 @@ export function calculateWorkedHoursFromShifts(
       return sum;
     }
 
-    const boundedStart = Math.max(rawStart, bounds.startMs);
-    const boundedEnd = Math.min(rawEnd, bounds.endMs);
+    const boundedStart = Math.max(rawStart, rangeStartMs);
+    const boundedEnd = Math.min(rawEnd, rangeEndMs);
 
     if (boundedEnd <= boundedStart) return sum;
 
@@ -303,7 +302,8 @@ export function buildPayrollV1Row(input: PayrollV1RowInput): PayrollV1Row {
   const workedHours = calculateWorkedHoursFromShifts(
     input.shifts,
     input.startDate,
-    input.endDate
+    input.endDate,
+    input.companyTimezone
   );
   const openShift = hasOpenShift(input.shifts);
   const longShift = hasLongShift(input.shifts);
