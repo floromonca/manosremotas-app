@@ -1,4 +1,8 @@
-import { getCompanyDateRangeBounds } from "../companyTime";
+import {
+  formatInCompanyTimeZone,
+  getCompanyDateRangeBounds,
+  zonedLocalDateTimeToUtc,
+} from "../companyTime";
 
 export type WorkTimeMode = "scheduled" | "flexible_hourly";
 
@@ -16,6 +20,7 @@ export type PayrollV1Flag =
   | "Open shift"
   | "Over scheduled hours"
   | "Under scheduled hours"
+  | "Extra time pending review"
   | "Long shift"
   | "No shifts";
 
@@ -44,6 +49,10 @@ export type PayrollV1Row = {
   work_time_mode: WorkTimeMode;
   scheduled_hours: number;
   worked_hours: number;
+  standard_payable_hours: number;
+  extra_hours: number;
+  unpaid_break_hours: number;
+  shifts_with_extra_time: number;
   difference_hours: number;
   hourly_rate: number | null;
   currency_code: string;
@@ -73,6 +82,7 @@ type PayrollFlagInput = {
   requiresSchedule: boolean;
   hasOpenShift: boolean;
   hasLongShift: boolean;
+  hasExtraTime: boolean;
 };
 
 const DEFAULT_CURRENCY_CODE = "CAD";
@@ -177,6 +187,311 @@ export function calculateScheduledHoursForRange(
   return roundToTwo(totalHours);
 }
 
+export type ScheduledShiftBreakdown = {
+  recorded_hours: number;
+  standard_hours: number;
+  extra_hours: number;
+  unpaid_break_hours: number;
+  has_schedule: boolean;
+};
+
+export function calculateScheduledShiftBreakdown(
+  shift: PayrollShiftInput,
+  scheduleRows: PayrollScheduleInput[],
+  companyTimezone: string
+): ScheduledShiftBreakdown {
+  const emptyResult = {
+    recorded_hours: 0,
+    standard_hours: 0,
+    extra_hours: 0,
+    unpaid_break_hours: 0,
+    has_schedule: false,
+  };
+
+  if (!shift.check_in_at || !shift.check_out_at) {
+    const localDay = shift.check_in_at
+      ? Number(
+          formatInCompanyTimeZone(
+            shift.check_in_at,
+            companyTimezone,
+            "i"
+          )
+        ) % 7
+      : null;
+
+    return {
+      ...emptyResult,
+      has_schedule:
+        localDay != null &&
+        scheduleRows.some(
+          (row) =>
+            row.day_of_week === localDay &&
+            row.is_working_day
+        ),
+    };
+  }
+
+  const shiftStart = new Date(shift.check_in_at);
+  const shiftEnd = new Date(shift.check_out_at);
+
+  if (
+    Number.isNaN(shiftStart.getTime()) ||
+    Number.isNaN(shiftEnd.getTime()) ||
+    shiftEnd <= shiftStart
+  ) {
+    return emptyResult;
+  }
+
+  const recordedHours =
+    (shiftEnd.getTime() - shiftStart.getTime()) /
+    1000 /
+    60 /
+    60;
+
+  if (recordedHours >= MAX_PAYABLE_SHIFT_HOURS) {
+    return emptyResult;
+  }
+
+  const localDate = formatInCompanyTimeZone(
+    shiftStart,
+    companyTimezone,
+    "yyyy-MM-dd"
+  );
+
+  const localDay =
+    Number(
+      formatInCompanyTimeZone(
+        shiftStart,
+        companyTimezone,
+        "i"
+      )
+    ) % 7;
+
+  const schedule = scheduleRows.find(
+    (row) =>
+      row.day_of_week === localDay &&
+      row.is_working_day
+  );
+
+  if (!schedule?.start_time || !schedule.end_time) {
+    return {
+      recorded_hours: roundToTwo(recordedHours),
+      standard_hours: 0,
+      extra_hours: roundToTwo(recordedHours),
+      unpaid_break_hours: 0,
+      has_schedule: false,
+    };
+  }
+
+  const scheduleStart = zonedLocalDateTimeToUtc(
+    localDate,
+    schedule.start_time,
+    companyTimezone
+  );
+  const scheduleEnd = zonedLocalDateTimeToUtc(
+    localDate,
+    schedule.end_time,
+    companyTimezone
+  );
+
+  if (scheduleEnd <= scheduleStart) {
+    return {
+      recorded_hours: roundToTwo(recordedHours),
+      standard_hours: 0,
+      extra_hours: roundToTwo(recordedHours),
+      unpaid_break_hours: 0,
+      has_schedule: true,
+    };
+  }
+
+  const overlapStart = Math.max(
+    shiftStart.getTime(),
+    scheduleStart.getTime()
+  );
+  const overlapEnd = Math.min(
+    shiftEnd.getTime(),
+    scheduleEnd.getTime()
+  );
+
+  const overlapHours =
+    overlapEnd > overlapStart
+      ? (overlapEnd - overlapStart) / 1000 / 60 / 60
+      : 0;
+
+  const unpaidBreakHours = Math.min(
+    overlapHours,
+    Math.max(0, schedule.unpaid_break_minutes ?? 0) / 60
+  );
+
+  const standardHours = Math.max(
+    0,
+    overlapHours - unpaidBreakHours
+  );
+
+  const outsideScheduleHours = Math.max(
+    0,
+    recordedHours - overlapHours
+  );
+
+  return {
+    recorded_hours: roundToTwo(recordedHours),
+    standard_hours: roundToTwo(standardHours),
+    extra_hours: roundToTwo(outsideScheduleHours),
+    unpaid_break_hours: roundToTwo(unpaidBreakHours),
+    has_schedule: true,
+  };
+}
+
+export type DirectShiftApprovalInput = {
+  workTimeMode: WorkTimeMode;
+  shift: PayrollShiftInput;
+  scheduleRows: PayrollScheduleInput[];
+  companyTimezone: string;
+};
+
+export function canApproveRecordedShiftDirectly({
+  workTimeMode,
+  shift,
+  scheduleRows,
+  companyTimezone,
+}: DirectShiftApprovalInput) {
+  if (!shift.check_in_at || !shift.check_out_at) {
+    return false;
+  }
+
+  const shiftStart = new Date(shift.check_in_at);
+  const shiftEnd = new Date(shift.check_out_at);
+
+  if (
+    Number.isNaN(shiftStart.getTime()) ||
+    Number.isNaN(shiftEnd.getTime()) ||
+    shiftEnd <= shiftStart
+  ) {
+    return false;
+  }
+
+  const recordedHours =
+    (shiftEnd.getTime() - shiftStart.getTime()) /
+    1000 /
+    60 /
+    60;
+
+  if (
+    recordedHours <= 0 ||
+    recordedHours >= MAX_PAYABLE_SHIFT_HOURS
+  ) {
+    return false;
+  }
+
+  if (workTimeMode === "flexible_hourly") {
+    return true;
+  }
+
+  const breakdown = calculateScheduledShiftBreakdown(
+    shift,
+    scheduleRows,
+    companyTimezone
+  );
+
+  return (
+    breakdown.has_schedule &&
+    breakdown.recorded_hours > 0 &&
+    breakdown.extra_hours === 0 &&
+    breakdown.unpaid_break_hours === 0 &&
+    breakdown.standard_hours === breakdown.recorded_hours
+  );
+}
+
+export type ScheduledHoursFromShifts = {
+  recorded_hours: number;
+  standard_hours: number;
+  extra_hours: number;
+  unpaid_break_hours: number;
+  shifts_with_extra_time: number;
+};
+
+export function calculateScheduledHoursFromShifts(
+  shifts: PayrollShiftInput[],
+  scheduleRows: PayrollScheduleInput[],
+  startDate: string,
+  endDate: string,
+  companyTimezone: string
+): ScheduledHoursFromShifts {
+  const bounds = getCompanyDateRangeBounds(
+    startDate,
+    endDate,
+    companyTimezone
+  );
+
+  const totals = shifts.reduce(
+    (current, shift) => {
+      if (!shift.check_in_at || !shift.check_out_at) {
+        return current;
+      }
+
+      const rawStart = new Date(shift.check_in_at);
+      const rawEnd = new Date(shift.check_out_at);
+
+      if (
+        Number.isNaN(rawStart.getTime()) ||
+        Number.isNaN(rawEnd.getTime()) ||
+        rawEnd <= rawStart
+      ) {
+        return current;
+      }
+
+      const boundedStart = new Date(
+        Math.max(rawStart.getTime(), bounds.start.getTime())
+      );
+      const boundedEnd = new Date(
+        Math.min(
+          rawEnd.getTime(),
+          bounds.endExclusive.getTime()
+        )
+      );
+
+      if (boundedEnd <= boundedStart) {
+        return current;
+      }
+
+      const breakdown = calculateScheduledShiftBreakdown(
+        {
+          check_in_at: boundedStart.toISOString(),
+          check_out_at: boundedEnd.toISOString(),
+        },
+        scheduleRows,
+        companyTimezone
+      );
+
+      current.recorded_hours += breakdown.recorded_hours;
+      current.standard_hours += breakdown.standard_hours;
+      current.extra_hours += breakdown.extra_hours;
+      current.unpaid_break_hours += breakdown.unpaid_break_hours;
+
+      if (breakdown.extra_hours > 0) {
+        current.shifts_with_extra_time += 1;
+      }
+
+      return current;
+    },
+    {
+      recorded_hours: 0,
+      standard_hours: 0,
+      extra_hours: 0,
+      unpaid_break_hours: 0,
+      shifts_with_extra_time: 0,
+    }
+  );
+
+  return {
+    recorded_hours: roundToTwo(totals.recorded_hours),
+    standard_hours: roundToTwo(totals.standard_hours),
+    extra_hours: roundToTwo(totals.extra_hours),
+    unpaid_break_hours: roundToTwo(totals.unpaid_break_hours),
+    shifts_with_extra_time: totals.shifts_with_extra_time,
+  };
+}
+
 export function calculateWorkedHoursFromShifts(
   shifts: PayrollShiftInput[],
   startDate: string,
@@ -258,6 +573,9 @@ export function getPayrollFlags(input: PayrollFlagInput) {
   }
   if (input.hasOpenShift) flags.push("Open shift");
   if (input.hasLongShift) flags.push("Long shift");
+  if (input.requiresSchedule && input.hasExtraTime) {
+    flags.push("Extra time pending review");
+  }
   if (workedHours === 0 && !input.hasOpenShift && !input.hasLongShift) {
     flags.push("No shifts");
   }
@@ -296,7 +614,8 @@ export function getPayrollStatus(
   if (workedHours === 0) return "No Activity";
   if (
     flags.includes("Over scheduled hours") ||
-    flags.includes("Under scheduled hours")
+    flags.includes("Under scheduled hours") ||
+    flags.includes("Extra time pending review")
   ) {
     return "Needs Review";
   }
@@ -319,6 +638,33 @@ export function buildPayrollV1Row(input: PayrollV1RowInput): PayrollV1Row {
     input.endDate,
     input.companyTimezone
   );
+
+  const scheduledShiftTotals = requiresSchedule
+    ? calculateScheduledHoursFromShifts(
+        input.shifts,
+        input.scheduleRows,
+        input.startDate,
+        input.endDate,
+        input.companyTimezone
+      )
+    : null;
+
+  const standardPayableHours = requiresSchedule
+    ? scheduledShiftTotals?.standard_hours ?? 0
+    : workedHours;
+
+  const extraHours = requiresSchedule
+    ? scheduledShiftTotals?.extra_hours ?? 0
+    : 0;
+
+  const unpaidBreakHours = requiresSchedule
+    ? scheduledShiftTotals?.unpaid_break_hours ?? 0
+    : 0;
+
+  const shiftsWithExtraTime = requiresSchedule
+    ? scheduledShiftTotals?.shifts_with_extra_time ?? 0
+    : 0;
+
   const openShift = hasOpenShift(input.shifts);
   const longShift = hasLongShift(input.shifts);
   const hourlyRate = input.rate?.hourly_rate ?? null;
@@ -332,6 +678,7 @@ export function buildPayrollV1Row(input: PayrollV1RowInput): PayrollV1Row {
     requiresSchedule,
     hasOpenShift: openShift,
     hasLongShift: longShift,
+    hasExtraTime: extraHours > 0,
   });
 
   return {
@@ -341,12 +688,19 @@ export function buildPayrollV1Row(input: PayrollV1RowInput): PayrollV1Row {
     work_time_mode: input.workTimeMode,
     scheduled_hours: scheduledHours,
     worked_hours: workedHours,
+    standard_payable_hours: standardPayableHours,
+    extra_hours: extraHours,
+    unpaid_break_hours: unpaidBreakHours,
+    shifts_with_extra_time: shiftsWithExtraTime,
     difference_hours: requiresSchedule
       ? roundToTwo(workedHours - scheduledHours)
       : 0,
     hourly_rate: hourlyRate,
     currency_code: input.rate?.currency_code ?? DEFAULT_CURRENCY_CODE,
-    estimated_pay: calculateEstimatedPay(workedHours, hourlyRate),
+    estimated_pay: calculateEstimatedPay(
+      standardPayableHours,
+      hourlyRate
+    ),
     flags,
     status: getPayrollStatus(flags, workedHours),
   };

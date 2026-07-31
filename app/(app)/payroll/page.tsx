@@ -209,8 +209,19 @@ function payrollFlagsFor(row: PayrollV1Row): PayrollFlag[] {
 function payrollFlagTone(flag: PayrollV1Flag): PayrollFlag["tone"] {
     if (flag === "Open shift") return "info";
     if (flag === "Long shift") return "danger";
-    if (flag === "Missing rate" || flag === "Missing schedule") return "warning";
-    if (flag === "Over scheduled hours" || flag === "Under scheduled hours") return "warning";
+    if (
+        flag === "Missing rate" ||
+        flag === "Missing schedule" ||
+        flag === "Extra time pending review"
+    ) {
+        return "warning";
+    }
+    if (
+        flag === "Over scheduled hours" ||
+        flag === "Under scheduled hours"
+    ) {
+        return "warning";
+    }
     return "neutral";
 }
 
@@ -527,14 +538,24 @@ function PayrollPageContent() {
             (acc, row) => {
                 acc.scheduled += Number(row.scheduled_hours ?? 0);
                 acc.worked += Number(row.worked_hours ?? 0);
+                acc.standardPayable += Number(
+                    row.standard_payable_hours ?? 0
+                );
+                acc.extra += Number(row.extra_hours ?? 0);
+                acc.unpaidBreaks += Number(
+                    row.unpaid_break_hours ?? 0
+                );
                 acc.difference += Number(row.difference_hours ?? 0);
-                acc.pay += row.estimated_pay == null ? 0 : Number(row.estimated_pay ?? 0);
+                acc.pay += row.estimated_pay == null
+                    ? 0
+                    : Number(row.estimated_pay ?? 0);
                 if (row.flags.includes("Missing rate")) acc.missingRates += 1;
                 if (row.flags.includes("Open shift")) acc.openShifts += 1;
                 if (
                     row.status === "Needs Review" ||
                     row.status === "Open Shift" ||
-                    row.status === "Missing Rate"
+                    row.status === "Missing Rate" ||
+                    row.status === "Missing Schedule"
                 ) {
                     acc.needsReview += 1;
                 }
@@ -543,6 +564,9 @@ function PayrollPageContent() {
             {
                 scheduled: 0,
                 worked: 0,
+                standardPayable: 0,
+                extra: 0,
+                unpaidBreaks: 0,
                 difference: 0,
                 pay: 0,
                 missingRates: 0,
@@ -558,8 +582,12 @@ function PayrollPageContent() {
         const headers = [
             "Employee",
             "Role",
+            "Work Time Mode",
             "Scheduled Hours",
             "Recorded Hours",
+            "Standard Payable Hours",
+            "Extra Hours Pending Review",
+            "Unpaid Break Hours",
             "Difference Hours",
             "Hourly Rate",
             "Currency",
@@ -572,8 +600,14 @@ function PayrollPageContent() {
             return [
                 row.full_name?.trim() || "Unnamed member",
                 humanRole(row.role),
+                row.work_time_mode === "scheduled"
+                    ? "Scheduled"
+                    : "Flexible hourly",
                 Number(row.scheduled_hours ?? 0).toFixed(2),
                 Number(row.worked_hours ?? 0).toFixed(2),
+                Number(row.standard_payable_hours ?? 0).toFixed(2),
+                Number(row.extra_hours ?? 0).toFixed(2),
+                Number(row.unpaid_break_hours ?? 0).toFixed(2),
                 Number(row.difference_hours ?? 0).toFixed(2),
                 row.hourly_rate != null ? Number(row.hourly_rate).toFixed(2) : "Rate not set",
                 row.currency_code,
@@ -716,9 +750,21 @@ function PayrollPageContent() {
             </div>
 
             <section style={statsGridStyle}>
-                <StatCard label="Estimated payment" value={formatMoney(totals.pay, "CAD")} detail="Based on recorded hours and rates" />
-                <StatCard label="Recorded hours" value={formatHours(totals.worked)} detail={`Scheduled: ${formatHours(totals.scheduled)}`} />
-                <StatCard label="Needs attention" value={String(totals.needsReview)} detail={`${totals.missingRates} missing rates`} />
+                <StatCard
+                    label="Estimated payment"
+                    value={formatMoney(totals.pay, "CAD")}
+                    detail="Based on standard payable hours and flexible recorded time"
+                />
+                <StatCard
+                    label="Standard payable"
+                    value={formatHours(totals.standardPayable)}
+                    detail={`Recorded: ${formatHours(totals.worked)} · Scheduled: ${formatHours(totals.scheduled)}`}
+                />
+                <StatCard
+                    label="Needs attention"
+                    value={String(totals.needsReview)}
+                    detail={`${formatHours(totals.extra)} extra pending · ${totals.missingRates} missing rates`}
+                />
                 <StatCard label="Open shifts" value={String(totals.openShifts)} detail="May affect totals" />
             </section>
 
@@ -749,7 +795,8 @@ function PayrollPageContent() {
                                     <th style={thStyle}>Role</th>
                                     <th style={thStyleRight}>Scheduled</th>
                                     <th style={thStyleRight}>Recorded</th>
-                                    <th style={thStyleRight}>Variance</th>
+                                    <th style={thStyleRight}>Payable</th>
+                                    <th style={thStyleRight}>Extra</th>
                                     <th style={thStyleRight}>Rate</th>
                                     <th style={thStyleRight}>Est. Payment</th>
                                     <th style={thStyle}>Issues</th>
@@ -777,9 +824,32 @@ function PayrollPageContent() {
                                             <td style={tdStyle}>
                                                 <span style={roleBadgeStyle}>{humanRole(row.role)}</span>
                                             </td>
-                                            <td style={tdStyleNumeric}>{formatHours(row.scheduled_hours)}</td>
-                                            <td style={tdStyleNumeric}>{formatHours(row.worked_hours)}</td>
-                                            <td style={tdStyleNumeric}>{formatHours(row.difference_hours)}</td>
+                                            <td style={tdStyleNumeric}>
+                                                {row.work_time_mode === "scheduled"
+                                                    ? formatHours(row.scheduled_hours)
+                                                    : "Flexible"}
+                                            </td>
+                                            <td style={tdStyleNumeric}>
+                                                {formatHours(row.worked_hours)}
+                                            </td>
+                                            <td style={tdStyleNumeric}>
+                                                {formatHours(row.standard_payable_hours)}
+                                            </td>
+                                            <td
+                                                style={{
+                                                    ...tdStyleNumeric,
+                                                    color:
+                                                        row.extra_hours > 0
+                                                            ? "#92400e"
+                                                            : undefined,
+                                                    fontWeight:
+                                                        row.extra_hours > 0
+                                                            ? 800
+                                                            : undefined,
+                                                }}
+                                            >
+                                                {formatHours(row.extra_hours)}
+                                            </td>
                                             <td style={tdStyleNumeric}>
                                                 {row.hourly_rate == null ? (
                                                     <span style={warningBadgeStyle}>Rate not set</span>
@@ -882,9 +952,28 @@ function PayrollPageContent() {
                                     </div>
 
                                     <div style={mobileMetricGridStyle}>
-                                        <MobileMetric label="Scheduled Hours" value={formatHours(row.scheduled_hours)} />
-                                        <MobileMetric label="Recorded Hours" value={formatHours(row.worked_hours)} />
-                                        <MobileMetric label="Variance" value={formatHours(row.difference_hours)} />
+                                        <MobileMetric
+                                            label="Scheduled"
+                                            value={
+                                                row.work_time_mode === "scheduled"
+                                                    ? formatHours(row.scheduled_hours)
+                                                    : "Flexible"
+                                            }
+                                        />
+                                        <MobileMetric
+                                            label="Recorded"
+                                            value={formatHours(row.worked_hours)}
+                                        />
+                                        <MobileMetric
+                                            label="Payable"
+                                            value={formatHours(
+                                                row.standard_payable_hours
+                                            )}
+                                        />
+                                        <MobileMetric
+                                            label="Extra pending"
+                                            value={formatHours(row.extra_hours)}
+                                        />
                                         <MobileMetric
                                             label="Rate"
                                             value={row.hourly_rate == null ? "Not set" : formatMoney(row.hourly_rate, row.currency_code)}

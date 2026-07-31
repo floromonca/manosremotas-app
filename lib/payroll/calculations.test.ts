@@ -151,3 +151,428 @@ describe("buildPayrollV1Row work time modes", () => {
     expect(row.status).toBe("Ready");
   });
 });
+
+describe("calculateScheduledShiftBreakdown", () => {
+  const mondaySchedule = [
+    {
+      day_of_week: 1,
+      is_working_day: true,
+      start_time: "08:00",
+      end_time: "16:00",
+      unpaid_break_minutes: 0,
+    },
+  ];
+
+  it("classifies a shift fully inside the scheduled window as standard time", async () => {
+    const { calculateScheduledShiftBreakdown } = await import("./calculations");
+
+    const result = calculateScheduledShiftBreakdown(
+      {
+        check_in_at: "2026-07-27T13:00:00.000Z",
+        check_out_at: "2026-07-27T19:00:00.000Z",
+      },
+      mondaySchedule,
+      "America/Toronto"
+    );
+
+    expect(result).toEqual({
+      recorded_hours: 6,
+      standard_hours: 6,
+      extra_hours: 0,
+      unpaid_break_hours: 0,
+      has_schedule: true,
+    });
+  });
+
+  it("separates time before and after the scheduled window", async () => {
+    const { calculateScheduledShiftBreakdown } = await import("./calculations");
+
+    const result = calculateScheduledShiftBreakdown(
+      {
+        check_in_at: "2026-07-27T11:00:00.000Z",
+        check_out_at: "2026-07-27T21:00:00.000Z",
+      },
+      mondaySchedule,
+      "America/Toronto"
+    );
+
+    expect(result).toEqual({
+      recorded_hours: 10,
+      standard_hours: 8,
+      extra_hours: 2,
+      unpaid_break_hours: 0,
+      has_schedule: true,
+    });
+  });
+
+  it("keeps all recorded time as extra when the day is not scheduled", async () => {
+    const { calculateScheduledShiftBreakdown } = await import("./calculations");
+
+    const result = calculateScheduledShiftBreakdown(
+      {
+        check_in_at: "2026-07-28T13:00:00.000Z",
+        check_out_at: "2026-07-28T17:00:00.000Z",
+      },
+      mondaySchedule,
+      "America/Toronto"
+    );
+
+    expect(result).toEqual({
+      recorded_hours: 4,
+      standard_hours: 0,
+      extra_hours: 4,
+      unpaid_break_hours: 0,
+      has_schedule: false,
+    });
+  });
+
+  it("deducts the configured unpaid break from standard payable time", async () => {
+    const { calculateScheduledShiftBreakdown } = await import("./calculations");
+
+    const result = calculateScheduledShiftBreakdown(
+      {
+        check_in_at: "2026-07-27T12:00:00.000Z",
+        check_out_at: "2026-07-27T20:00:00.000Z",
+      },
+      [
+        {
+          ...mondaySchedule[0],
+          unpaid_break_minutes: 30,
+        },
+      ],
+      "America/Toronto"
+    );
+
+    expect(result).toEqual({
+      recorded_hours: 8,
+      standard_hours: 7.5,
+      extra_hours: 0,
+      unpaid_break_hours: 0.5,
+      has_schedule: true,
+    });
+  });
+
+  it("returns zero hours for an open shift", async () => {
+    const { calculateScheduledShiftBreakdown } = await import("./calculations");
+
+    const result = calculateScheduledShiftBreakdown(
+      {
+        check_in_at: "2026-07-27T13:00:00.000Z",
+        check_out_at: null,
+      },
+      mondaySchedule,
+      "America/Toronto"
+    );
+
+    expect(result).toEqual({
+      recorded_hours: 0,
+      standard_hours: 0,
+      extra_hours: 0,
+      unpaid_break_hours: 0,
+      has_schedule: true,
+    });
+  });
+});
+
+describe("calculateScheduledHoursFromShifts", () => {
+  const weeklySchedule = [
+    {
+      day_of_week: 1,
+      is_working_day: true,
+      start_time: "08:00",
+      end_time: "16:00",
+      unpaid_break_minutes: 30,
+    },
+    {
+      day_of_week: 2,
+      is_working_day: true,
+      start_time: "08:00",
+      end_time: "16:00",
+      unpaid_break_minutes: 30,
+    },
+  ];
+
+  it("accumulates standard, extra, recorded, and unpaid break hours", async () => {
+    const { calculateScheduledHoursFromShifts } = await import("./calculations");
+
+    const result = calculateScheduledHoursFromShifts(
+      [
+        {
+          check_in_at: "2026-07-27T12:00:00.000Z",
+          check_out_at: "2026-07-27T20:00:00.000Z",
+        },
+        {
+          check_in_at: "2026-07-28T11:00:00.000Z",
+          check_out_at: "2026-07-28T21:00:00.000Z",
+        },
+      ],
+      weeklySchedule,
+      "2026-07-27",
+      "2026-07-28",
+      "America/Toronto"
+    );
+
+    expect(result).toEqual({
+      recorded_hours: 18,
+      standard_hours: 15,
+      extra_hours: 2,
+      unpaid_break_hours: 1,
+      shifts_with_extra_time: 1,
+    });
+  });
+
+
+
+  it("counts only the portion inside the selected payment period", async () => {
+    const { calculateScheduledHoursFromShifts } = await import("./calculations");
+
+    const result = calculateScheduledHoursFromShifts(
+      [
+        {
+          check_in_at: "2026-07-27T03:00:00.000Z",
+          check_out_at: "2026-07-27T06:00:00.000Z",
+        },
+      ],
+      [
+        {
+          day_of_week: 1,
+          is_working_day: true,
+          start_time: "00:00",
+          end_time: "08:00",
+          unpaid_break_minutes: 0,
+        },
+      ],
+      "2026-07-27",
+      "2026-07-27",
+      "America/Toronto"
+    );
+
+    expect(result).toEqual({
+      recorded_hours: 2,
+      standard_hours: 2,
+      extra_hours: 0,
+      unpaid_break_hours: 0,
+      shifts_with_extra_time: 0,
+    });
+  });
+
+  it("ignores open and invalid shifts", async () => {
+    const { calculateScheduledHoursFromShifts } = await import("./calculations");
+
+    const result = calculateScheduledHoursFromShifts(
+      [
+        {
+          check_in_at: "2026-07-27T12:00:00.000Z",
+          check_out_at: null,
+        },
+        {
+          check_in_at: "2026-07-27T20:00:00.000Z",
+          check_out_at: "2026-07-27T12:00:00.000Z",
+        },
+      ],
+      weeklySchedule,
+      "2026-07-27",
+      "2026-07-28",
+      "America/Toronto"
+    );
+
+    expect(result).toEqual({
+      recorded_hours: 0,
+      standard_hours: 0,
+      extra_hours: 0,
+      unpaid_break_hours: 0,
+      shifts_with_extra_time: 0,
+    });
+  });
+});
+
+describe("buildPayrollV1Row scheduled payable hours", () => {
+  it("excludes extra time and unpaid breaks from estimated payment", async () => {
+    const { buildPayrollV1Row } = await import("./calculations");
+
+    const row = buildPayrollV1Row({
+      user_id: "scheduled-employee",
+      full_name: "Scheduled Employee",
+      role: "member",
+      workTimeMode: "scheduled",
+      scheduleRows: [
+        {
+          day_of_week: 1,
+          is_working_day: true,
+          start_time: "08:00",
+          end_time: "16:00",
+          unpaid_break_minutes: 30,
+        },
+      ],
+      shifts: [
+        {
+          check_in_at: "2026-07-27T11:00:00.000Z",
+          check_out_at: "2026-07-27T21:00:00.000Z",
+        },
+      ],
+      rate: {
+        hourly_rate: 20,
+        currency_code: "CAD",
+      },
+      startDate: "2026-07-27",
+      endDate: "2026-07-27",
+      companyTimezone: "America/Toronto",
+    });
+
+    expect(row.worked_hours).toBe(10);
+    expect(row.standard_payable_hours).toBe(7.5);
+    expect(row.extra_hours).toBe(2);
+    expect(row.unpaid_break_hours).toBe(0.5);
+    expect(row.shifts_with_extra_time).toBe(1);
+    expect(row.estimated_pay).toBe(150);
+    expect(row.flags).toContain("Extra time pending review");
+    expect(row.status).toBe("Needs Review");
+  });
+
+  it("treats all flexible hourly time as payable", async () => {
+    const { buildPayrollV1Row } = await import("./calculations");
+
+    const row = buildPayrollV1Row({
+      user_id: "flexible-employee",
+      full_name: "Flexible Employee",
+      role: "member",
+      workTimeMode: "flexible_hourly",
+      scheduleRows: [],
+      shifts: [
+        {
+          check_in_at: "2026-07-27T11:00:00.000Z",
+          check_out_at: "2026-07-27T21:00:00.000Z",
+        },
+      ],
+      rate: {
+        hourly_rate: 20,
+        currency_code: "CAD",
+      },
+      startDate: "2026-07-27",
+      endDate: "2026-07-27",
+      companyTimezone: "America/Toronto",
+    });
+
+    expect(row.worked_hours).toBe(10);
+    expect(row.standard_payable_hours).toBe(10);
+    expect(row.extra_hours).toBe(0);
+    expect(row.unpaid_break_hours).toBe(0);
+    expect(row.shifts_with_extra_time).toBe(0);
+    expect(row.estimated_pay).toBe(200);
+    expect(row.flags).not.toContain("Extra time pending review");
+    expect(row.status).toBe("Ready");
+  });
+});
+
+describe("canApproveRecordedShiftDirectly", () => {
+  const schedule = [
+    {
+      day_of_week: 1,
+      is_working_day: true,
+      start_time: "08:00",
+      end_time: "16:00",
+      unpaid_break_minutes: 0,
+    },
+  ];
+
+  it("allows a valid flexible hourly shift", async () => {
+    const { canApproveRecordedShiftDirectly } = await import("./calculations");
+
+    expect(
+      canApproveRecordedShiftDirectly({
+        workTimeMode: "flexible_hourly",
+        shift: {
+          check_in_at: "2026-07-27T13:00:00.000Z",
+          check_out_at: "2026-07-27T17:00:00.000Z",
+        },
+        scheduleRows: [],
+        companyTimezone: "America/Toronto",
+      })
+    ).toBe(true);
+  });
+
+  it("allows a scheduled shift fully inside its schedule", async () => {
+    const { canApproveRecordedShiftDirectly } = await import("./calculations");
+
+    expect(
+      canApproveRecordedShiftDirectly({
+        workTimeMode: "scheduled",
+        shift: {
+          check_in_at: "2026-07-27T13:00:00.000Z",
+          check_out_at: "2026-07-27T19:00:00.000Z",
+        },
+        scheduleRows: schedule,
+        companyTimezone: "America/Toronto",
+      })
+    ).toBe(true);
+  });
+
+  it("blocks direct approval when scheduled time includes extra hours", async () => {
+    const { canApproveRecordedShiftDirectly } = await import("./calculations");
+
+    expect(
+      canApproveRecordedShiftDirectly({
+        workTimeMode: "scheduled",
+        shift: {
+          check_in_at: "2026-07-27T11:00:00.000Z",
+          check_out_at: "2026-07-27T21:00:00.000Z",
+        },
+        scheduleRows: schedule,
+        companyTimezone: "America/Toronto",
+      })
+    ).toBe(false);
+  });
+
+  it("blocks direct approval when an unpaid break must be deducted", async () => {
+    const { canApproveRecordedShiftDirectly } = await import("./calculations");
+
+    expect(
+      canApproveRecordedShiftDirectly({
+        workTimeMode: "scheduled",
+        shift: {
+          check_in_at: "2026-07-27T12:00:00.000Z",
+          check_out_at: "2026-07-27T20:00:00.000Z",
+        },
+        scheduleRows: [
+          {
+            ...schedule[0],
+            unpaid_break_minutes: 30,
+          },
+        ],
+        companyTimezone: "America/Toronto",
+      })
+    ).toBe(false);
+  });
+
+  it("blocks direct approval on an unscheduled day", async () => {
+    const { canApproveRecordedShiftDirectly } = await import("./calculations");
+
+    expect(
+      canApproveRecordedShiftDirectly({
+        workTimeMode: "scheduled",
+        shift: {
+          check_in_at: "2026-07-28T13:00:00.000Z",
+          check_out_at: "2026-07-28T17:00:00.000Z",
+        },
+        scheduleRows: schedule,
+        companyTimezone: "America/Toronto",
+      })
+    ).toBe(false);
+  });
+
+  it("blocks open and invalid shifts", async () => {
+    const { canApproveRecordedShiftDirectly } = await import("./calculations");
+
+    expect(
+      canApproveRecordedShiftDirectly({
+        workTimeMode: "flexible_hourly",
+        shift: {
+          check_in_at: "2026-07-27T13:00:00.000Z",
+          check_out_at: null,
+        },
+        scheduleRows: [],
+        companyTimezone: "America/Toronto",
+      })
+    ).toBe(false);
+  });
+});

@@ -25,15 +25,17 @@ import { getMemberWorkSchedule, type MemberWorkScheduleRow } from "@/lib/supabas
 import { supabase } from "@/lib/supabaseClient";
 import { MR_THEME } from "@/lib/theme";
 import MemberWorkScheduleCard from "../../components/MemberWorkScheduleCard";
-import MemberWorkTimeModeCard, {
-  type WorkTimeMode,
-} from "../../components/MemberWorkTimeModeCard";
+import MemberWorkTimeModeCard from "../../components/MemberWorkTimeModeCard";
 import PayrollPayRateCard from "../../components/PayrollPayRateCard";
 import { hasPlanFeature } from "@/lib/features/entitlements";
 import {
   buildPayrollV1Row,
+  calculateScheduledShiftBreakdown,
+  canApproveRecordedShiftDirectly,
+  type PayrollScheduleInput,
   type PayrollShiftInput,
   type PayrollV1Row,
+  type WorkTimeMode,
 } from "@/lib/payroll/calculations";
 
 type MemberProfileRow = {
@@ -1492,7 +1494,17 @@ export default function PayrollMemberProfilePage() {
               }
               detail={
                 paymentSummary
-                  ? `${formatHours(paymentSummary.worked_hours)} closed and valid recorded hours.`
+                  ? member.work_time_mode === "scheduled"
+                    ? `${formatHours(
+                        paymentSummary.standard_payable_hours
+                      )} standard payable · ${formatHours(
+                        paymentSummary.extra_hours
+                      )} extra pending · ${formatHours(
+                        paymentSummary.worked_hours
+                      )} recorded.`
+                    : `${formatHours(
+                        paymentSummary.standard_payable_hours
+                      )} payable from closed recorded shifts.`
                   : "Current employee payment information could not be loaded."
               }
               status={paymentSummary?.status ?? "Checking"}
@@ -1518,9 +1530,13 @@ export default function PayrollMemberProfilePage() {
                   ? "Payment remains unchanged until the employee checks out."
                   : paymentSummary?.flags.includes("Long shift")
                     ? "Review the time entry before including it in an employee payment."
-                    : paymentSummary?.flags.includes("Missing rate")
-                      ? "Set an hourly rate before calculating the employee payment."
-                      : "No payment exceptions were detected for this week."
+                    : paymentSummary?.flags.includes(
+                          "Extra time pending review"
+                        )
+                      ? "Review the additional time in Shift History and use Adjust before approval when required."
+                      : paymentSummary?.flags.includes("Missing rate")
+                        ? "Set an hourly rate before calculating the employee payment."
+                        : "No payment exceptions were detected for this week."
               }
               status={
                 paymentSummary?.flags.length
@@ -1617,6 +1633,14 @@ export default function PayrollMemberProfilePage() {
             startDate={paymentPeriod.startDate}
             endDate={paymentPeriod.endDate}
             companyTimezone={companyTimezone!}
+            workTimeMode={member.work_time_mode}
+            scheduleRows={schedule.map((row) => ({
+              day_of_week: row.day_of_week,
+              is_working_day: row.is_working_day,
+              start_time: row.start_time,
+              end_time: row.end_time,
+              unpaid_break_minutes: row.unpaid_break_minutes,
+            }))}
             savingApproval={isSavingApproval}
             approvalError={approvalError}
             onApproveRecordedShifts={approveRecordedShifts}
@@ -2334,8 +2358,16 @@ function PaymentApprovalCard({
         <>
           <div style={styles.approvalMetrics}>
             <ApprovalMetric
-              label="Valid hours"
+              label="Recorded hours"
               value={formatHours(summary?.worked_hours)}
+            />
+            <ApprovalMetric
+              label="Standard payable"
+              value={formatHours(summary?.standard_payable_hours)}
+            />
+            <ApprovalMetric
+              label="Extra pending"
+              value={formatHours(summary?.extra_hours)}
             />
             <ApprovalMetric
               label="Hourly rate"
@@ -3190,6 +3222,8 @@ function PaymentShiftHistoryCard({
   startDate,
   endDate,
   companyTimezone,
+  workTimeMode,
+  scheduleRows,
   savingApproval,
   approvalError,
   onApproveRecordedShifts,
@@ -3204,6 +3238,8 @@ function PaymentShiftHistoryCard({
   startDate: string;
   endDate: string;
   companyTimezone: string;
+  workTimeMode: WorkTimeMode;
+  scheduleRows: PayrollScheduleInput[];
   savingApproval: boolean;
   approvalError: string | null;
   onApproveRecordedShifts: (shiftIds: string[]) => Promise<void>;
@@ -3257,13 +3293,22 @@ function PaymentShiftHistoryCard({
         bounds.endExclusive
       );
 
+      const directApprovalAllowed =
+        canApproveRecordedShiftDirectly({
+          workTimeMode,
+          shift,
+          scheduleRows,
+          companyTimezone,
+        });
+
       if (
         !open &&
         !long &&
         !alreadyApproved &&
         validHours != null &&
         validHours > 0 &&
-        hourlyRate != null
+        hourlyRate != null &&
+        directApprovalAllowed
       ) {
         nextIds.add(shift.shift_id);
       }
@@ -3274,8 +3319,11 @@ function PaymentShiftHistoryCard({
     approvedShiftIds,
     bounds.endExclusive,
     bounds.start,
+    companyTimezone,
     hourlyRate,
+    scheduleRows,
     shifts,
+    workTimeMode,
   ]);
 
   useEffect(() => {
@@ -3664,13 +3712,31 @@ function PaymentShiftHistoryCard({
                     ? validHours * hourlyRate
                     : null;
 
+                const scheduledBreakdown =
+                  workTimeMode === "scheduled"
+                    ? calculateScheduledShiftBreakdown(
+                        shift,
+                        scheduleRows,
+                        companyTimezone
+                      )
+                    : null;
+
+                const directApprovalAllowed =
+                  canApproveRecordedShiftDirectly({
+                    workTimeMode,
+                    shift,
+                    scheduleRows,
+                    companyTimezone,
+                  });
+
                 const selectable =
                   !alreadyApproved &&
                   !open &&
                   !long &&
                   validHours != null &&
                   validHours > 0 &&
-                  hourlyRate != null;
+                  hourlyRate != null &&
+                  directApprovalAllowed;
 
                 const selected = selectedShiftIds.has(
                   shift.shift_id
@@ -3682,7 +3748,10 @@ function PaymentShiftHistoryCard({
                     ? "Open — not selectable"
                     : long || validHours == null
                       ? "Review required"
-                      : "Ready to approve";
+                      : workTimeMode === "scheduled" &&
+                          !directApprovalAllowed
+                        ? "Adjust before approval"
+                        : "Ready to approve";
 
                 const paymentValue = open
                   ? "Pending checkout"
@@ -3757,7 +3826,36 @@ function PaymentShiftHistoryCard({
                         : long
                           ? "Excluded"
                           : validHours != null
-                            ? formatHours(validHours)
+                            ? (
+                                <div>
+                                  <strong>{formatHours(validHours)}</strong>
+                                  {scheduledBreakdown ? (
+                                    <div
+                                      style={{
+                                        marginTop: 4,
+                                        fontSize: 12,
+                                        color: MR_THEME.colors.textMuted,
+                                        lineHeight: 1.45,
+                                      }}
+                                    >
+                                      Standard{" "}
+                                      {formatHours(
+                                        scheduledBreakdown.standard_hours
+                                      )}
+                                      {scheduledBreakdown.extra_hours > 0
+                                        ? ` · Extra ${formatHours(
+                                            scheduledBreakdown.extra_hours
+                                          )}`
+                                        : ""}
+                                      {scheduledBreakdown.unpaid_break_hours > 0
+                                        ? ` · Break ${formatHours(
+                                            scheduledBreakdown.unpaid_break_hours
+                                          )}`
+                                        : ""}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              )
                             : "—"}
                     </td>
                     <td style={historyCellStyle}>
@@ -3791,7 +3889,12 @@ function PaymentShiftHistoryCard({
                           flexWrap: "wrap",
                         }}
                       >
-                        {selectable ? (
+                        {!alreadyApproved &&
+                        !open &&
+                        !long &&
+                        validHours != null &&
+                        validHours > 0 &&
+                        hourlyRate != null ? (
                           <button
                             type="button"
                             disabled={savingApproval}
