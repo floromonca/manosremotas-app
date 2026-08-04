@@ -1822,6 +1822,7 @@ export default function PayrollMemberProfilePage() {
                 }))}
                 savingApproval={isSavingApproval}
                 approvalError={approvalError}
+                onClearApprovalError={() => setApprovalError(null)}
                 onApproveRecordedShifts={approveRecordedShifts}
                 onAdjustAndApproveShift={adjustAndApproveShift}
                 onCorrectShift={correctShift}
@@ -3453,6 +3454,7 @@ function PaymentShiftHistoryCard({
   scheduleRows,
   savingApproval,
   approvalError,
+  onClearApprovalError,
   onApproveRecordedShifts,
   onAdjustAndApproveShift,
   onCorrectShift,
@@ -3469,6 +3471,7 @@ function PaymentShiftHistoryCard({
   scheduleRows: PayrollScheduleInput[];
   savingApproval: boolean;
   approvalError: string | null;
+  onClearApprovalError: () => void;
   onApproveRecordedShifts: (shiftIds: string[]) => Promise<void>;
   onAdjustAndApproveShift: (input: {
     shiftId: string;
@@ -3632,6 +3635,7 @@ function PaymentShiftHistoryCard({
   const openAdjustmentForm = (shift: ShiftRow) => {
     if (!shift.check_in_at || !shift.check_out_at) return;
 
+    onClearApprovalError();
     setAdjustingShiftId(shift.shift_id);
     setAdjustedCheckInAt(
       toDateTimeLocalInputValue(shift.check_in_at)
@@ -3653,6 +3657,7 @@ function PaymentShiftHistoryCard({
   };
 
   const openCorrectionForm = (shift: ShiftRow) => {
+    onClearApprovalError();
     setCorrectingShiftId(shift.shift_id);
     setCorrectedCheckInAt(
       shift.check_in_at
@@ -3852,12 +3857,6 @@ function PaymentShiftHistoryCard({
               : `Approve selected (${selectedShiftIds.size})`}
           </button>
           </div>
-        </div>
-      ) : null}
-
-      {approvalError ? (
-        <div style={styles.approvalError}>
-          {approvalError}
         </div>
       ) : null}
 
@@ -4132,13 +4131,12 @@ function PaymentShiftHistoryCard({
                                 : "pointer",
                             }}
                           >
-                            Adjust
+                            Adjust payable time
                           </button>
                         ) : null}
 
                         {!alreadyApproved &&
-                        (staleOpen ||
-                          (!open && (long || validHours == null))) ? (
+                        (staleOpen || !open) ? (
                           <button
                             type="button"
                             disabled={savingApproval}
@@ -4153,7 +4151,7 @@ function PaymentShiftHistoryCard({
                                 : "pointer",
                             }}
                           >
-                            Correct shift
+                            Correct recorded shift
                           </button>
                         ) : null}
                       </div>
