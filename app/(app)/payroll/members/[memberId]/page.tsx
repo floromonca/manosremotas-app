@@ -90,6 +90,13 @@ type PaymentRangeBalanceRow = {
   payment_status: "draft" | "approved" | "partially_paid" | "paid";
 };
 
+type ApprovedShiftSnapshot = {
+  shift_id: string;
+  hourly_rate: number;
+  currency_code: string;
+  approved_amount: number;
+};
+
 type EmployeePaymentApprovalShiftRow = {
   payment_period_shift_id: string;
   payment_period_id: string;
@@ -472,6 +479,9 @@ export default function PayrollMemberProfilePage() {
   const [approvedShiftIds, setApprovedShiftIds] = useState<Set<string>>(
     () => new Set()
   );
+  const [approvedShiftSnapshots, setApprovedShiftSnapshots] = useState<
+    Map<string, ApprovedShiftSnapshot>
+  >(() => new Map());
   const [paymentPeriod, setPaymentPeriod] = useState(
     requestedPaymentPeriod
   );
@@ -678,24 +688,41 @@ export default function PayrollMemberProfilePage() {
 
       if (shiftIds.length === 0) {
         setApprovedShiftIds(new Set());
+        setApprovedShiftSnapshots(new Map());
       } else {
         const {
           data: approvedShiftData,
           error: approvedShiftLoadError,
         } = await supabase
           .from("employee_payment_period_shifts")
-          .select("shift_id")
+          .select(
+            "shift_id, hourly_rate, currency_code, approved_amount"
+          )
           .eq("company_id", companyId)
           .eq("employee_user_id", memberId)
           .in("shift_id", shiftIds);
 
         if (approvedShiftLoadError) throw approvedShiftLoadError;
 
+        const approvedSnapshots =
+          (approvedShiftData ?? []) as ApprovedShiftSnapshot[];
+
         setApprovedShiftIds(
           new Set(
-            (approvedShiftData ?? []).map(
-              (item: { shift_id: string }) => item.shift_id
-            )
+            approvedSnapshots.map((item) => item.shift_id)
+          )
+        );
+
+        setApprovedShiftSnapshots(
+          new Map(
+            approvedSnapshots.map((item) => [
+              item.shift_id,
+              {
+                ...item,
+                hourly_rate: Number(item.hourly_rate),
+                approved_amount: Number(item.approved_amount),
+              },
+            ])
           )
         );
       }
@@ -1806,6 +1833,7 @@ export default function PayrollMemberProfilePage() {
                 loading={isLoadingSummary}
                 shifts={shiftHistory}
                 approvedShiftIds={approvedShiftIds}
+                approvedShiftSnapshots={approvedShiftSnapshots}
                 hourlyRate={
                   payRate?.hourly_rate != null
                     ? Number(payRate.hourly_rate)
@@ -3463,6 +3491,7 @@ function PaymentShiftHistoryCard({
   loading,
   shifts,
   approvedShiftIds,
+  approvedShiftSnapshots,
   hourlyRate,
   currencyCode,
   startDate,
@@ -3480,6 +3509,7 @@ function PaymentShiftHistoryCard({
   loading: boolean;
   shifts: ShiftRow[];
   approvedShiftIds: Set<string>;
+  approvedShiftSnapshots: Map<string, ApprovedShiftSnapshot>;
   hourlyRate: number | null;
   currencyCode: string;
   startDate: string;
@@ -3945,6 +3975,8 @@ function PaymentShiftHistoryCard({
                 const alreadyApproved = approvedShiftIds.has(
                   shift.shift_id
                 );
+                const approvedSnapshot =
+                  approvedShiftSnapshots.get(shift.shift_id) ?? null;
                 const validHours = getShiftDurationHours(
                   shift,
                   bounds.start,
@@ -3997,15 +4029,34 @@ function PaymentShiftHistoryCard({
                         ? "Adjust before approval"
                         : "Ready to approve";
 
-                const paymentValue = open
-                  ? "Pending checkout"
-                  : long
-                    ? "Excluded"
-                    : hourlyRate == null
-                      ? "Rate not set"
-                      : estimatedPayment != null
-                        ? formatMoney(estimatedPayment, currencyCode)
-                        : "Unavailable";
+                const displayedRate =
+                  alreadyApproved && approvedSnapshot
+                    ? approvedSnapshot.hourly_rate
+                    : hourlyRate;
+
+                const displayedCurrency =
+                  alreadyApproved && approvedSnapshot
+                    ? approvedSnapshot.currency_code
+                    : currencyCode;
+
+                const paymentValue =
+                  alreadyApproved && approvedSnapshot
+                    ? formatMoney(
+                        approvedSnapshot.approved_amount,
+                        approvedSnapshot.currency_code
+                      )
+                    : open
+                      ? "Pending checkout"
+                      : long
+                        ? "Excluded"
+                        : hourlyRate == null
+                          ? "Rate not set"
+                          : estimatedPayment != null
+                            ? formatMoney(
+                                estimatedPayment,
+                                currencyCode
+                              )
+                            : "Unavailable";
 
                 return (
                   <Fragment key={shift.shift_id}>
@@ -4099,8 +4150,11 @@ function PaymentShiftHistoryCard({
                             : "—"}
                     </td>
                     <td style={historyCellStyle}>
-                      {hourlyRate != null
-                        ? formatMoney(hourlyRate, currencyCode)
+                      {displayedRate != null
+                        ? formatMoney(
+                            displayedRate,
+                            displayedCurrency
+                          )
                         : "Rate not set"}
                     </td>
                     <td style={{ ...historyCellStyle, fontWeight: 800 }}>
