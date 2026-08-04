@@ -28,7 +28,7 @@ export default function RecentWorkOrdersCard({
                 border: `1px solid ${MR_THEME.colors.border}`,
                 borderRadius: MR_THEME.radius.card,
                 background: MR_THEME.colors.cardBg,
-                padding: compactDesktop ? 16 : MR_THEME.layout.cardPadding,
+                padding: compactDesktop ? 16 : 12,
                 boxShadow: MR_THEME.shadows.card,
             }}
         >
@@ -39,7 +39,7 @@ export default function RecentWorkOrdersCard({
                     letterSpacing: "0.08em",
                     color: MR_THEME.colors.textMuted,
                     fontWeight: 800,
-                    marginBottom: compactDesktop ? 8 : 10,
+                    marginBottom: compactDesktop ? 8 : 8,
                 }}
             >
                 Recent work orders
@@ -48,7 +48,7 @@ export default function RecentWorkOrdersCard({
             {rows.length === 0 ? (
                 <div
                     style={{
-                        padding: compactDesktop ? 10 : 12,
+                        padding: compactDesktop ? 10 : 9,
                         borderRadius: MR_THEME.radius.control,
                         border: `1px dashed ${MR_THEME.colors.border}`,
                         background: MR_THEME.colors.cardBgSoft,
@@ -59,28 +59,45 @@ export default function RecentWorkOrdersCard({
                     No recent work orders.
                 </div>
             ) : (
-                <div style={{ display: "grid", gap: compactDesktop ? 8 : 10 }}>
+                <div
+                    style={{
+                        display: "grid",
+                        gap: compactDesktop ? 8 : 8,
+                    }}
+                >
                     {rows.map((row) => (
                         <div
                             key={row.work_order_id}
                             style={{
-                                padding: compactDesktop ? 12 : 14,
-                                borderRadius: MR_THEME.radius.control,
+                                padding: compactDesktop
+                                    ? 12
+                                    : 10,
+                                borderRadius:
+                                    MR_THEME.radius.control,
                                 border: `1px solid ${MR_THEME.colors.border}`,
-                                background: MR_THEME.colors.cardBgSoft,
-                                display: "flex",
-                                justifyContent: "space-between",
+                                background:
+                                    MR_THEME.colors.cardBgSoft,
+                                display: "grid",
+                                gridTemplateColumns:
+                                    "minmax(0, 1fr) auto",
                                 alignItems: "center",
-                                gap: compactDesktop ? 10 : 12,
-                                flexWrap: "wrap",
+                                gap: compactDesktop ? 10 : 8,
                             }}
                         >
                             <div style={{ minWidth: 0, flex: 1 }}>
                                 <div
                                     style={{
                                         fontWeight: 800,
-                                        color: MR_THEME.colors.textPrimary,
-                                        marginBottom: 4,
+                                        color:
+                                            MR_THEME.colors
+                                                .textPrimary,
+                                        marginBottom:
+                                            compactDesktop ? 4 : 3,
+                                        fontSize:
+                                            compactDesktop
+                                                ? 16
+                                                : 14,
+                                        lineHeight: 1.25,
                                     }}
                                 >
                                     {row.job_type || "Work order"}
@@ -88,8 +105,13 @@ export default function RecentWorkOrdersCard({
 
                                 <div
                                     style={{
-                                        fontSize: 13,
-                                        color: MR_THEME.colors.textSecondary,
+                                        fontSize:
+                                            compactDesktop
+                                                ? 13
+                                                : 12,
+                                        color:
+                                            MR_THEME.colors
+                                                .textSecondary,
                                         marginBottom: 2,
                                     }}
                                 >
@@ -98,8 +120,14 @@ export default function RecentWorkOrdersCard({
 
                                 <div
                                     style={{
-                                        fontSize: 12,
-                                        color: MR_THEME.colors.textMuted,
+                                        fontSize:
+                                            compactDesktop
+                                                ? 12
+                                                : 11,
+                                        color:
+                                            MR_THEME.colors
+                                                .textMuted,
+                                        lineHeight: 1.35,
                                     }}
                                 >
                                     {row.service_address || "No address"}
@@ -109,7 +137,9 @@ export default function RecentWorkOrdersCard({
                             <button
                                 onClick={() => onOpenWorkOrder(row.work_order_id)}
                                     style={{
-                                    padding: compactDesktop ? "7px 11px" : "8px 12px",
+                                    padding: compactDesktop
+                                        ? "7px 11px"
+                                        : "7px 10px",
                                     borderRadius: MR_THEME.radius.control,
                                     border: `1px solid ${MR_THEME.colors.borderStrong}`,
                                     background: MR_THEME.colors.cardBg,

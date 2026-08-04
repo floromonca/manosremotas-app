@@ -26,7 +26,7 @@ export default function TodayAtAGlanceCard({
                 border: `1px solid ${MR_THEME.colors.border}`,
                 borderRadius: MR_THEME.radius.card,
                 background: MR_THEME.colors.cardBg,
-                padding: compactDesktop ? 16 : MR_THEME.layout.cardPadding,
+                padding: compactDesktop ? 16 : 12,
                 boxShadow: MR_THEME.shadows.card,
             }}
         >
@@ -37,7 +37,7 @@ export default function TodayAtAGlanceCard({
                     letterSpacing: "0.08em",
                     color: MR_THEME.colors.textMuted,
                     fontWeight: 800,
-                    marginBottom: compactDesktop ? 8 : 10,
+                    marginBottom: compactDesktop ? 8 : 8,
                 }}
             >
                 Today at a glance
@@ -46,8 +46,10 @@ export default function TodayAtAGlanceCard({
             <div
                 style={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-                    gap: compactDesktop ? 10 : 12,
+                    gridTemplateColumns: compactDesktop
+                        ? "repeat(3, minmax(0, 1fr))"
+                        : "repeat(3, minmax(0, 1fr))",
+                    gap: compactDesktop ? 10 : 8,
                 }}
             >
                 <StatCard
@@ -110,15 +112,16 @@ function StatCard({
             style={{
                 border: styles.border,
                 borderRadius: MR_THEME.radius.control,
-                padding: compactDesktop ? 12 : 14,
+                minWidth: 0,
+                padding: compactDesktop ? 12 : "10px 8px",
                 background: styles.background,
             }}
         >
             <div
                 style={{
-                    fontSize: 12,
+                    fontSize: compactDesktop ? 12 : 10,
                     color: MR_THEME.colors.textSecondary,
-                    marginBottom: compactDesktop ? 4 : 6,
+                    marginBottom: compactDesktop ? 4 : 5,
                     textTransform: "uppercase",
                     letterSpacing: "0.06em",
                     fontWeight: 800,
@@ -129,7 +132,7 @@ function StatCard({
 
             <div
                 style={{
-                    fontSize: compactDesktop ? 24 : 28,
+                    fontSize: compactDesktop ? 24 : 22,
                     fontWeight: 900,
                     color: styles.valueColor,
                     lineHeight: 1,
