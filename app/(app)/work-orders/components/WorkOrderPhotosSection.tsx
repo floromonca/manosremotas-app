@@ -257,8 +257,6 @@ export default function WorkOrderPhotosSection({
     const activePhotos = getCategoryPhotos(photos, activePhotoTab);
     const activeLabel = formatCategory(activePhotoTab);
 
-    const missingBeforeOrAfter = beforeCount === 0 || afterCount === 0;
-
     const tabCounts: Record<PhotoCategory, number> = {
         before: beforeCount,
         during: duringCount,
@@ -305,7 +303,7 @@ export default function WorkOrderPhotosSection({
                                 lineHeight: 1.45,
                             }}
                         >
-                            Add before, progress, and after photos from the job.
+                            Add photo evidence when it helps document the work performed.
                         </div>
                     </div>
 
@@ -435,21 +433,6 @@ export default function WorkOrderPhotosSection({
                     >
                         Maximum {maxPhotosPerWorkOrder} photos reached for this work order.
                     </div>
-                ) : missingBeforeOrAfter ? (
-                    <div
-                        style={{
-                            padding: "10px 12px",
-                            borderRadius: MR_THEME.radius.control,
-                            background: "#fff7ed",
-                            border: "1px solid #fed7aa",
-                            color: "#9a3412",
-                            fontSize: 13,
-                            fontWeight: 800,
-                            lineHeight: 1.4,
-                        }}
-                    >
-                        Add at least 1 Before photo and 1 After photo.
-                    </div>
                 ) : null}
 
                 <div
@@ -506,7 +489,7 @@ export default function WorkOrderPhotosSection({
                         lineHeight: 1.35,
                     }}
                 >
-                    Before and After photos are required.
+                    Photo evidence is optional. Use Before, During, and After categories when they are useful.
                 </div>
             </div>
         </section>
