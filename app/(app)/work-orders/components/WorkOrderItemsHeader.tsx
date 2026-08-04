@@ -8,6 +8,8 @@ type Props = {
     showForm: boolean;
     setShowForm: React.Dispatch<React.SetStateAction<boolean>>;
     invoiceIsLocked: boolean;
+    canAddItem: boolean;
+    blockedReason: string | null;
 };
 
 export default function WorkOrderItemsHeader({
@@ -15,7 +17,11 @@ export default function WorkOrderItemsHeader({
     showForm,
     setShowForm,
     invoiceIsLocked,
+    canAddItem,
+    blockedReason,
 }: Props) {
+    const addItemDisabled =
+        invoiceIsLocked || !canAddItem;
     return (
         <div
             style={{
@@ -67,31 +73,36 @@ export default function WorkOrderItemsHeader({
 
                 <button
                     type="button"
-                    disabled={invoiceIsLocked}
+                    disabled={addItemDisabled}
                     onClick={() => {
-                        if (invoiceIsLocked) return;
+                        if (addItemDisabled) return;
                         setShowForm((s) => !s);
                     }}
                     title={
                         invoiceIsLocked
                             ? "This invoice is locked. Items cannot be changed."
-                            : undefined
+                            : !canAddItem
+                              ? blockedReason ?? undefined
+                              : undefined
                     }
                     style={{
                         padding: "8px 12px",
                         borderRadius: MR_THEME.radius.control,
-                        border: invoiceIsLocked
+                        border: addItemDisabled
                             ? `1px solid ${MR_THEME.colors.borderStrong}`
                             : `1px solid ${MR_THEME.colors.primary}`,
-                        background: invoiceIsLocked
+                        background: addItemDisabled
                             ? MR_THEME.colors.cardBgSoft
                             : MR_THEME.colors.primary,
-                        color: invoiceIsLocked
+                        color: addItemDisabled
                             ? MR_THEME.colors.textSecondary
                             : "#ffffff",
-                        cursor: invoiceIsLocked ? "not-allowed" : "pointer",
+                        cursor: addItemDisabled ? "not-allowed" : "pointer",
                         fontWeight: 900,
-                        boxShadow: invoiceIsLocked ? "none" : MR_THEME.shadows.cardSoft,
+                        boxShadow: addItemDisabled
+                            ? "none"
+                            : MR_THEME.shadows.cardSoft,
+                        opacity: addItemDisabled ? 0.65 : 1,
                     }}
                 >
                     {showForm ? "Close" : "+ Add item"}

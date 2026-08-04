@@ -713,6 +713,26 @@ export default function WorkOrderDetailPage() {
             setSavingSiteReport(false);
         }
     }, [workOrderId, wo?.company_id, myRole, siteReportDraft, loadWorkOrder]);
+    const canManageItemExecution =
+        isAdmin ||
+        (
+            myRole === "tech" &&
+            canOperate &&
+            wo?.assigned_to === myUserId
+        );
+
+    const itemExecutionBlockedReason =
+        isAdmin || canManageItemExecution
+            ? null
+            : myRole === "viewer"
+              ? "You have read-only access to work order items."
+              : myRole === "tech" &&
+                  wo?.assigned_to !== myUserId
+                ? "This work order must be assigned to you before you can update completed quantities, notes, or extras."
+                : myRole === "tech" && !canOperate
+                  ? "Start your shift in My Day before updating completed quantities, notes, or extra items."
+                  : "You do not have permission to update work order items.";
+
     const refreshItemsOnly = useCallback(async () => {
         if (!workOrderId) return;
 
@@ -730,6 +750,15 @@ export default function WorkOrderDetailPage() {
 
     const updateQtyDone = useCallback(
         async (itemId: string, newQtyDone: number | null) => {
+            if (!isAdmin && !canManageItemExecution) {
+                const message =
+                    itemExecutionBlockedReason ??
+                    "You do not have permission to update completed quantities.";
+
+                window.alert(message);
+                return;
+            }
+
             const current = items.find((x) => x.item_id === itemId);
 
             const hasPlanned =
@@ -762,10 +791,26 @@ export default function WorkOrderDetailPage() {
 
             await syncDraftInvoiceIfNeeded();
         },
-        [items, isAdmin, refreshItemsOnly, syncDraftInvoiceIfNeeded]
+        [
+            items,
+            isAdmin,
+            canManageItemExecution,
+            itemExecutionBlockedReason,
+            refreshItemsOnly,
+            syncDraftInvoiceIfNeeded,
+        ]
     );
     const updateTechNote = useCallback(
         async (itemId: string, note: string) => {
+            if (!isAdmin && !canManageItemExecution) {
+                const message =
+                    itemExecutionBlockedReason ??
+                    "You do not have permission to update item notes.";
+
+                window.alert(message);
+                return;
+            }
+
             const { error } = await supabase
                 .from("work_order_items")
                 .update({ tech_note: note })
@@ -778,7 +823,12 @@ export default function WorkOrderDetailPage() {
 
             await refreshItemsOnly();
         },
-        [refreshItemsOnly]
+        [
+            isAdmin,
+            canManageItemExecution,
+            itemExecutionBlockedReason,
+            refreshItemsOnly,
+        ]
     );
     const priceItem = useCallback(
         async (itemId: string) => {
@@ -1109,6 +1159,79 @@ export default function WorkOrderDetailPage() {
     ]);
 
 
+    const canManagePhotoEvidence =
+        isAdmin ||
+        (
+            myRole === "tech" &&
+            canOperate &&
+            wo?.assigned_to === myUserId
+        );
+
+    const photoManagementBlockedReason =
+        isAdmin || canManagePhotoEvidence
+            ? null
+            : myRole === "viewer"
+              ? "You have read-only access to photo evidence."
+              : myRole === "tech" &&
+                  wo?.assigned_to !== myUserId
+                ? "This work order must be assigned to you before you can add or delete photos."
+                : myRole === "tech" && !canOperate
+                  ? "Start your shift in My Day before adding or deleting photo evidence."
+                  : "You do not have permission to manage photo evidence.";
+
+    const uploadWorkOrderPhoto = useCallback(
+        (
+            file: File | null,
+            category: "before" | "during" | "after"
+        ) => {
+            if (!canManagePhotoEvidence) {
+                const message =
+                    photoManagementBlockedReason ??
+                    "You do not have permission to upload photos.";
+
+                setPhotoError(message);
+                window.alert(message);
+                return;
+            }
+
+            void handlePhotoUpload(file, category);
+        },
+        [
+            canManagePhotoEvidence,
+            photoManagementBlockedReason,
+            handlePhotoUpload,
+            setPhotoError,
+        ]
+    );
+
+    const deleteWorkOrderPhoto = useCallback(
+        (photo: {
+            photo_id: string;
+            category: "before" | "during" | "after";
+            file_url: string;
+            created_at?: string | null;
+            uploaded_by?: string | null;
+        }) => {
+            if (!canManagePhotoEvidence) {
+                const message =
+                    photoManagementBlockedReason ??
+                    "You do not have permission to delete photos.";
+
+                setPhotoError(message);
+                window.alert(message);
+                return;
+            }
+
+            void handleDeletePhoto(photo);
+        },
+        [
+            canManagePhotoEvidence,
+            photoManagementBlockedReason,
+            handleDeletePhoto,
+            setPhotoError,
+        ]
+    );
+
     return (
         <div
             style={{
@@ -1290,7 +1413,15 @@ export default function WorkOrderDetailPage() {
                                     itemsCount={items.length}
                                     showForm={showForm}
                                     setShowForm={setShowForm}
-                                    invoiceIsLocked={invoiceIsLocked}
+                                    invoiceIsLocked={
+                                        invoiceIsLocked
+                                    }
+                                    canAddItem={
+                                        canManageItemExecution
+                                    }
+                                    blockedReason={
+                                        itemExecutionBlockedReason
+                                    }
                                 />
 
                                 {showForm ? (
@@ -1319,9 +1450,17 @@ export default function WorkOrderDetailPage() {
                                     updateTechNote={updateTechNote}
                                     priceItem={priceItem}
                                     updateWorkOrderItem={updateWorkOrderItem}
-                                    invoiceIsLocked={invoiceIsLocked}
+                                    invoiceIsLocked={
+                                        invoiceIsLocked
+                                    }
                                     hasInvoice={hasInvoice}
                                     invoiceStatus={invoiceStatus}
+                                    canUpdateExecution={
+                                        canManageItemExecution
+                                    }
+                                    executionBlockedReason={
+                                        itemExecutionBlockedReason
+                                    }
                                 />
                             </div>
                             {hasActivePartnerAssignment ? (
@@ -1377,10 +1516,18 @@ export default function WorkOrderDetailPage() {
                                 photos={photos}
                                 activePhotoTab={activePhotoTab}
                                 setActivePhotoTab={setActivePhotoTab}
-                                onUploadPhoto={handlePhotoUpload}
-                                onDeletePhoto={handleDeletePhoto}
+                                onUploadPhoto={uploadWorkOrderPhoto}
+                                onDeletePhoto={deleteWorkOrderPhoto}
                                 onOpenPhoto={setSelectedPhotoId}
-                                maxPhotosPerWorkOrder={maxPhotosPerWorkOrder}
+                                maxPhotosPerWorkOrder={
+                                    maxPhotosPerWorkOrder
+                                }
+                                canManagePhotos={
+                                    canManagePhotoEvidence
+                                }
+                                managementBlockedReason={
+                                    photoManagementBlockedReason
+                                }
                             />
                             {photoError ? (
                                 <div
