@@ -1326,6 +1326,8 @@ export default function WorkOrderDetailPage() {
                                 wo={wo}
                                 checkIns={checkIns}
                                 myUserId={myUserId}
+                                canOperate={canOperate}
+                                shiftLoading={shiftLoading}
                                 onCheckInRecorded={async () => {
                                     const rows = await loadCheckIns();
                                     setCheckIns(rows);
