@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+
 import type { ShiftRow } from "../../../../lib/supabase/shifts";
 import type {
     ScheduledShiftExplanationRequirement,
@@ -16,6 +17,7 @@ type ShiftStatusCardProps = {
     operationalMessage: string;
     scheduleLabel: string;
     scheduleDetail: string;
+    scheduledHoursLabel: string;
     shiftElapsed: string;
     shiftSummaryLoading: boolean;
     workedTodayLabel: string;
@@ -42,6 +44,7 @@ export default function ShiftStatusCard({
     operationalMessage,
     scheduleLabel,
     scheduleDetail,
+    scheduledHoursLabel,
     shiftElapsed,
     shiftSummaryLoading,
     workedTodayLabel,
@@ -56,61 +59,96 @@ export default function ShiftStatusCard({
     onCheckOut,
     onViewWorkOrders,
 }: ShiftStatusCardProps) {
+    const shiftStatusLabel = loading
+        ? "Checking shift"
+        : !companyId
+          ? "No company"
+          : openShift
+            ? "On shift"
+            : "Shift closed";
+
+    const checkedInLabel = openShift?.check_in_at
+        ? new Date(openShift.check_in_at).toLocaleTimeString([], {
+              hour: "numeric",
+              minute: "2-digit",
+          })
+        : null;
+
     return (
-        <div
+        <section
             style={{
-                border: `1px solid ${MR_THEME.colors.border}`,
+                border: `1px solid ${MR_THEME.colors.primarySoft}`,
                 borderRadius: MR_THEME.radius.card,
-                background: MR_THEME.colors.cardBg,
-                padding: compactDesktop ? 16 : MR_THEME.layout.cardPadding,
-                marginBottom: compactDesktop ? 0 : 18,
+                background:
+                    "linear-gradient(135deg, #ffffff 0%, #f7faff 100%)",
+                padding: compactDesktop ? 20 : 22,
                 boxShadow: MR_THEME.shadows.card,
             }}
         >
             <div
                 style={{
                     display: "grid",
-                    gridTemplateColumns: compactDesktop ? "minmax(0, 1fr) auto" : "minmax(0, 1fr)",
-                    gap: compactDesktop ? 12 : 16,
-                    marginBottom: compactDesktop ? 10 : 14,
-                    alignItems: compactDesktop ? "center" : "stretch",
+                    gridTemplateColumns: compactDesktop
+                        ? "minmax(0, 1.15fr) minmax(210px, 0.8fr) minmax(190px, 0.7fr)"
+                        : "1fr",
+                    gap: compactDesktop ? 22 : 18,
+                    alignItems: "stretch",
                 }}
             >
-                <div style={{ minWidth: 0, flex: 1 }}>
+                <div
+                    style={{
+                        minWidth: 0,
+                        paddingRight: compactDesktop ? 20 : 0,
+                        borderRight: compactDesktop
+                            ? `1px solid ${MR_THEME.colors.border}`
+                            : "none",
+                    }}
+                >
                     <div
                         style={{
-                            fontSize: 12,
-                            textTransform: "uppercase",
-                            letterSpacing: "0.08em",
-                            color: MR_THEME.colors.textMuted,
-                            fontWeight: 800,
-                            marginBottom: compactDesktop ? 5 : 8,
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            flexWrap: "wrap",
+                            marginBottom: 12,
                         }}
                     >
-                        Shift
+                        <span style={eyebrowStyle}>Current shift</span>
+
+                        <span
+                            style={{
+                                ...statusPillStyle,
+                                background: openShift
+                                    ? "#e7f7ee"
+                                    : MR_THEME.colors.cardBgSoft,
+                                color: openShift
+                                    ? MR_THEME.colors.success
+                                    : MR_THEME.colors.textSecondary,
+                            }}
+                        >
+                            {shiftStatusLabel}
+                        </span>
                     </div>
 
                     <div
                         style={{
-                            fontSize: compactDesktop ? 28 : 34,
+                            fontSize: compactDesktop ? 34 : 32,
                             fontWeight: 900,
                             lineHeight: 1.05,
+                            letterSpacing: "-0.035em",
                             color: MR_THEME.colors.textPrimary,
-                            letterSpacing: "-0.025em",
-                            marginBottom: 6,
+                            marginBottom: 8,
                         }}
                     >
-                        {loading
-                            ? "Checking schedule"
-                            : scheduleLabel}
+                        {loading ? "Checking schedule" : scheduleLabel}
                     </div>
 
                     <div
                         style={{
-                            fontSize: compactDesktop ? 12 : 13,
+                            fontSize: 13,
+                            lineHeight: 1.5,
                             color: MR_THEME.colors.textMuted,
-                            lineHeight: 1.45,
-                            marginBottom: compactDesktop ? 9 : 12,
+                            marginBottom: 18,
                         }}
                     >
                         {loading
@@ -120,64 +158,115 @@ export default function ShiftStatusCard({
 
                     <div
                         style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                            flexWrap: "wrap",
-                            marginBottom: 5,
-                        }}
-                    >
-                        <span
-                            style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                minHeight: 26,
-                                padding: "0 10px",
-                                borderRadius: 999,
-                                background: openShift
-                                    ? "#e7f7ee"
-                                    : MR_THEME.colors.cardBgSoft,
-                                color: openShift
-                                    ? MR_THEME.colors.success
-                                    : MR_THEME.colors.textSecondary,
-                                fontSize: 12,
-                                fontWeight: 850,
-                            }}
-                        >
-                            {loading
-                                ? "Checking shift"
-                                : !companyId
-                                    ? "No company selected"
-                                    : openShift
-                                        ? "Shift active"
-                                        : "Shift closed"}
-                        </span>
-                    </div>
-
-                    <div
-                        style={{
-                            fontSize: compactDesktop ? 13 : 14,
+                            display: "grid",
+                            gap: 10,
+                            fontSize: 13,
                             color: MR_THEME.colors.textSecondary,
-                            lineHeight: compactDesktop ? 1.45 : 1.6,
-                            maxWidth: 760,
                         }}
                     >
-                        {loading
-                            ? "Checking current shift status."
-                            : !companyId
-                                ? "Select an active company to manage your shift."
-                                : openShift
-                                    ? `Checked in at ${new Date(openShift.check_in_at).toLocaleString()}. You are ready to operate.`
-                                    : "Start your shift to enable work actions."}
+                        <div>
+                            <strong style={{ color: MR_THEME.colors.textPrimary }}>
+                                Today
+                            </strong>
+                            {" · "}
+                            {new Date().toLocaleDateString([], {
+                                weekday: "long",
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                            })}
+                        </div>
+
+                        <div>{operationalMessage}</div>
                     </div>
                 </div>
 
                 <div
                     style={{
-                        display: "flex",
-                        gap: compactDesktop ? 8 : 10,
-                        flexWrap: "wrap",
-                        alignItems: "center",
+                        minWidth: 0,
+                        display: "grid",
+                        alignContent: "center",
+                        gap: 12,
+                        paddingRight: compactDesktop ? 20 : 0,
+                        borderRight: compactDesktop
+                            ? `1px solid ${MR_THEME.colors.border}`
+                            : "none",
+                    }}
+                >
+                    <div>
+                        <div style={metricLabelStyle}>
+                            {openShift ? "Live shift" : "Worked today"}
+                        </div>
+
+                        <div
+                            style={{
+                                fontSize: compactDesktop ? 38 : 34,
+                                fontWeight: 900,
+                                lineHeight: 1,
+                                letterSpacing: "0.02em",
+                                fontVariantNumeric: "tabular-nums",
+                                color: openShift
+                                    ? MR_THEME.colors.primaryHover
+                                    : MR_THEME.colors.textPrimary,
+                            }}
+                        >
+                            {openShift
+                                ? shiftElapsed
+                                : shiftSummaryLoading
+                                  ? "..."
+                                  : workedTodayLabel}
+                        </div>
+                    </div>
+
+                    {openShift ? (
+                        <div
+                            style={{
+                                padding: "12px 14px",
+                                border: `1px solid ${MR_THEME.colors.border}`,
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBg,
+                            }}
+                        >
+                            <div style={metricLabelStyle}>Started at</div>
+                            <strong
+                                style={{
+                                    color: MR_THEME.colors.textPrimary,
+                                    fontSize: 16,
+                                }}
+                            >
+                                {checkedInLabel}
+                            </strong>
+                        </div>
+                    ) : (
+                        <div
+                            style={{
+                                padding: "12px 14px",
+                                border: `1px solid ${MR_THEME.colors.border}`,
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBgSoft,
+                            }}
+                        >
+                            <div style={metricLabelStyle}>
+                                Scheduled today
+                            </div>
+                            <strong
+                                style={{
+                                    color: MR_THEME.colors.textPrimary,
+                                    fontSize: 16,
+                                    fontVariantNumeric: "tabular-nums",
+                                }}
+                            >
+                                {scheduledHoursLabel}
+                            </strong>
+                        </div>
+                    )}
+                </div>
+
+                <div
+                    style={{
+                        display: "grid",
+                        alignContent: "center",
+                        gap: 10,
                     }}
                 >
                     {!openShift ? (
@@ -187,9 +276,15 @@ export default function ShiftStatusCard({
                             disabled={shiftBusy || loading || !companyId}
                             style={{
                                 ...primaryButtonStyle,
-                                padding: compactDesktop ? "8px 12px" : primaryButtonStyle.padding,
-                                opacity: shiftBusy || loading || !companyId ? 0.7 : 1,
-                                cursor: shiftBusy || loading || !companyId ? "not-allowed" : "pointer",
+                                minHeight: 48,
+                                opacity:
+                                    shiftBusy || loading || !companyId
+                                        ? 0.65
+                                        : 1,
+                                cursor:
+                                    shiftBusy || loading || !companyId
+                                        ? "not-allowed"
+                                        : "pointer",
                             }}
                         >
                             {shiftBusy ? "Processing..." : "Start shift"}
@@ -204,23 +299,15 @@ export default function ShiftStatusCard({
                                 pendingTimingAction != null
                             }
                             style={{
-                                ...secondaryButtonStyle,
-                                padding: compactDesktop ? "8px 12px" : secondaryButtonStyle.padding,
-                                border: `1.5px solid ${MR_THEME.colors.danger}`,
-                                background: "#ffffff",
-                                color: MR_THEME.colors.danger,
+                                ...primaryButtonStyle,
+                                minHeight: 48,
+                                background: MR_THEME.colors.primary,
                                 opacity:
                                     shiftBusy ||
                                     loading ||
                                     pendingTimingAction != null
-                                        ? 0.55
+                                        ? 0.6
                                         : 1,
-                                cursor:
-                                    shiftBusy ||
-                                    loading ||
-                                    pendingTimingAction != null
-                                        ? "not-allowed"
-                                        : "pointer",
                             }}
                         >
                             {shiftBusy
@@ -236,7 +323,7 @@ export default function ShiftStatusCard({
                         onClick={onViewWorkOrders}
                         style={{
                             ...secondaryButtonStyle,
-                            padding: compactDesktop ? "8px 12px" : secondaryButtonStyle.padding,
+                            minHeight: 44,
                         }}
                     >
                         View work orders
@@ -247,8 +334,8 @@ export default function ShiftStatusCard({
             {pendingTimingAction ? (
                 <div
                     style={{
-                        marginBottom: 14,
-                        padding: "14px",
+                        marginTop: 18,
+                        padding: 16,
                         borderRadius: MR_THEME.radius.control,
                         border: "1px solid #fbbf24",
                         background: "#fffbeb",
@@ -284,28 +371,25 @@ export default function ShiftStatusCard({
                         minutes{" "}
                         {pendingTimingAction.requirement.direction}{" "}
                         compared with the scheduled time of{" "}
-                        {pendingTimingAction.requirement
-                            .scheduled_time}.
+                        {pendingTimingAction.requirement.scheduled_time}.
                     </div>
 
                     <textarea
                         value={timingExplanation}
                         onChange={(event) =>
-                            onTimingExplanationChange(
-                                event.target.value
-                            )
+                            onTimingExplanationChange(event.target.value)
                         }
                         rows={3}
                         placeholder="Explain why the shift is starting or ending outside the scheduled window."
                         style={{
                             width: "100%",
                             boxSizing: "border-box",
+                            minHeight: 82,
                             padding: "10px 12px",
-                            borderRadius: MR_THEME.radius.control,
                             border: `1px solid ${MR_THEME.colors.border}`,
+                            borderRadius: MR_THEME.radius.control,
                             font: "inherit",
                             resize: "vertical",
-                            minHeight: 82,
                         }}
                     />
 
@@ -321,22 +405,19 @@ export default function ShiftStatusCard({
                             type="button"
                             onClick={onConfirmTimingAction}
                             disabled={
-                                shiftBusy ||
-                                !timingExplanation.trim()
+                                shiftBusy || !timingExplanation.trim()
                             }
                             style={{
                                 ...primaryButtonStyle,
                                 opacity:
-                                    shiftBusy ||
-                                    !timingExplanation.trim()
+                                    shiftBusy || !timingExplanation.trim()
                                         ? 0.6
                                         : 1,
                             }}
                         >
                             {shiftBusy
                                 ? "Processing..."
-                                : pendingTimingAction.action ===
-                                    "check_in"
+                                : pendingTimingAction.action === "check_in"
                                   ? "Start shift"
                                   : "End shift"}
                         </button>
@@ -353,134 +434,60 @@ export default function ShiftStatusCard({
                 </div>
             ) : null}
 
-            {!loading && companyId && openShift ? (
-                <div
-                    style={{
-                        marginBottom: 14,
-                        padding: compactDesktop ? "10px 12px" : "12px 14px",
-                        borderRadius: MR_THEME.radius.control,
-                        border: "1px solid #bbf7d0",
-                        background: "#f0fdf4",
-                        color: "#166534",
-                        fontSize: 14,
-                        fontWeight: 700,
-                    }}
-                >
-                    {operationalMessage}
-                </div>
-            ) : null}
-
-            <div
-                style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                    gap: compactDesktop ? 10 : 12,
-                }}
-            >
-                {openShift ? (
-                    <MetricCard
-                        compactDesktop={compactDesktop}
-                        label="Current shift"
-                        value={shiftElapsed}
-                        tone="neutral"
-                    />
-                ) : null}
-
-                <MetricCard
-                    compactDesktop={compactDesktop}
-                    label="Worked today"
-                    value={shiftSummaryLoading ? "..." : workedTodayLabel}
-                    tone={openShift ? "active" : "neutral"}
-                />
-            </div>
-
             {shiftMsg ? (
                 <div
                     style={{
-                        marginTop: 12,
+                        marginTop: 14,
+                        padding: "10px 12px",
+                        borderRadius: MR_THEME.radius.control,
+                        background: "#f0fdf4",
+                        color: "#166534",
                         fontSize: 13,
-                        color: MR_THEME.colors.textSecondary,
-                        fontWeight: 700,
+                        fontWeight: 750,
                     }}
                 >
                     {shiftMsg}
                 </div>
             ) : null}
-        </div>
+        </section>
     );
 }
 
-function MetricCard({
-    compactDesktop,
-    label,
-    value,
-    tone,
-}: {
-    label: string;
-    value: string;
-    tone: "neutral" | "active";
-    compactDesktop?: boolean;
-}) {
-    const styles =
-        tone === "active"
-            ? {
-                border: `1px solid ${MR_THEME.colors.primarySoft}`,
-                background: MR_THEME.colors.cardBgSoft,
-                labelColor: MR_THEME.colors.textSecondary,
-                valueColor: MR_THEME.colors.primaryHover,
-            }
-            : {
-                border: `1px solid ${MR_THEME.colors.border}`,
-                background: MR_THEME.colors.cardBgSoft,
-                labelColor: MR_THEME.colors.textSecondary,
-                valueColor: MR_THEME.colors.textPrimary,
-            };
+const eyebrowStyle: React.CSSProperties = {
+    color: MR_THEME.colors.textMuted,
+    fontSize: 12,
+    fontWeight: 850,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+};
 
-    return (
-        <div
-            style={{
-                border: styles.border,
-                borderRadius: MR_THEME.radius.control,
-                padding: compactDesktop ? 12 : 16,
-                background: styles.background,
-            }}
-        >
-            <div
-                style={{
-                    fontSize: 12,
-                    color: styles.labelColor,
-                    marginBottom: compactDesktop ? 5 : 8,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    fontWeight: 800,
-                }}
-            >
-                {label}
-            </div>
-            <div
-                style={{
-                    fontSize: compactDesktop ? 26 : 32,
-                    fontWeight: 900,
-                    color: styles.valueColor,
-                    lineHeight: 1,
-                    fontVariantNumeric: "tabular-nums",
-                    letterSpacing: "0.02em",
-                }}
-            >
-                {value}
-            </div>
-        </div>
-    );
-}
+const statusPillStyle: React.CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    minHeight: 26,
+    padding: "0 10px",
+    borderRadius: 999,
+    fontSize: 12,
+    fontWeight: 850,
+};
+
+const metricLabelStyle: React.CSSProperties = {
+    marginBottom: 6,
+    color: MR_THEME.colors.textMuted,
+    fontSize: 12,
+    fontWeight: 850,
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+};
 
 const primaryButtonStyle: React.CSSProperties = {
-    padding: "10px 14px",
+    padding: "10px 16px",
     borderRadius: MR_THEME.radius.control,
     border: `1px solid ${MR_THEME.colors.primary}`,
     background: MR_THEME.colors.primary,
     color: "#ffffff",
     cursor: "pointer",
-    fontWeight: 800,
+    fontWeight: 850,
 };
 
 const secondaryButtonStyle: React.CSSProperties = {
@@ -490,5 +497,5 @@ const secondaryButtonStyle: React.CSSProperties = {
     background: MR_THEME.colors.cardBg,
     color: MR_THEME.colors.textPrimary,
     cursor: "pointer",
-    fontWeight: 800,
+    fontWeight: 850,
 };

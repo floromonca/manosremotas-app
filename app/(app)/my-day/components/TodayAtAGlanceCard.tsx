@@ -21,6 +21,8 @@ export default function TodayAtAGlanceCard({
     return (
         <div
             style={{
+                height: "100%",
+                boxSizing: "border-box",
                 border: `1px solid ${MR_THEME.colors.border}`,
                 borderRadius: MR_THEME.radius.card,
                 background: MR_THEME.colors.cardBg,

@@ -69,6 +69,42 @@ function getWeekdayInTimezone(
     return WEEKDAY_TO_NUMBER[weekday] ?? date.getDay();
 }
 
+function getScheduleDurationHours(
+    startTime: string | null,
+    endTime: string | null
+) {
+    if (!startTime || !endTime) return null;
+
+    const [startHour, startMinute] = startTime
+        .slice(0, 5)
+        .split(":")
+        .map(Number);
+    const [endHour, endMinute] = endTime
+        .slice(0, 5)
+        .split(":")
+        .map(Number);
+
+    if (
+        !Number.isFinite(startHour) ||
+        !Number.isFinite(startMinute) ||
+        !Number.isFinite(endHour) ||
+        !Number.isFinite(endMinute)
+    ) {
+        return null;
+    }
+
+    const startTotalMinutes =
+        startHour * 60 + startMinute;
+    const endTotalMinutes =
+        endHour * 60 + endMinute;
+    const durationMinutes =
+        endTotalMinutes - startTotalMinutes;
+
+    if (durationMinutes <= 0) return null;
+
+    return durationMinutes / 60;
+}
+
 function formatScheduleTime(value: string | null) {
     if (!value) return null;
 
@@ -571,6 +607,7 @@ function MyDayContent() {
                 label: "Flexible hourly",
                 detail:
                     "Payable time is based on recorded check-in and check-out.",
+                scheduledHoursLabel: "Flexible",
             };
         }
 
@@ -579,6 +616,7 @@ function MyDayContent() {
                 label: "Schedule not configured",
                 detail:
                     "Ask a supervisor to configure your weekly schedule.",
+                scheduledHoursLabel: "Not configured",
             };
         }
 
@@ -599,6 +637,7 @@ function MyDayContent() {
                 label: "Not scheduled today",
                 detail:
                     "You can still start an unscheduled shift when needed.",
+                scheduledHoursLabel: "0.0 h",
             };
         }
 
@@ -614,12 +653,23 @@ function MyDayContent() {
                 label: "Schedule incomplete",
                 detail:
                     "Today is a working day, but its hours are incomplete.",
+                scheduledHoursLabel: "Incomplete",
             };
         }
+
+        const scheduledHours =
+            getScheduleDurationHours(
+                todaySchedule.start_time,
+                todaySchedule.end_time
+            );
 
         return {
             label: `${start} – ${end}`,
             detail: "Your scheduled working hours for today.",
+            scheduledHoursLabel:
+                scheduledHours == null
+                    ? "Incomplete"
+                    : `${scheduledHours.toFixed(1)} h`,
         };
     }, [
         companyTimezone,
@@ -760,6 +810,9 @@ function MyDayContent() {
                     scheduleDetail={
                         todaySchedulePresentation.detail
                     }
+                    scheduledHoursLabel={
+                        todaySchedulePresentation.scheduledHoursLabel
+                    }
                     shiftElapsed={shiftElapsed}
                     shiftSummaryLoading={shiftSummaryLoading}
                     workedTodayLabel={workedTodayLabel}
@@ -775,23 +828,36 @@ function MyDayContent() {
                     onViewWorkOrders={() => router.push("/work-orders")}
                 />
 
-                <CurrentWorkCard
-                    compactDesktop={isCompactDesktop}
-                    currentWork={currentWork}
-                    currentWorkMessage={currentWorkMessage}
-                    openShift={!!openShift}
-                    onResumeWork={(workOrderId) =>
-                        router.push(`/work-orders/${workOrderId}`)
-                    }
-                />
+                <div
+                    style={{
+                        display: "grid",
+                        gridTemplateColumns: isCompactDesktop
+                            ? "minmax(0, 0.9fr) minmax(0, 1.1fr)"
+                            : "1fr",
+                        gap: isCompactDesktop ? 12 : 18,
+                        alignItems: "stretch",
+                    }}
+                >
+                    <CurrentWorkCard
+                        compactDesktop={isCompactDesktop}
+                        currentWork={currentWork}
+                        currentWorkMessage={currentWorkMessage}
+                        openShift={!!openShift}
+                        onResumeWork={(workOrderId) =>
+                            router.push(
+                                `/work-orders/${workOrderId}`
+                            )
+                        }
+                    />
 
-                <TodayAtAGlanceCard
-                    compactDesktop={isCompactDesktop}
-                    loading={workOrdersLoading}
-                    assignedCount={assignedCount}
-                    inProgressCount={inProgressCount}
-                    completedCount={completedCount}
-                />
+                    <TodayAtAGlanceCard
+                        compactDesktop={isCompactDesktop}
+                        loading={workOrdersLoading}
+                        assignedCount={assignedCount}
+                        inProgressCount={inProgressCount}
+                        completedCount={completedCount}
+                    />
+                </div>
 
                 <RecentWorkOrdersCard
                     compactDesktop={isCompactDesktop}
