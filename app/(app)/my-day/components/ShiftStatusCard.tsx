@@ -14,6 +14,8 @@ type ShiftStatusCardProps = {
     companyId: string | null;
     openShift: ShiftRow | null;
     operationalMessage: string;
+    scheduleLabel: string;
+    scheduleDetail: string;
     shiftElapsed: string;
     shiftSummaryLoading: boolean;
     workedTodayLabel: string;
@@ -38,6 +40,8 @@ export default function ShiftStatusCard({
     companyId,
     openShift,
     operationalMessage,
+    scheduleLabel,
+    scheduleDetail,
     shiftElapsed,
     shiftSummaryLoading,
     workedTodayLabel,
@@ -88,21 +92,66 @@ export default function ShiftStatusCard({
 
                     <div
                         style={{
-                            fontSize: compactDesktop ? 24 : 28,
+                            fontSize: compactDesktop ? 28 : 34,
                             fontWeight: 900,
                             lineHeight: 1.05,
                             color: MR_THEME.colors.textPrimary,
-                            letterSpacing: "-0.02em",
-                            marginBottom: compactDesktop ? 5 : 8,
+                            letterSpacing: "-0.025em",
+                            marginBottom: 6,
                         }}
                     >
                         {loading
-                            ? "Checking shift"
-                            : !companyId
-                                ? "No company selected"
-                                : openShift
-                                    ? "Shift is active"
-                                    : "Shift is closed"}
+                            ? "Checking schedule"
+                            : scheduleLabel}
+                    </div>
+
+                    <div
+                        style={{
+                            fontSize: compactDesktop ? 12 : 13,
+                            color: MR_THEME.colors.textMuted,
+                            lineHeight: 1.45,
+                            marginBottom: compactDesktop ? 9 : 12,
+                        }}
+                    >
+                        {loading
+                            ? "Loading today’s scheduled hours."
+                            : scheduleDetail}
+                    </div>
+
+                    <div
+                        style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            flexWrap: "wrap",
+                            marginBottom: 5,
+                        }}
+                    >
+                        <span
+                            style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                minHeight: 26,
+                                padding: "0 10px",
+                                borderRadius: 999,
+                                background: openShift
+                                    ? "#e7f7ee"
+                                    : MR_THEME.colors.cardBgSoft,
+                                color: openShift
+                                    ? MR_THEME.colors.success
+                                    : MR_THEME.colors.textSecondary,
+                                fontSize: 12,
+                                fontWeight: 850,
+                            }}
+                        >
+                            {loading
+                                ? "Checking shift"
+                                : !companyId
+                                    ? "No company selected"
+                                    : openShift
+                                        ? "Shift active"
+                                        : "Shift closed"}
+                        </span>
                     </div>
 
                     <div

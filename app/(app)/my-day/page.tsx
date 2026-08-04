@@ -47,6 +47,54 @@ type PendingShiftTimingAction = {
     requirement: ScheduledShiftExplanationRequirement;
 };
 
+const WEEKDAY_TO_NUMBER: Record<string, number> = {
+    Sunday: 0,
+    Monday: 1,
+    Tuesday: 2,
+    Wednesday: 3,
+    Thursday: 4,
+    Friday: 5,
+    Saturday: 6,
+};
+
+function getWeekdayInTimezone(
+    date: Date,
+    timezone: string
+) {
+    const weekday = new Intl.DateTimeFormat("en-US", {
+        weekday: "long",
+        timeZone: timezone,
+    }).format(date);
+
+    return WEEKDAY_TO_NUMBER[weekday] ?? date.getDay();
+}
+
+function formatScheduleTime(value: string | null) {
+    if (!value) return null;
+
+    const [hourPart, minutePart] = value
+        .slice(0, 5)
+        .split(":");
+
+    const hour = Number(hourPart);
+    const minute = Number(minutePart);
+
+    if (
+        !Number.isInteger(hour) ||
+        !Number.isInteger(minute)
+    ) {
+        return value.slice(0, 5);
+    }
+
+    const suffix = hour >= 12 ? "PM" : "AM";
+    const displayHour = hour % 12 || 12;
+
+    return `${displayHour}:${String(minute).padStart(
+        2,
+        "0"
+    )} ${suffix}`;
+}
+
 function MyDayContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -517,6 +565,68 @@ function MyDayContent() {
         return formatDurationHHMMSS(todayShiftSummary.totalSeconds);
     }, [todayShiftSummary]);
 
+    const todaySchedulePresentation = useMemo(() => {
+        if (workTimeMode === "flexible_hourly") {
+            return {
+                label: "Flexible hourly",
+                detail:
+                    "Payable time is based on recorded check-in and check-out.",
+            };
+        }
+
+        if (scheduleRows.length === 0) {
+            return {
+                label: "Schedule not configured",
+                detail:
+                    "Ask a supervisor to configure your weekly schedule.",
+            };
+        }
+
+        const weekday = getWeekdayInTimezone(
+            new Date(),
+            companyTimezone ?? "UTC"
+        );
+
+        const todaySchedule = scheduleRows.find(
+            (row) => row.day_of_week === weekday
+        );
+
+        if (
+            !todaySchedule ||
+            !todaySchedule.is_working_day
+        ) {
+            return {
+                label: "Not scheduled today",
+                detail:
+                    "You can still start an unscheduled shift when needed.",
+            };
+        }
+
+        const start = formatScheduleTime(
+            todaySchedule.start_time
+        );
+        const end = formatScheduleTime(
+            todaySchedule.end_time
+        );
+
+        if (!start || !end) {
+            return {
+                label: "Schedule incomplete",
+                detail:
+                    "Today is a working day, but its hours are incomplete.",
+            };
+        }
+
+        return {
+            label: `${start} – ${end}`,
+            detail: "Your scheduled working hours for today.",
+        };
+    }, [
+        companyTimezone,
+        scheduleRows,
+        workTimeMode,
+    ]);
+
     const technicianFirstName = useMemo(() => {
         const rawName = technicianDisplayName.trim();
 
@@ -644,6 +754,12 @@ function MyDayContent() {
                     companyId={companyId}
                     openShift={openShift}
                     operationalMessage={operationalMessage}
+                    scheduleLabel={
+                        todaySchedulePresentation.label
+                    }
+                    scheduleDetail={
+                        todaySchedulePresentation.detail
+                    }
                     shiftElapsed={shiftElapsed}
                     shiftSummaryLoading={shiftSummaryLoading}
                     workedTodayLabel={workedTodayLabel}
@@ -664,11 +780,9 @@ function MyDayContent() {
                     currentWork={currentWork}
                     currentWorkMessage={currentWorkMessage}
                     openShift={!!openShift}
-                    shiftBusy={shiftBusy}
-                    loading={loading}
-                    companyId={companyId}
-                    onResumeWork={(workOrderId) => router.push(`/work-orders/${workOrderId}`)}
-                    onStartShift={handleCheckIn}
+                    onResumeWork={(workOrderId) =>
+                        router.push(`/work-orders/${workOrderId}`)
+                    }
                 />
 
                 <TodayAtAGlanceCard
