@@ -2479,6 +2479,14 @@ function PaymentApprovalCard({
                     max={Number(approval.balance_due)}
                     step="0.01"
                     value={paymentAmount}
+                    onFocus={() => {
+                      if (
+                        paymentAmount ===
+                        String(Number(approval.balance_due).toFixed(2))
+                      ) {
+                        setPaymentAmount("");
+                      }
+                    }}
                     onChange={(event) =>
                       setPaymentAmount(event.target.value)
                     }
