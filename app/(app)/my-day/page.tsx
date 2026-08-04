@@ -12,6 +12,7 @@ import ShiftStatusCard from "./components/ShiftStatusCard";
 import CurrentWorkCard from "./components/CurrentWorkCard";
 import TodayAtAGlanceCard from "./components/TodayAtAGlanceCard";
 import RecentWorkOrdersCard from "./components/RecentWorkOrdersCard";
+import RecentShiftActivityCard from "./components/RecentShiftActivityCard";
 import {
     getMemberWorkSchedule,
     type MemberWorkScheduleRow,
@@ -28,6 +29,7 @@ import {
     checkOut,
     formatDurationHHMMSS,
     getOpenShift,
+    getRecentShifts,
     getTodayShiftSummary,
     type ShiftRow,
     type ShiftSummary,
@@ -155,6 +157,9 @@ function MyDayContent() {
     const [shiftElapsed, setShiftElapsed] = useState("00:00:00");
     const [todayShiftSummary, setTodayShiftSummary] = useState<ShiftSummary | null>(null);
     const [shiftSummaryLoading, setShiftSummaryLoading] = useState(false);
+    const [recentShifts, setRecentShifts] = useState<ShiftRow[]>([]);
+    const [recentShiftsLoading, setRecentShiftsLoading] =
+        useState(false);
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
     const [workOrdersLoading, setWorkOrdersLoading] = useState(false);
     const [technicianDisplayName, setTechnicianDisplayName] = useState("");
@@ -309,6 +314,32 @@ function MyDayContent() {
         }
     }, []);
 
+    const refreshRecentShifts = useCallback(
+        async (cid: string) => {
+            setRecentShiftsLoading(true);
+
+            try {
+                const { data, error } =
+                    await getRecentShifts(cid, 5);
+
+                if (error) throw error;
+
+                setRecentShifts(
+                    (data ?? []) as ShiftRow[]
+                );
+            } catch (error) {
+                console.warn(
+                    "Could not load recent shift activity:",
+                    error
+                );
+                setRecentShifts([]);
+            } finally {
+                setRecentShiftsLoading(false);
+            }
+        },
+        []
+    );
+
     const refreshWorkOrders = useCallback(async (cid: string) => {
         setWorkOrdersLoading(true);
         try {
@@ -356,9 +387,12 @@ function MyDayContent() {
                     return;
                 }
 
-                await refreshShift(companyId);
-                await refreshTodayShiftSummary(companyId);
-                await refreshWorkOrders(companyId);
+                await Promise.all([
+                    refreshShift(companyId),
+                    refreshTodayShiftSummary(companyId),
+                    refreshRecentShifts(companyId),
+                    refreshWorkOrders(companyId),
+                ]);
             } catch (e: any) {
                 if (!cancelled) {
                     setErrorMsg(e?.message ?? String(e));
@@ -378,6 +412,7 @@ function MyDayContent() {
         companyId,
         refreshShift,
         refreshTodayShiftSummary,
+        refreshRecentShifts,
         refreshWorkOrders,
         router,
         user,
@@ -425,7 +460,10 @@ function MyDayContent() {
                 setShiftMsg("Shift started successfully.");
                 setPendingTimingAction(null);
                 setTimingExplanation("");
-                await refreshTodayShiftSummary(companyId);
+                await Promise.all([
+                    refreshTodayShiftSummary(companyId),
+                    refreshRecentShifts(companyId),
+                ]);
 
                 if (returnTo) {
                     router.replace(returnTo);
@@ -439,6 +477,7 @@ function MyDayContent() {
         [
             companyId,
             refreshTodayShiftSummary,
+            refreshRecentShifts,
             returnTo,
             router,
         ]
@@ -468,8 +507,11 @@ function MyDayContent() {
                 setShiftMsg("Shift ended successfully.");
                 setPendingTimingAction(null);
                 setTimingExplanation("");
-                await refreshShift(companyId);
-                await refreshTodayShiftSummary(companyId);
+                await Promise.all([
+                    refreshShift(companyId),
+                    refreshTodayShiftSummary(companyId),
+                    refreshRecentShifts(companyId),
+                ]);
             } catch (e: any) {
                 setErrorMsg(e?.message ?? String(e));
             } finally {
@@ -481,6 +523,7 @@ function MyDayContent() {
             openShift,
             refreshShift,
             refreshTodayShiftSummary,
+            refreshRecentShifts,
         ]
     );
 
@@ -862,7 +905,20 @@ function MyDayContent() {
                 <RecentWorkOrdersCard
                     compactDesktop={isCompactDesktop}
                     rows={recentWorkRows}
-                    onOpenWorkOrder={(workOrderId) => router.push(`/work-orders/${workOrderId}`)}
+                    onOpenWorkOrder={(workOrderId) =>
+                        router.push(
+                            `/work-orders/${workOrderId}`
+                        )
+                    }
+                />
+
+                <RecentShiftActivityCard
+                    compactDesktop={isCompactDesktop}
+                    loading={recentShiftsLoading}
+                    shifts={recentShifts}
+                    companyTimezone={
+                        companyTimezone ?? "UTC"
+                    }
                 />
             </div>
         </div>

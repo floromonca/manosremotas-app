@@ -268,6 +268,29 @@ export async function getLastShift(companyId: string) {
     .maybeSingle();
 }
 
+export async function getRecentShifts(
+  companyId: string,
+  limit = 5
+) {
+  if (!companyId) {
+    throw new Error("companyId requerido");
+  }
+
+  const uid = await getCurrentUserId();
+  const safeLimit = Math.min(
+    Math.max(Math.floor(limit), 1),
+    20
+  );
+
+  return await supabase
+    .from("shifts")
+    .select(SHIFT_SELECT)
+    .eq("company_id", companyId)
+    .eq("user_id", uid)
+    .order("check_in_at", { ascending: false })
+    .limit(safeLimit);
+}
+
 export async function getShiftsBetween(
   companyId: string,
   startIso: string,
