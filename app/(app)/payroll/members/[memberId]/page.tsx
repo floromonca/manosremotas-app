@@ -4389,7 +4389,7 @@ function PaymentShiftHistoryCard({
           <table
             style={{
               width: "100%",
-              minWidth: 760,
+              minWidth: 700,
               borderCollapse: "collapse",
               tableLayout: "auto",
             }}
@@ -4403,17 +4403,17 @@ function PaymentShiftHistoryCard({
                   "Check-out",
                   "Valid hours",
                   "Rate",
-                  "Estimated payment",
+                  "Est. payment",
                   "Status",
                   "Actions",
                 ].map((label) => (
                   <th
                     key={label}
                     style={{
-                      padding: "11px 12px",
+                      padding: "10px 8px",
                       borderBottom: `1px solid ${MR_THEME.colors.border}`,
                       color: MR_THEME.colors.textMuted,
-                      fontSize: 12,
+                      fontSize: 11,
                       textAlign: "left",
                       textTransform: "uppercase",
                     }}
@@ -4580,7 +4580,14 @@ function PaymentShiftHistoryCard({
                             companyTimezone
                           )}
                     </td>
-                    <td style={historyCellStyle}>
+                    <td
+                      style={{
+                        ...historyCellStyle,
+                        width: 145,
+                        maxWidth: 165,
+                        whiteSpace: "normal",
+                      }}
+                    >
                       {open
                         ? "Pending"
                         : long
@@ -4593,17 +4600,17 @@ function PaymentShiftHistoryCard({
                                     <div
                                       style={{
                                         marginTop: 4,
-                                        fontSize: 12,
+                                        fontSize: 11,
                                         color: MR_THEME.colors.textMuted,
                                         lineHeight: 1.45,
                                       }}
                                     >
-                                      Within schedule{" "}
+                                      Within{" "}
                                       {formatHours(
                                         scheduledBreakdown.standard_hours
                                       )}
                                       {scheduledBreakdown.extra_hours > 0
-                                        ? ` · Additional ${formatHours(
+                                        ? ` · Addl. ${formatHours(
                                             scheduledBreakdown.extra_hours
                                           )}`
                                         : ""}
@@ -4614,7 +4621,12 @@ function PaymentShiftHistoryCard({
                               )
                             : "—"}
                     </td>
-                    <td style={historyCellStyle}>
+                    <td
+                      style={{
+                        ...historyCellStyle,
+                        width: 72,
+                      }}
+                    >
                       {displayedRate != null
                         ? formatMoney(
                             displayedRate,
@@ -4622,10 +4634,21 @@ function PaymentShiftHistoryCard({
                           )
                         : "Rate not set"}
                     </td>
-                    <td style={{ ...historyCellStyle, fontWeight: 800 }}>
+                    <td
+                      style={{
+                        ...historyCellStyle,
+                        width: 92,
+                        fontWeight: 800,
+                      }}
+                    >
                       {paymentValue}
                     </td>
-                    <td style={historyCellStyle}>
+                    <td
+                      style={{
+                        ...historyCellStyle,
+                        width: 116,
+                      }}
+                    >
                       <span
                         style={{
                           ...styles.statusPill,
@@ -4640,12 +4663,18 @@ function PaymentShiftHistoryCard({
                       </span>
                     </td>
 
-                    <td style={historyCellStyle}>
+                    <td
+                      style={{
+                        ...historyCellStyle,
+                        width: 118,
+                      }}
+                    >
                       <div
                         style={{
                           display: "flex",
-                          gap: 8,
-                          flexWrap: "wrap",
+                          alignItems: "center",
+                          gap: 5,
+                          flexWrap: "nowrap",
                         }}
                       >
                         {!alreadyApproved &&
@@ -4660,15 +4689,16 @@ function PaymentShiftHistoryCard({
                             onClick={() => openAdjustmentForm(shift)}
                             style={{
                               ...styles.secondaryButton,
-                              minHeight: 34,
-                              padding: "6px 12px",
+                              minHeight: 30,
+                              padding: "4px 8px",
+                              fontSize: 12,
                               opacity: savingApproval ? 0.55 : 1,
                               cursor: savingApproval
                                 ? "not-allowed"
                                 : "pointer",
                             }}
                           >
-                            Adjust payable time
+                            Adjust
                           </button>
                         ) : null}
 
@@ -4680,15 +4710,16 @@ function PaymentShiftHistoryCard({
                             onClick={() => openCorrectionForm(shift)}
                             style={{
                               ...styles.secondaryButton,
-                              minHeight: 34,
-                              padding: "6px 12px",
+                              minHeight: 30,
+                              padding: "4px 8px",
+                              fontSize: 12,
                               opacity: savingApproval ? 0.55 : 1,
                               cursor: savingApproval
                                 ? "not-allowed"
                                 : "pointer",
                             }}
                           >
-                            Correct recorded shift
+                            Correct
                           </button>
                         ) : null}
                       </div>
@@ -5079,7 +5110,7 @@ function PaymentShiftHistoryCard({
 }
 
 const historyCellStyle: CSSProperties = {
-  padding: "11px 9px",
+  padding: "10px 7px",
   borderBottom: `1px solid ${MR_THEME.colors.border}`,
   color: MR_THEME.colors.textPrimary,
   fontSize: 13,
