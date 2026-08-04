@@ -456,6 +456,8 @@ export default function PayrollMemberProfilePage() {
 
   const [member, setMember] = useState<MemberProfileRow | null>(null);
   const [payRate, setPayRate] = useState<PayRateRow | null>(null);
+  const [effectivePayRate, setEffectivePayRate] =
+    useState<PayRateRow | null>(null);
   const [schedule, setSchedule] = useState<MemberWorkScheduleRow[]>([]);
   const [paymentSummary, setPaymentSummary] = useState<PayrollV1Row | null>(null);
   const [paymentApproval, setPaymentApproval] =
@@ -538,6 +540,7 @@ export default function PayrollMemberProfilePage() {
       if (!memberRow) {
         setMember(null);
         setPayRate(null);
+        setEffectivePayRate(null);
         setSchedule([]);
         setErrorMessage("Employee not found in the active company.");
         return;
@@ -579,27 +582,77 @@ export default function PayrollMemberProfilePage() {
         }
       }
 
-      const payRateRes = await supabase
-        .from("member_pay_rates")
-        .select("hourly_rate, currency_code, effective_from")
-        .eq("company_id", companyId)
-        .eq("user_id", memberId)
-        .is("effective_to", null)
-        .order("effective_from", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      if (!companyTimezone) {
+        throw new Error(
+          "Configure the company timezone before loading employee pay rates."
+        );
+      }
 
-      if (payRateRes.error) {
-        const message = getErrorMessage(payRateRes.error);
-        console.warn("[payroll-profile] Could not load active pay rate:", {
-          companyId,
-          memberId,
-          error: payRateRes.error,
-        });
+      const companyToday = formatInCompanyTimeZone(
+        new Date(),
+        companyTimezone,
+        "yyyy-MM-dd"
+      );
+
+      const [latestPayRateRes, effectivePayRateRes] = await Promise.all([
+        supabase
+          .from("member_pay_rates")
+          .select("hourly_rate, currency_code, effective_from")
+          .eq("company_id", companyId)
+          .eq("user_id", memberId)
+          .is("effective_to", null)
+          .order("effective_from", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from("member_pay_rates")
+          .select("hourly_rate, currency_code, effective_from")
+          .eq("company_id", companyId)
+          .eq("user_id", memberId)
+          .lte("effective_from", companyToday)
+          .or(
+            `effective_to.is.null,effective_to.gte.${companyToday}`
+          )
+          .order("effective_from", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      if (latestPayRateRes.error) {
+        const message = getErrorMessage(latestPayRateRes.error);
+        console.warn(
+          "[payroll-profile] Could not load latest configured pay rate:",
+          {
+            companyId,
+            memberId,
+            error: latestPayRateRes.error,
+          }
+        );
         warnings.push(`Hourly rate could not load: ${message}`);
         setPayRate(null);
       } else {
-        setPayRate((payRateRes.data as PayRateRow | null) ?? null);
+        setPayRate(
+          (latestPayRateRes.data as PayRateRow | null) ?? null
+        );
+      }
+
+      if (effectivePayRateRes.error) {
+        const message = getErrorMessage(effectivePayRateRes.error);
+        console.warn(
+          "[payroll-profile] Could not load effective pay rate:",
+          {
+            companyId,
+            memberId,
+            companyToday,
+            error: effectivePayRateRes.error,
+          }
+        );
+        warnings.push(`Effective hourly rate could not load: ${message}`);
+        setEffectivePayRate(null);
+      } else {
+        setEffectivePayRate(
+          (effectivePayRateRes.data as PayRateRow | null) ?? null
+        );
       }
 
       try {
@@ -628,7 +681,13 @@ export default function PayrollMemberProfilePage() {
     } finally {
       setIsLoading(false);
     }
-  }, [canAccessPayroll, companyId, memberId, user]);
+  }, [
+    canAccessPayroll,
+    companyId,
+    companyTimezone,
+    memberId,
+    user,
+  ]);
 
   useEffect(() => {
     void loadMemberPayrollProfile();
@@ -745,10 +804,11 @@ export default function PayrollMemberProfilePage() {
         })),
         rate: {
           hourly_rate:
-            payRate?.hourly_rate != null
-              ? Number(payRate.hourly_rate)
+            effectivePayRate?.hourly_rate != null
+              ? Number(effectivePayRate.hourly_rate)
               : null,
-          currency_code: payRate?.currency_code ?? "CAD",
+          currency_code:
+            effectivePayRate?.currency_code ?? "CAD",
         },
         startDate,
         endDate,
@@ -1809,10 +1869,14 @@ export default function PayrollMemberProfilePage() {
                   }
                   detail="Based on valid recorded hours and the active rate."
                   status={
-                    payRate?.hourly_rate ? "Estimated" : "Missing rate"
+                    effectivePayRate?.hourly_rate
+                      ? "Estimated"
+                      : "Missing rate"
                   }
                   tone={
-                    payRate?.hourly_rate ? "success" : "warning"
+                    effectivePayRate?.hourly_rate
+                      ? "success"
+                      : "warning"
                   }
                 />
               </section>
@@ -1835,11 +1899,13 @@ export default function PayrollMemberProfilePage() {
                 approvedShiftIds={approvedShiftIds}
                 approvedShiftSnapshots={approvedShiftSnapshots}
                 hourlyRate={
-                  payRate?.hourly_rate != null
-                    ? Number(payRate.hourly_rate)
+                  effectivePayRate?.hourly_rate != null
+                    ? Number(effectivePayRate.hourly_rate)
                     : null
                 }
-                currencyCode={payRate?.currency_code ?? "CAD"}
+                currencyCode={
+                  effectivePayRate?.currency_code ?? "CAD"
+                }
                 startDate={paymentPeriod.startDate}
                 endDate={paymentPeriod.endDate}
                 companyTimezone={companyTimezone!}
