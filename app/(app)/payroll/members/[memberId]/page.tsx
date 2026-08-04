@@ -1999,6 +1999,7 @@ export default function PayrollMemberProfilePage() {
 
               <div style={styles.reviewMainLayout}>
                 <div style={styles.reviewPrimaryColumn}>
+                  <div style={styles.reviewHistoryArea}>
               <PaymentShiftHistoryCard
                 loading={isLoadingSummary}
                 shifts={shiftHistory}
@@ -2030,10 +2031,144 @@ export default function PayrollMemberProfilePage() {
                 onAdjustAndApproveShift={adjustAndApproveShift}
                 onCorrectShift={correctShift}
               />
+                  </div>
+
+              <section style={styles.setupOverviewGrid}>
+                <article
+                  style={{
+                    ...styles.setupOverviewCard,
+                    ...styles.setupOverviewCardOne,
+                  }}
+                >
+                  <div style={styles.setupOverviewIcon}>◷</div>
+
+                  <div style={styles.setupOverviewContent}>
+                    <p style={styles.cardLabel}>
+                      Work Time Mode
+                    </p>
+
+                    <strong style={styles.setupOverviewValue}>
+                      {member.work_time_mode === "scheduled"
+                        ? "Scheduled"
+                        : "Flexible hourly"}
+                    </strong>
+
+                    <p style={styles.setupOverviewDetail}>
+                      {member.work_time_mode === "scheduled"
+                        ? "Recorded time is compared against the weekly schedule."
+                        : "Closed check-in and check-out records determine payable time."}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveProfileTab("employee_setup")
+                      }
+                      style={styles.setupOverviewLink}
+                    >
+                      Change mode →
+                    </button>
+                  </div>
+                </article>
+
+                <article
+                  style={{
+                    ...styles.setupOverviewCard,
+                    ...styles.setupOverviewCardTwo,
+                  }}
+                >
+                  <div style={styles.setupOverviewIcon}>▦</div>
+
+                  <div style={styles.setupOverviewContent}>
+                    <p style={styles.cardLabel}>
+                      Weekly Schedule
+                    </p>
+
+                    <strong style={styles.setupOverviewValue}>
+                      {member.work_time_mode !== "scheduled"
+                        ? "Not required"
+                        : schedule.length === 0
+                          ? "Not configured"
+                          : `${schedule.filter(
+                              (row) => row.is_working_day
+                            ).length} working days`}
+                    </strong>
+
+                    <p style={styles.setupOverviewDetail}>
+                      {member.work_time_mode !== "scheduled"
+                        ? "Flexible hourly employees do not require a weekly schedule."
+                        : schedule.length === 0
+                          ? "Add the employee’s expected working days and hours."
+                          : "Used to separate time within schedule from additional time."}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveProfileTab("employee_setup")
+                      }
+                      style={styles.setupOverviewLink}
+                    >
+                      {schedule.length === 0
+                        ? "Configure schedule →"
+                        : "Review schedule →"}
+                    </button>
+                  </div>
+                </article>
+
+                <article
+                  style={{
+                    ...styles.setupOverviewCard,
+                    ...styles.setupOverviewCardThree,
+                  }}
+                >
+                  <div style={styles.setupOverviewIcon}>$</div>
+
+                  <div style={styles.setupOverviewContent}>
+                    <p style={styles.cardLabel}>
+                      Hourly Rate
+                    </p>
+
+                    <strong style={styles.setupOverviewValue}>
+                      {effectivePayRate?.hourly_rate != null
+                        ? `${formatMoney(
+                            effectivePayRate.hourly_rate,
+                            effectivePayRate.currency_code ?? "CAD"
+                          )} / hour`
+                        : "Not configured"}
+                    </strong>
+
+                    <p style={styles.setupOverviewDetail}>
+                      {effectivePayRate?.effective_from
+                        ? `Effective ${formatDate(
+                            effectivePayRate.effective_from
+                          )}. Used for current payment estimates.`
+                        : "Set an hourly rate before approving employee time."}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveProfileTab("employee_setup")
+                      }
+                      style={styles.setupOverviewLink}
+                    >
+                      {effectivePayRate?.hourly_rate != null
+                        ? "View rate setup →"
+                        : "Set hourly rate →"}
+                    </button>
+                  </div>
+                </article>
+              </section>
                 </div>
 
                 <aside style={styles.reviewSidebar}>
-                  <section style={styles.sidebarCard}>
+                  <section
+                    style={{
+                      ...styles.sidebarCard,
+                      ...styles.reviewApprovalArea,
+                    }}
+                  >
                     <div style={styles.sidebarCardHeader}>
                       <div>
                         <p style={styles.eyebrow}>
@@ -2123,7 +2258,12 @@ export default function PayrollMemberProfilePage() {
                     </button>
                   </section>
 
-                  <section style={styles.sidebarCard}>
+                  <section
+                    style={{
+                      ...styles.sidebarCard,
+                      ...styles.reviewQuickActionsArea,
+                    }}
+                  >
                     <p style={styles.eyebrow}>Quick Actions</p>
 
                     <div style={styles.quickActionList}>
@@ -2181,6 +2321,7 @@ export default function PayrollMemberProfilePage() {
                   </section>
                 </aside>
               </div>
+
             </div>
           ) : null}
 
@@ -4105,7 +4246,7 @@ function PaymentShiftHistoryCard({
       id="shift-history"
       style={{
         ...styles.card,
-        marginTop: 16,
+        marginTop: 0,
         scrollMarginTop: 24,
       }}
     >
@@ -5256,17 +5397,32 @@ const styles: Record<string, CSSProperties> = {
   reviewMainLayout: {
     display: "grid",
     gridTemplateColumns:
-      "minmax(0, 1fr) minmax(245px, 275px)",
+      "repeat(4, minmax(0, 1fr))",
+    gridTemplateAreas:
+      '"history history history approval" "setupOne setupTwo setupThree quickActions"',
     gap: 14,
-    alignItems: "start",
+    alignItems: "stretch",
   },
   reviewPrimaryColumn: {
-    minWidth: 0,
+    display: "contents",
   },
   reviewSidebar: {
-    display: "grid",
-    gap: 16,
+    display: "contents",
+  },
+  reviewHistoryArea: {
+    gridArea: "history",
     minWidth: 0,
+  },
+  reviewApprovalArea: {
+    gridArea: "approval",
+    alignSelf: "start",
+    height: "auto",
+  },
+  reviewQuickActionsArea: {
+    gridArea: "quickActions",
+    alignSelf: "stretch",
+    height: "100%",
+    boxSizing: "border-box",
   },
   sidebarCard: {
     padding: "18px",
@@ -5306,8 +5462,8 @@ const styles: Record<string, CSSProperties> = {
   },
   quickActionList: {
     display: "grid",
-    gap: 8,
-    marginTop: 14,
+    gap: 6,
+    marginTop: 12,
   },
   quickActionButton: {
     width: "100%",
@@ -5315,7 +5471,7 @@ const styles: Record<string, CSSProperties> = {
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    padding: "12px",
+    padding: "9px 10px",
     border: `1px solid ${MR_THEME.colors.border}`,
     borderRadius: MR_THEME.radius.control,
     background: MR_THEME.colors.cardBgSoft,
@@ -5334,6 +5490,71 @@ const styles: Record<string, CSSProperties> = {
     fontSize: 12,
     lineHeight: 1.4,
     fontWeight: 500,
+  },
+  setupOverviewGrid: {
+    display: "contents",
+  },
+  setupOverviewCardOne: {
+    gridArea: "setupOne",
+  },
+  setupOverviewCardTwo: {
+    gridArea: "setupTwo",
+  },
+  setupOverviewCardThree: {
+    gridArea: "setupThree",
+  },
+  setupOverviewCard: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 12,
+    minWidth: 0,
+    minHeight: 190,
+    height: "100%",
+    padding: "16px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.card,
+    background: MR_THEME.colors.cardBg,
+    boxShadow: MR_THEME.shadows.cardSoft,
+  },
+  setupOverviewIcon: {
+    width: 40,
+    height: 40,
+    flex: "0 0 40px",
+    display: "grid",
+    placeItems: "center",
+    borderRadius: 12,
+    background: MR_THEME.colors.primarySoft,
+    color: MR_THEME.colors.primary,
+    fontSize: 18,
+    fontWeight: 900,
+  },
+  setupOverviewContent: {
+    minWidth: 0,
+    display: "grid",
+    gap: 7,
+  },
+  setupOverviewValue: {
+    color: MR_THEME.colors.textPrimary,
+    fontSize: 18,
+    lineHeight: 1.25,
+    fontWeight: 850,
+  },
+  setupOverviewDetail: {
+    margin: 0,
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 1.5,
+  },
+  setupOverviewLink: {
+    width: "fit-content",
+    marginTop: 3,
+    padding: 0,
+    border: "none",
+    background: "transparent",
+    color: MR_THEME.colors.primary,
+    fontSize: 13,
+    fontWeight: 800,
+    cursor: "pointer",
   },
   reviewSummarySection: {
     display: "grid",
