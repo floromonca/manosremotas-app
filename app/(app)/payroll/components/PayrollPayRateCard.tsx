@@ -22,6 +22,26 @@ function todayDateInput() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function nextEffectiveDateInput(
+  activeEffectiveFrom: string | null | undefined
+) {
+  const today = todayDateInput();
+
+  if (!activeEffectiveFrom) {
+    return today;
+  }
+
+  const currentDate = new Date(
+    `${activeEffectiveFrom.slice(0, 10)}T00:00:00`
+  );
+
+  currentDate.setDate(currentDate.getDate() + 1);
+
+  const nextDate = currentDate.toISOString().slice(0, 10);
+
+  return nextDate > today ? nextDate : today;
+}
+
 function formatMoney(value: number | null | undefined, currencyCode?: string | null) {
   if (value === null || value === undefined) return "Not configured";
 
@@ -68,12 +88,17 @@ export default function PayrollPayRateCard({
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    setHourlyRateInput(
-      activePayRate?.hourly_rate != null ? String(activePayRate.hourly_rate) : ""
-    );
+    setHourlyRateInput("");
     setCurrencyInput(activePayRate?.currency_code?.trim() || "CAD");
-    setEffectiveFromInput(activePayRate?.effective_from?.slice(0, 10) || todayDateInput());
-  }, [activePayRate]);
+    setEffectiveFromInput(
+      nextEffectiveDateInput(activePayRate?.effective_from)
+    );
+    setErrorMessage("");
+  }, [
+    activePayRate?.currency_code,
+    activePayRate?.effective_from,
+    activePayRate?.hourly_rate,
+  ]);
 
   async function savePayRate() {
     setSuccessMessage("");
@@ -242,7 +267,7 @@ export default function PayrollPayRateCard({
 
       <div style={styles.footer}>
         <p style={styles.helperText}>
-          Saving a new rate preserves rate history by creating a new effective record.
+          Enter the new hourly rate. Saving creates a new effective record and preserves the previous rate history.
         </p>
         <button
           type="button"
