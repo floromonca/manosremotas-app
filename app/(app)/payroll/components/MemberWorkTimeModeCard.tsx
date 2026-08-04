@@ -198,12 +198,14 @@ export default function MemberWorkTimeModeCard({
 
 const styles: Record<string, CSSProperties> = {
   card: {
-    background: "#ffffff",
+    boxSizing: "border-box",
+    padding: "18px 20px",
     border: `1px solid ${MR_THEME.colors.border}`,
-    borderRadius: 18,
-    padding: 24,
+    borderRadius: MR_THEME.radius.card,
+    background: MR_THEME.colors.cardBg,
+    boxShadow: MR_THEME.shadows.cardSoft,
     display: "grid",
-    gap: 20,
+    gap: 16,
   },
   header: {
     display: "flex",
@@ -240,8 +242,8 @@ const styles: Record<string, CSSProperties> = {
   },
   options: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-    gap: 12,
+    gridTemplateColumns: "1fr",
+    gap: 10,
   },
   option: {
     border: `1px solid ${MR_THEME.colors.border}`,

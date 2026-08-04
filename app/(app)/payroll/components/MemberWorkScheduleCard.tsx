@@ -346,7 +346,6 @@ export default function MemberWorkScheduleCard({
 
 const styles: Record<string, CSSProperties> = {
   card: {
-    marginTop: 16,
     padding: "18px 20px",
     border: `1px solid ${MR_THEME.colors.border}`,
     borderRadius: MR_THEME.radius.card,

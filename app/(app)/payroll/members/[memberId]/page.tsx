@@ -2497,28 +2497,30 @@ export default function PayrollMemberProfilePage() {
 
           {activeProfileTab === "employee_setup" ? (
             <div style={styles.profileTabPanel}>
-              <PayrollPayRateCard
-                companyId={companyId}
-                userId={member.user_id}
-                activePayRate={payRate}
-                onPayRateSaved={setPayRate}
-              />
+              <div style={styles.employeeSetupTopGrid}>
+                <PayrollPayRateCard
+                  companyId={companyId}
+                  userId={member.user_id}
+                  activePayRate={payRate}
+                  onPayRateSaved={setPayRate}
+                />
 
-              <MemberWorkTimeModeCard
-                companyId={companyId}
-                userId={member.user_id}
-                workTimeMode={member.work_time_mode}
-                onWorkTimeModeSaved={(workTimeMode) => {
-                  setMember((current) =>
-                    current
-                      ? {
-                          ...current,
-                          work_time_mode: workTimeMode,
-                        }
-                      : current
-                  );
-                }}
-              />
+                <MemberWorkTimeModeCard
+                  companyId={companyId}
+                  userId={member.user_id}
+                  workTimeMode={member.work_time_mode}
+                  onWorkTimeModeSaved={(workTimeMode) => {
+                    setMember((current) =>
+                      current
+                        ? {
+                            ...current,
+                            work_time_mode: workTimeMode,
+                          }
+                        : current
+                    );
+                  }}
+                />
+              </div>
 
               {member.work_time_mode === "scheduled" ? (
                 <MemberWorkScheduleCard
@@ -5709,6 +5711,13 @@ const styles: Record<string, CSSProperties> = {
     fontSize: 13,
     fontWeight: 800,
     cursor: "pointer",
+  },
+  employeeSetupTopGrid: {
+    display: "grid",
+    gridTemplateColumns:
+      "repeat(2, minmax(0, 1fr))",
+    gap: 16,
+    alignItems: "start",
   },
   paymentsMainLayout: {
     display: "grid",

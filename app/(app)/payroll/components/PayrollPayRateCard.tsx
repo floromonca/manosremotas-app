@@ -288,7 +288,7 @@ export default function PayrollPayRateCard({
 
 const styles: Record<string, CSSProperties> = {
   card: {
-    marginTop: 16,
+    boxSizing: "border-box",
     padding: "18px 20px",
     border: `1px solid ${MR_THEME.colors.border}`,
     borderRadius: MR_THEME.radius.card,
