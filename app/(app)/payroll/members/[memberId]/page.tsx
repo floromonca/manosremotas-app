@@ -1811,12 +1811,25 @@ export default function PayrollMemberProfilePage() {
                 >
                   This month
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    document
+                      .getElementById("custom-period-start")
+                      ?.focus();
+                  }}
+                  style={styles.periodPresetButton}
+                >
+                  Custom
+                </button>
               </div>
 
               <div style={styles.periodDateControls}>
                 <label style={styles.periodField}>
                   <span style={styles.periodLabel}>Start</span>
                   <input
+                    id="custom-period-start"
                     type="date"
                     value={periodStartInput}
                     onChange={(event) =>
