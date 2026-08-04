@@ -212,7 +212,7 @@ function payrollFlagTone(flag: PayrollV1Flag): PayrollFlag["tone"] {
     if (
         flag === "Missing rate" ||
         flag === "Missing schedule" ||
-        flag === "Extra time pending review"
+        flag === "Additional time pending review"
     ) {
         return "warning";
     }
@@ -586,7 +586,7 @@ function PayrollPageContent() {
             "Scheduled Hours",
             "Recorded Hours",
             "Standard Payable Hours",
-            "Extra Hours Pending Review",
+            "Additional Hours",
             "Unpaid Break Hours",
             "Difference Hours",
             "Hourly Rate",
@@ -753,17 +753,17 @@ function PayrollPageContent() {
                 <StatCard
                     label="Estimated payment"
                     value={formatMoney(totals.pay, "CAD")}
-                    detail="Based on standard payable hours and flexible recorded time"
+                    detail="Based on valid recorded hours"
                 />
                 <StatCard
-                    label="Standard payable"
+                    label="Within schedule"
                     value={formatHours(totals.standardPayable)}
                     detail={`Recorded: ${formatHours(totals.worked)} · Scheduled: ${formatHours(totals.scheduled)}`}
                 />
                 <StatCard
                     label="Needs attention"
                     value={String(totals.needsReview)}
-                    detail={`${formatHours(totals.extra)} extra pending · ${totals.missingRates} missing rates`}
+                    detail={`${formatHours(totals.extra)} additional · ${totals.missingRates} missing rates`}
                 />
                 <StatCard label="Open shifts" value={String(totals.openShifts)} detail="May affect totals" />
             </section>
@@ -795,8 +795,8 @@ function PayrollPageContent() {
                                     <th style={thStyle}>Role</th>
                                     <th style={thStyleRight}>Scheduled</th>
                                     <th style={thStyleRight}>Recorded</th>
-                                    <th style={thStyleRight}>Payable</th>
-                                    <th style={thStyleRight}>Extra</th>
+                                    <th style={thStyleRight}>Within schedule</th>
+                                    <th style={thStyleRight}>Additional</th>
                                     <th style={thStyleRight}>Rate</th>
                                     <th style={thStyleRight}>Est. Payment</th>
                                     <th style={thStyle}>Issues</th>
@@ -965,13 +965,13 @@ function PayrollPageContent() {
                                             value={formatHours(row.worked_hours)}
                                         />
                                         <MobileMetric
-                                            label="Payable"
+                                            label="Within schedule"
                                             value={formatHours(
                                                 row.standard_payable_hours
                                             )}
                                         />
                                         <MobileMetric
-                                            label="Extra pending"
+                                            label="Additional"
                                             value={formatHours(row.extra_hours)}
                                         />
                                         <MobileMetric

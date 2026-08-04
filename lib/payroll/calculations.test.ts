@@ -226,7 +226,7 @@ describe("calculateScheduledShiftBreakdown", () => {
     });
   });
 
-  it("deducts the configured unpaid break from standard payable time", async () => {
+  it("keeps scheduled break time inside paid scheduled hours", async () => {
     const { calculateScheduledShiftBreakdown } = await import("./calculations");
 
     const result = calculateScheduledShiftBreakdown(
@@ -245,9 +245,9 @@ describe("calculateScheduledShiftBreakdown", () => {
 
     expect(result).toEqual({
       recorded_hours: 8,
-      standard_hours: 7.5,
+      standard_hours: 8,
       extra_hours: 0,
-      unpaid_break_hours: 0.5,
+      unpaid_break_hours: 0,
       has_schedule: true,
     });
   });
@@ -292,7 +292,7 @@ describe("calculateScheduledHoursFromShifts", () => {
     },
   ];
 
-  it("accumulates standard, extra, recorded, and unpaid break hours", async () => {
+  it("accumulates scheduled, additional, and recorded hours without deducting breaks", async () => {
     const { calculateScheduledHoursFromShifts } = await import("./calculations");
 
     const result = calculateScheduledHoursFromShifts(
@@ -314,9 +314,9 @@ describe("calculateScheduledHoursFromShifts", () => {
 
     expect(result).toEqual({
       recorded_hours: 18,
-      standard_hours: 15,
+      standard_hours: 16,
       extra_hours: 2,
-      unpaid_break_hours: 1,
+      unpaid_break_hours: 0,
       shifts_with_extra_time: 1,
     });
   });
@@ -386,8 +386,8 @@ describe("calculateScheduledHoursFromShifts", () => {
   });
 });
 
-describe("buildPayrollV1Row scheduled payable hours", () => {
-  it("excludes extra time and unpaid breaks from estimated payment", async () => {
+describe("buildPayrollV1Row scheduled and additional hours", () => {
+  it("includes scheduled and additional recorded time in estimated payment", async () => {
     const { buildPayrollV1Row } = await import("./calculations");
 
     const row = buildPayrollV1Row({
@@ -420,12 +420,12 @@ describe("buildPayrollV1Row scheduled payable hours", () => {
     });
 
     expect(row.worked_hours).toBe(10);
-    expect(row.standard_payable_hours).toBe(7.5);
+    expect(row.standard_payable_hours).toBe(8);
     expect(row.extra_hours).toBe(2);
-    expect(row.unpaid_break_hours).toBe(0.5);
+    expect(row.unpaid_break_hours).toBe(0);
     expect(row.shifts_with_extra_time).toBe(1);
-    expect(row.estimated_pay).toBe(150);
-    expect(row.flags).toContain("Extra time pending review");
+    expect(row.estimated_pay).toBe(200);
+    expect(row.flags).toContain("Additional time pending review");
     expect(row.status).toBe("Needs Review");
   });
 
@@ -459,7 +459,7 @@ describe("buildPayrollV1Row scheduled payable hours", () => {
     expect(row.unpaid_break_hours).toBe(0);
     expect(row.shifts_with_extra_time).toBe(0);
     expect(row.estimated_pay).toBe(200);
-    expect(row.flags).not.toContain("Extra time pending review");
+    expect(row.flags).not.toContain("Additional time pending review");
     expect(row.status).toBe("Ready");
   });
 });
@@ -523,7 +523,7 @@ describe("canApproveRecordedShiftDirectly", () => {
     ).toBe(false);
   });
 
-  it("blocks direct approval when an unpaid break must be deducted", async () => {
+  it("allows direct approval when the scheduled break remains paid", async () => {
     const { canApproveRecordedShiftDirectly } = await import("./calculations");
 
     expect(
@@ -541,7 +541,7 @@ describe("canApproveRecordedShiftDirectly", () => {
         ],
         companyTimezone: "America/Toronto",
       })
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("blocks direct approval on an unscheduled day", async () => {

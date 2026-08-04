@@ -20,7 +20,7 @@ export type PayrollV1Flag =
   | "Open shift"
   | "Over scheduled hours"
   | "Under scheduled hours"
-  | "Extra time pending review"
+  | "Additional time pending review"
   | "Long shift"
   | "No shifts";
 
@@ -445,16 +445,6 @@ export function calculateScheduledShiftBreakdown(
       ? (overlapEnd - overlapStart) / 1000 / 60 / 60
       : 0;
 
-  const unpaidBreakHours = Math.min(
-    overlapHours,
-    Math.max(0, schedule.unpaid_break_minutes ?? 0) / 60
-  );
-
-  const standardHours = Math.max(
-    0,
-    overlapHours - unpaidBreakHours
-  );
-
   const outsideScheduleHours = Math.max(
     0,
     recordedHours - overlapHours
@@ -462,9 +452,9 @@ export function calculateScheduledShiftBreakdown(
 
   return {
     recorded_hours: roundToTwo(recordedHours),
-    standard_hours: roundToTwo(standardHours),
+    standard_hours: roundToTwo(overlapHours),
     extra_hours: roundToTwo(outsideScheduleHours),
-    unpaid_break_hours: roundToTwo(unpaidBreakHours),
+    unpaid_break_hours: 0,
     has_schedule: true,
   };
 }
@@ -524,7 +514,6 @@ export function canApproveRecordedShiftDirectly({
     breakdown.has_schedule &&
     breakdown.recorded_hours > 0 &&
     breakdown.extra_hours === 0 &&
-    breakdown.unpaid_break_hours === 0 &&
     breakdown.standard_hours === breakdown.recorded_hours
   );
 }
@@ -701,7 +690,7 @@ export function getPayrollFlags(input: PayrollFlagInput) {
   if (input.hasOpenShift) flags.push("Open shift");
   if (input.hasLongShift) flags.push("Long shift");
   if (input.requiresSchedule && input.hasExtraTime) {
-    flags.push("Extra time pending review");
+    flags.push("Additional time pending review");
   }
   if (workedHours === 0 && !input.hasOpenShift && !input.hasLongShift) {
     flags.push("No shifts");
@@ -742,7 +731,7 @@ export function getPayrollStatus(
   if (
     flags.includes("Over scheduled hours") ||
     flags.includes("Under scheduled hours") ||
-    flags.includes("Extra time pending review")
+    flags.includes("Additional time pending review")
   ) {
     return "Needs Review";
   }
@@ -825,7 +814,7 @@ export function buildPayrollV1Row(input: PayrollV1RowInput): PayrollV1Row {
     hourly_rate: hourlyRate,
     currency_code: input.rate?.currency_code ?? DEFAULT_CURRENCY_CODE,
     estimated_pay: calculateEstimatedPay(
-      standardPayableHours,
+      workedHours,
       hourlyRate
     ),
     flags,

@@ -137,8 +137,8 @@ export default function MemberWorkTimeModeCard({
           <span>
             <strong style={styles.optionTitle}>Scheduled</strong>
             <span style={styles.optionText}>
-              The assigned schedule defines standard payable time. Recorded
-              time outside the schedule can be reviewed as additional time.
+              The assigned schedule separates recorded time within the
+              schedule from additional time outside the schedule.
             </span>
           </span>
         </label>

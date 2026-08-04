@@ -1465,8 +1465,8 @@ export default function PayrollMemberProfilePage() {
               detail={
                 member.work_time_mode === "scheduled"
                   ? schedule.length > 0
-                    ? "Standard payable time follows the assigned weekly schedule."
-                    : "A weekly schedule is required for standard payable time."
+                    ? "The weekly schedule separates time within the schedule from additional recorded time."
+                    : "A weekly schedule is required to compare scheduled and recorded time."
                   : "Closed check-in and check-out records define payable time."
               }
               status={
@@ -1497,9 +1497,9 @@ export default function PayrollMemberProfilePage() {
                   ? member.work_time_mode === "scheduled"
                     ? `${formatHours(
                         paymentSummary.standard_payable_hours
-                      )} standard payable · ${formatHours(
+                      )} within schedule · ${formatHours(
                         paymentSummary.extra_hours
-                      )} extra pending · ${formatHours(
+                      )} additional · ${formatHours(
                         paymentSummary.worked_hours
                       )} recorded.`
                     : `${formatHours(
@@ -1531,7 +1531,7 @@ export default function PayrollMemberProfilePage() {
                   : paymentSummary?.flags.includes("Long shift")
                     ? "Review the time entry before including it in an employee payment."
                     : paymentSummary?.flags.includes(
-                          "Extra time pending review"
+                          "Additional time pending review"
                         )
                       ? "Review the additional time in Shift History and use Adjust before approval when required."
                       : paymentSummary?.flags.includes("Missing rate")
@@ -2362,11 +2362,11 @@ function PaymentApprovalCard({
               value={formatHours(summary?.worked_hours)}
             />
             <ApprovalMetric
-              label="Standard payable"
+              label="Within schedule"
               value={formatHours(summary?.standard_payable_hours)}
             />
             <ApprovalMetric
-              label="Extra pending"
+              label="Additional"
               value={formatHours(summary?.extra_hours)}
             />
             <ApprovalMetric
@@ -3838,20 +3838,16 @@ function PaymentShiftHistoryCard({
                                         lineHeight: 1.45,
                                       }}
                                     >
-                                      Standard{" "}
+                                      Within schedule{" "}
                                       {formatHours(
                                         scheduledBreakdown.standard_hours
                                       )}
                                       {scheduledBreakdown.extra_hours > 0
-                                        ? ` · Extra ${formatHours(
+                                        ? ` · Additional ${formatHours(
                                             scheduledBreakdown.extra_hours
                                           )}`
                                         : ""}
-                                      {scheduledBreakdown.unpaid_break_hours > 0
-                                        ? ` · Break ${formatHours(
-                                            scheduledBreakdown.unpaid_break_hours
-                                          )}`
-                                        : ""}
+
                                     </div>
                                   ) : null}
                                 </div>

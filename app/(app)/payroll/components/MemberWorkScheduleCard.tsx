@@ -323,22 +323,6 @@ export default function MemberWorkScheduleCard({
                     />
                   </label>
 
-                  <label style={styles.field}>
-                    <span style={styles.fieldLabel}>Break</span>
-                    <input
-                      type="number"
-                      min={0}
-                      step={5}
-                      value={row.unpaid_break_minutes}
-                      onChange={(event) =>
-                        updateRow(row.day_of_week, {
-                          unpaid_break_minutes: Number(event.target.value),
-                        })
-                      }
-                      disabled={!row.is_working_day || saving}
-                      style={styles.breakInput}
-                    />
-                  </label>
                 </div>
               </div>
             ))}
