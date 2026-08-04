@@ -38,6 +38,11 @@ import {
   type WorkTimeMode,
 } from "@/lib/payroll/calculations";
 
+type ProfileTab =
+  | "review_hours"
+  | "payments"
+  | "employee_setup";
+
 type MemberProfileRow = {
   user_id: string;
   full_name: string | null;
@@ -190,6 +195,45 @@ function getThisWeekRange() {
   return {
     startDate: toDateInputValue(monday),
     endDate: toDateInputValue(sunday),
+  };
+}
+
+function getProfilePeriodPreset(
+  preset: "this_week" | "last_week" | "this_month"
+) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  if (preset === "this_month") {
+    const monthStart = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      1
+    );
+
+    return {
+      startDate: toDateInputValue(monthStart),
+      endDate: toDateInputValue(today),
+    };
+  }
+
+  const currentWeek = getThisWeekRange();
+
+  if (preset === "this_week") {
+    return currentWeek;
+  }
+
+  const lastWeekStart = new Date(
+    `${currentWeek.startDate}T00:00:00`
+  );
+  lastWeekStart.setDate(lastWeekStart.getDate() - 7);
+
+  const lastWeekEnd = new Date(lastWeekStart);
+  lastWeekEnd.setDate(lastWeekStart.getDate() + 6);
+
+  return {
+    startDate: toDateInputValue(lastWeekStart),
+    endDate: toDateInputValue(lastWeekEnd),
   };
 }
 
@@ -431,6 +475,16 @@ export default function PayrollMemberProfilePage() {
   const [paymentPeriod, setPaymentPeriod] = useState(
     requestedPaymentPeriod
   );
+  const [periodStartInput, setPeriodStartInput] = useState(
+    requestedPaymentPeriod.startDate
+  );
+  const [periodEndInput, setPeriodEndInput] = useState(
+    requestedPaymentPeriod.endDate
+  );
+  const [periodInputError, setPeriodInputError] =
+    useState<string | null>(null);
+  const [activeProfileTab, setActiveProfileTab] =
+    useState<ProfileTab>("review_hours");
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
   const [isSavingApproval, setIsSavingApproval] = useState(false);
   const [approvalMessage, setApprovalMessage] = useState<string | null>(null);
@@ -569,6 +623,15 @@ export default function PayrollMemberProfilePage() {
   useEffect(() => {
     void loadMemberPayrollProfile();
   }, [loadMemberPayrollProfile]);
+
+  useEffect(() => {
+    setPeriodStartInput(requestedPaymentPeriod.startDate);
+    setPeriodEndInput(requestedPaymentPeriod.endDate);
+    setPeriodInputError(null);
+  }, [
+    requestedPaymentPeriod.endDate,
+    requestedPaymentPeriod.startDate,
+  ]);
 
   const loadPaymentSummary = useCallback(async () => {
     if (!companyId || !memberId || !member) {
@@ -1387,6 +1450,71 @@ export default function PayrollMemberProfilePage() {
     return member.full_name || member.email || "Employee";
   }, [member]);
 
+  const navigateToPaymentPeriod = useCallback(
+    (startDate: string, endDate: string) => {
+      const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+      if (
+        !datePattern.test(startDate) ||
+        !datePattern.test(endDate)
+      ) {
+        setPeriodInputError(
+          "Enter a valid start and end date."
+        );
+        return;
+      }
+
+      const startTime = new Date(
+        `${startDate}T00:00:00`
+      ).getTime();
+      const endTime = new Date(
+        `${endDate}T00:00:00`
+      ).getTime();
+
+      if (
+        Number.isNaN(startTime) ||
+        Number.isNaN(endTime) ||
+        endTime < startTime
+      ) {
+        setPeriodInputError(
+          "End date cannot be before start date."
+        );
+        return;
+      }
+
+      setPeriodInputError(null);
+
+      const query = new URLSearchParams({
+        start: startDate,
+        end: endDate,
+      });
+
+      router.replace(
+        `/payroll/members/${memberId}?${query.toString()}`
+      );
+    },
+    [memberId, router]
+  );
+
+  const applyPeriodPreset = useCallback(
+    (
+      preset:
+        | "this_week"
+        | "last_week"
+        | "this_month"
+    ) => {
+      const range = getProfilePeriodPreset(preset);
+
+      setPeriodStartInput(range.startDate);
+      setPeriodEndInput(range.endDate);
+      navigateToPaymentPeriod(
+        range.startDate,
+        range.endDate
+      );
+    },
+    [navigateToPaymentPeriod]
+  );
+
   if (isBooting || (user && !canAccessPayroll)) {
     return <PageState title="Employee Payment Profile" message="Checking employee payment access..." />;
   }
@@ -1443,210 +1571,342 @@ export default function PayrollMemberProfilePage() {
             </div>
           </section>
 
-          <section style={styles.grid}>
-            <InfoCard
-              label="Hourly Rate"
-              value={formatMoney(payRate?.hourly_rate, payRate?.currency_code)}
-              detail={
-                payRate?.effective_from
-                  ? `Effective ${formatDate(payRate.effective_from)}`
-                  : "Set the hourly rate used to estimate employee payments."
+          <nav
+            style={styles.profileTabs}
+            aria-label="Employee payment profile sections"
+          >
+            <button
+              type="button"
+              onClick={() => setActiveProfileTab("review_hours")}
+              style={{
+                ...styles.profileTabButton,
+                ...(activeProfileTab === "review_hours"
+                  ? styles.profileTabButtonActive
+                  : {}),
+              }}
+              aria-current={
+                activeProfileTab === "review_hours"
+                  ? "page"
+                  : undefined
               }
-              status={payRate?.hourly_rate ? "Configured" : "Missing"}
-              tone={payRate?.hourly_rate ? "success" : "warning"}
-            />
-            <InfoCard
-              label="Work Time Mode"
-              value={
-                member.work_time_mode === "scheduled"
-                  ? "Scheduled"
-                  : "Flexible hourly"
-              }
-              detail={
-                member.work_time_mode === "scheduled"
-                  ? schedule.length > 0
-                    ? "The weekly schedule separates time within the schedule from additional recorded time."
-                    : "A weekly schedule is required to compare scheduled and recorded time."
-                  : "Closed check-in and check-out records define payable time."
-              }
-              status={
-                member.work_time_mode === "scheduled" && schedule.length === 0
-                  ? "Schedule missing"
-                  : "Configured"
-              }
-              tone={
-                member.work_time_mode === "scheduled" && schedule.length === 0
-                  ? "warning"
-                  : "success"
-              }
-            />
-            <InfoCard
-              label="Selected Period"
-              value={
-                isLoadingSummary
-                  ? "Loading..."
-                  : paymentSummary
-                    ? formatMoney(
-                        paymentSummary.estimated_pay,
-                        paymentSummary.currency_code
-                      )
-                    : "Unavailable"
-              }
-              detail={
-                paymentSummary
-                  ? member.work_time_mode === "scheduled"
-                    ? `${formatHours(
-                        paymentSummary.standard_payable_hours
-                      )} within schedule · ${formatHours(
-                        paymentSummary.extra_hours
-                      )} additional · ${formatHours(
-                        paymentSummary.worked_hours
-                      )} recorded.`
-                    : `${formatHours(
-                        paymentSummary.standard_payable_hours
-                      )} payable from closed recorded shifts.`
-                  : "Current employee payment information could not be loaded."
-              }
-              status={paymentSummary?.status ?? "Checking"}
-              tone={
-                paymentSummary?.status === "Ready"
-                  ? "success"
-                  : paymentSummary?.status === "No Activity"
-                    ? "neutral"
-                    : "warning"
-              }
-            />
-            <InfoCard
-              label="Required Action"
-              value={
-                isLoadingSummary
-                  ? "Checking..."
-                  : paymentSummary?.flags.length
-                    ? paymentSummary.flags.join(", ")
-                    : "No action required"
-              }
-              detail={
-                paymentSummary?.flags.includes("Open shift")
-                  ? "Payment remains unchanged until the employee checks out."
-                  : paymentSummary?.flags.includes("Long shift")
-                    ? "Review the time entry before including it in an employee payment."
-                    : paymentSummary?.flags.includes(
-                          "Additional time pending review"
-                        )
-                      ? "Review the additional time in Shift History and use Adjust before approval when required."
-                      : paymentSummary?.flags.includes("Missing rate")
-                        ? "Set an hourly rate before calculating the employee payment."
-                        : "No payment exceptions were detected for this week."
-              }
-              status={
-                paymentSummary?.flags.length
-                  ? "Needs attention"
-                  : "Clear"
-              }
-              tone={
-                paymentSummary?.flags.length
-                  ? "warning"
-                  : "success"
-              }
-            />
-          </section>
+            >
+              Review Hours
+            </button>
 
-          <PaymentRangeSummaryCard
-            balance={paymentRangeBalance}
-            currencyCode={
-              paymentApproval?.currency_code ??
-              paymentSummary?.currency_code ??
-              "CAD"
-            }
-            startDate={paymentPeriod.startDate}
-            endDate={paymentPeriod.endDate}
-          />
+            <button
+              type="button"
+              onClick={() => setActiveProfileTab("payments")}
+              style={{
+                ...styles.profileTabButton,
+                ...(activeProfileTab === "payments"
+                  ? styles.profileTabButtonActive
+                  : {}),
+              }}
+              aria-current={
+                activeProfileTab === "payments"
+                  ? "page"
+                  : undefined
+              }
+            >
+              Payments
+            </button>
 
-          <PaymentBatchList
-            approvals={paymentApprovals}
-            selectedPaymentPeriodId={selectedPaymentPeriodId}
-            onSelectPaymentPeriod={setSelectedPaymentPeriodId}
-          />
+            <button
+              type="button"
+              onClick={() => setActiveProfileTab("employee_setup")}
+              style={{
+                ...styles.profileTabButton,
+                ...(activeProfileTab === "employee_setup"
+                  ? styles.profileTabButtonActive
+                  : {}),
+              }}
+              aria-current={
+                activeProfileTab === "employee_setup"
+                  ? "page"
+                  : undefined
+              }
+            >
+              Employee Setup
+            </button>
+          </nav>
 
-          <PaymentApprovalCard
-            summary={paymentSummary}
-            approval={selectedPaymentApproval}
-            approvalShifts={paymentApprovalShifts}
-            transactions={paymentTransactions}
-            loading={isLoadingSummary}
-            saving={isSavingApproval}
-            successMessage={approvalMessage}
-            errorMessage={approvalError}
-            startDate={paymentPeriod.startDate}
-            endDate={paymentPeriod.endDate}
-            companyTimezone={companyTimezone!}
-            recordingEnabled={
-              Boolean(selectedPaymentApproval) &&
-              Number(selectedPaymentApproval?.balance_due ?? 0) > 0
-            }
-            onRecordPayment={recordEmployeePayment}
-            onVoidPayment={voidEmployeePayment}
-          />
+          {activeProfileTab !== "employee_setup" ? (
+            <section style={styles.periodSelector}>
+              <div style={styles.periodPresetGroup}>
+                <button
+                  type="button"
+                  onClick={() => applyPeriodPreset("this_week")}
+                  style={styles.periodPresetButton}
+                >
+                  This week
+                </button>
 
-          <PayrollPayRateCard
-            companyId={companyId}
-            userId={member.user_id}
-            activePayRate={payRate}
-            onPayRateSaved={setPayRate}
-          />
+                <button
+                  type="button"
+                  onClick={() => applyPeriodPreset("last_week")}
+                  style={styles.periodPresetButton}
+                >
+                  Last week
+                </button>
 
-          <MemberWorkTimeModeCard
-            companyId={companyId}
-            userId={member.user_id}
-            workTimeMode={member.work_time_mode}
-            onWorkTimeModeSaved={(workTimeMode) => {
-              setMember((current) =>
-                current
-                  ? {
-                      ...current,
-                      work_time_mode: workTimeMode,
+                <button
+                  type="button"
+                  onClick={() => applyPeriodPreset("this_month")}
+                  style={styles.periodPresetButton}
+                >
+                  This month
+                </button>
+              </div>
+
+              <div style={styles.periodDateControls}>
+                <label style={styles.periodField}>
+                  <span style={styles.periodLabel}>Start</span>
+                  <input
+                    type="date"
+                    value={periodStartInput}
+                    onChange={(event) =>
+                      setPeriodStartInput(event.target.value)
                     }
-                  : current
-              );
-            }}
-          />
+                    style={styles.periodInput}
+                  />
+                </label>
 
-          {member.work_time_mode === "scheduled" ? (
-            <MemberWorkScheduleCard
-              companyId={companyId}
-              userId={member.user_id}
-              schedule={schedule}
-              onScheduleSaved={setSchedule}
-            />
+                <label style={styles.periodField}>
+                  <span style={styles.periodLabel}>End</span>
+                  <input
+                    type="date"
+                    value={periodEndInput}
+                    onChange={(event) =>
+                      setPeriodEndInput(event.target.value)
+                    }
+                    style={styles.periodInput}
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigateToPaymentPeriod(
+                      periodStartInput,
+                      periodEndInput
+                    )
+                  }
+                  style={styles.primaryButton}
+                >
+                  Apply
+                </button>
+              </div>
+
+              <div style={styles.periodCurrentRange}>
+                Viewing: {formatDate(paymentPeriod.startDate)} –{" "}
+                {formatDate(paymentPeriod.endDate)}
+              </div>
+
+              {periodInputError ? (
+                <div style={styles.periodError}>
+                  {periodInputError}
+                </div>
+              ) : null}
+            </section>
           ) : null}
 
-          <PaymentShiftHistoryCard
-            loading={isLoadingSummary}
-            shifts={shiftHistory}
-            approvedShiftIds={approvedShiftIds}
-            hourlyRate={
-              payRate?.hourly_rate != null
-                ? Number(payRate.hourly_rate)
-                : null
-            }
-            currencyCode={payRate?.currency_code ?? "CAD"}
-            startDate={paymentPeriod.startDate}
-            endDate={paymentPeriod.endDate}
-            companyTimezone={companyTimezone!}
-            workTimeMode={member.work_time_mode}
-            scheduleRows={schedule.map((row) => ({
-              day_of_week: row.day_of_week,
-              is_working_day: row.is_working_day,
-              start_time: row.start_time,
-              end_time: row.end_time,
-              unpaid_break_minutes: row.unpaid_break_minutes,
-            }))}
-            savingApproval={isSavingApproval}
-            approvalError={approvalError}
-            onApproveRecordedShifts={approveRecordedShifts}
-            onAdjustAndApproveShift={adjustAndApproveShift}
-            onCorrectShift={correctShift}
-          />
+          {activeProfileTab === "review_hours" ? (
+            <div style={styles.profileTabPanel}>
+              <section style={styles.grid}>
+                <InfoCard
+                  label="Recorded Hours"
+                  value={formatHours(paymentSummary?.worked_hours)}
+                  detail={
+                    paymentSummary
+                      ? `${shiftHistory.length} shift${
+                          shiftHistory.length === 1 ? "" : "s"
+                        } found in this period.`
+                      : "Recorded shift information is loading."
+                  }
+                  status={paymentSummary?.status ?? "Checking"}
+                  tone={
+                    paymentSummary?.worked_hours
+                      ? "success"
+                      : "neutral"
+                  }
+                />
+
+                <InfoCard
+                  label="Within Schedule"
+                  value={formatHours(
+                    paymentSummary?.standard_payable_hours
+                  )}
+                  detail={
+                    member.work_time_mode === "scheduled"
+                      ? "Recorded time inside the assigned schedule."
+                      : "Flexible hourly employees use recorded time."
+                  }
+                  status={
+                    member.work_time_mode === "scheduled"
+                      ? "Scheduled"
+                      : "Flexible"
+                  }
+                  tone="neutral"
+                />
+
+                <InfoCard
+                  label="Additional"
+                  value={formatHours(paymentSummary?.extra_hours)}
+                  detail="Recorded time outside the assigned schedule."
+                  status={
+                    Number(paymentSummary?.extra_hours ?? 0) > 0
+                      ? "Review"
+                      : "None"
+                  }
+                  tone={
+                    Number(paymentSummary?.extra_hours ?? 0) > 0
+                      ? "warning"
+                      : "success"
+                  }
+                />
+
+                <InfoCard
+                  label="Estimated Payment"
+                  value={
+                    isLoadingSummary
+                      ? "Loading..."
+                      : paymentSummary
+                        ? formatMoney(
+                            paymentSummary.estimated_pay,
+                            paymentSummary.currency_code
+                          )
+                        : "Unavailable"
+                  }
+                  detail="Based on valid recorded hours and the active rate."
+                  status={
+                    payRate?.hourly_rate ? "Estimated" : "Missing rate"
+                  }
+                  tone={
+                    payRate?.hourly_rate ? "success" : "warning"
+                  }
+                />
+              </section>
+
+              {approvalMessage ? (
+                <div style={styles.approvalSuccess}>
+                  {approvalMessage}
+                </div>
+              ) : null}
+
+              {approvalError ? (
+                <div style={styles.approvalError}>
+                  {approvalError}
+                </div>
+              ) : null}
+
+              <PaymentShiftHistoryCard
+                loading={isLoadingSummary}
+                shifts={shiftHistory}
+                approvedShiftIds={approvedShiftIds}
+                hourlyRate={
+                  payRate?.hourly_rate != null
+                    ? Number(payRate.hourly_rate)
+                    : null
+                }
+                currencyCode={payRate?.currency_code ?? "CAD"}
+                startDate={paymentPeriod.startDate}
+                endDate={paymentPeriod.endDate}
+                companyTimezone={companyTimezone!}
+                workTimeMode={member.work_time_mode}
+                scheduleRows={schedule.map((row) => ({
+                  day_of_week: row.day_of_week,
+                  is_working_day: row.is_working_day,
+                  start_time: row.start_time,
+                  end_time: row.end_time,
+                  unpaid_break_minutes: row.unpaid_break_minutes,
+                }))}
+                savingApproval={isSavingApproval}
+                approvalError={approvalError}
+                onApproveRecordedShifts={approveRecordedShifts}
+                onAdjustAndApproveShift={adjustAndApproveShift}
+                onCorrectShift={correctShift}
+              />
+            </div>
+          ) : null}
+
+          {activeProfileTab === "payments" ? (
+            <div style={styles.profileTabPanel}>
+              <PaymentRangeSummaryCard
+                balance={paymentRangeBalance}
+                currencyCode={
+                  paymentApproval?.currency_code ??
+                  paymentSummary?.currency_code ??
+                  "CAD"
+                }
+                startDate={paymentPeriod.startDate}
+                endDate={paymentPeriod.endDate}
+              />
+
+              <PaymentBatchList
+                approvals={paymentApprovals}
+                selectedPaymentPeriodId={selectedPaymentPeriodId}
+                onSelectPaymentPeriod={setSelectedPaymentPeriodId}
+              />
+
+              <PaymentApprovalCard
+                summary={paymentSummary}
+                approval={selectedPaymentApproval}
+                approvalShifts={paymentApprovalShifts}
+                transactions={paymentTransactions}
+                loading={isLoadingSummary}
+                saving={isSavingApproval}
+                successMessage={approvalMessage}
+                errorMessage={approvalError}
+                startDate={paymentPeriod.startDate}
+                endDate={paymentPeriod.endDate}
+                companyTimezone={companyTimezone!}
+                recordingEnabled={
+                  Boolean(selectedPaymentApproval) &&
+                  Number(
+                    selectedPaymentApproval?.balance_due ?? 0
+                  ) > 0
+                }
+                onRecordPayment={recordEmployeePayment}
+                onVoidPayment={voidEmployeePayment}
+              />
+            </div>
+          ) : null}
+
+          {activeProfileTab === "employee_setup" ? (
+            <div style={styles.profileTabPanel}>
+              <PayrollPayRateCard
+                companyId={companyId}
+                userId={member.user_id}
+                activePayRate={payRate}
+                onPayRateSaved={setPayRate}
+              />
+
+              <MemberWorkTimeModeCard
+                companyId={companyId}
+                userId={member.user_id}
+                workTimeMode={member.work_time_mode}
+                onWorkTimeModeSaved={(workTimeMode) => {
+                  setMember((current) =>
+                    current
+                      ? {
+                          ...current,
+                          work_time_mode: workTimeMode,
+                        }
+                      : current
+                  );
+                }}
+              />
+
+              {member.work_time_mode === "scheduled" ? (
+                <MemberWorkScheduleCard
+                  companyId={companyId}
+                  userId={member.user_id}
+                  schedule={schedule}
+                  onScheduleSaved={setSchedule}
+                />
+              ) : null}
+            </div>
+          ) : null}
         </>
       ) : null}
     </main>
@@ -2105,7 +2365,9 @@ function PaymentApprovalCard({
         <div>
           <p style={styles.eyebrow}>Payment Approval</p>
           <h2 style={styles.approvalTitle}>
-            {approval ? "Payment details" : "Review and approve this period"}
+            {approval
+              ? "Payment details"
+              : "No approved payment for this period"}
           </h2>
           <p style={{ ...styles.muted, marginTop: 6 }}>
             {formatDate(startDate)} – {formatDate(endDate)}
@@ -2124,9 +2386,7 @@ function PaymentApprovalCard({
         >
           {approval
             ? approval.payment_status.replaceAll("_", " ")
-            : canApproveFromShiftHistory
-              ? "Select shifts below"
-              : "Not approved"}
+            : "Not approved"}
         </span>
       </div>
 
@@ -2355,61 +2615,28 @@ function PaymentApprovalCard({
           />
         </>
       ) : (
-        <>
-          <div style={styles.approvalMetrics}>
-            <ApprovalMetric
-              label="Recorded hours"
-              value={formatHours(summary?.worked_hours)}
-            />
-            <ApprovalMetric
-              label="Within schedule"
-              value={formatHours(summary?.standard_payable_hours)}
-            />
-            <ApprovalMetric
-              label="Additional"
-              value={formatHours(summary?.extra_hours)}
-            />
-            <ApprovalMetric
-              label="Hourly rate"
-              value={
-                summary?.hourly_rate != null
-                  ? formatMoney(
-                      summary.hourly_rate,
-                      summary.currency_code
-                    )
-                  : "Not configured"
-              }
-            />
-            <ApprovalMetric
-              label="Estimated amount"
-              value={
-                summary?.estimated_pay != null
-                  ? formatMoney(
-                      summary.estimated_pay,
-                      summary.currency_code
-                    )
-                  : "Unavailable"
-              }
-            />
+        <div style={styles.paymentEmptyState}>
+          <div>
+            <strong style={styles.paymentEmptyTitle}>
+              Employee hours must be approved first
+            </strong>
+
+            <p style={styles.paymentEmptyText}>
+              Approve employee hours in Review Hours before recording a
+              payment for this period.
+            </p>
           </div>
 
-          {canApproveFromShiftHistory ? (
-            <div style={styles.approvalActions}>
-              <div>
-                <strong>Select recorded shifts below</strong>
-                <p style={styles.approvalActionText}>
-                  Open, long, invalid, and previously approved shifts remain
-                  excluded. Approval is completed from Shift History.
-                </p>
-              </div>
+          {hasOpenShift || hasLongShift || hasMissingRate ? (
+            <div style={styles.paymentEmptyNotice}>
+              {unavailableMessage}
             </div>
-          ) : (
-            <div style={styles.approvalUnavailable}>
-              <strong>Approval unavailable</strong>
-              <p style={styles.approvalActionText}>{unavailableMessage}</p>
+          ) : canApproveFromShiftHistory ? (
+            <div style={styles.paymentEmptyNotice}>
+              Ready hours are available in Review Hours.
             </div>
-          )}
-        </>
+          ) : null}
+        </div>
       )}
     </section>
   );
@@ -4402,6 +4629,134 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 800,
     cursor: "pointer",
     whiteSpace: "nowrap",
+  },
+  profileTabs: {
+    display: "flex",
+    gap: 4,
+    marginBottom: 16,
+    padding: "0 8px",
+    borderBottom: `1px solid ${MR_THEME.colors.border}`,
+    background: MR_THEME.colors.cardBg,
+    overflowX: "auto",
+  },
+  profileTabButton: {
+    minHeight: 48,
+    padding: "0 18px",
+    borderTop: "none",
+    borderRight: "none",
+    borderBottomWidth: 3,
+    borderBottomStyle: "solid",
+    borderBottomColor: "transparent",
+    borderLeft: "none",
+    background: "transparent",
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 15,
+    fontWeight: 800,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  },
+  profileTabButtonActive: {
+    borderBottomColor: MR_THEME.colors.primary,
+    color: MR_THEME.colors.primary,
+  },
+  profileTabPanel: {
+    display: "grid",
+    gap: 16,
+  },
+  periodSelector: {
+    display: "grid",
+    gap: 14,
+    marginBottom: 16,
+    padding: "18px 20px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.card,
+    background: MR_THEME.colors.cardBg,
+    boxShadow: MR_THEME.shadows.cardSoft,
+  },
+  periodPresetGroup: {
+    display: "flex",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  periodPresetButton: {
+    minHeight: 38,
+    padding: "0 14px",
+    border: `1px solid ${MR_THEME.colors.borderStrong}`,
+    borderRadius: MR_THEME.radius.control,
+    background: MR_THEME.colors.cardBg,
+    color: MR_THEME.colors.textPrimary,
+    fontSize: 14,
+    fontWeight: 800,
+    cursor: "pointer",
+  },
+  periodDateControls: {
+    display: "flex",
+    alignItems: "end",
+    gap: 12,
+    flexWrap: "wrap",
+  },
+  periodField: {
+    display: "grid",
+    gap: 6,
+    minWidth: 170,
+  },
+  periodLabel: {
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 12,
+    fontWeight: 800,
+    textTransform: "uppercase",
+  },
+  periodInput: {
+    minHeight: 42,
+    padding: "8px 11px",
+    border: `1px solid ${MR_THEME.colors.borderStrong}`,
+    borderRadius: MR_THEME.radius.control,
+    background: MR_THEME.colors.cardBg,
+    color: MR_THEME.colors.textPrimary,
+    fontSize: 14,
+  },
+  periodCurrentRange: {
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 13,
+    fontWeight: 700,
+  },
+  periodError: {
+    padding: "10px 12px",
+    border: `1px solid ${MR_THEME.colors.warning}`,
+    borderRadius: MR_THEME.radius.control,
+    background: "#fff8e6",
+    color: "#92400e",
+    fontSize: 13,
+    fontWeight: 700,
+  },
+  paymentEmptyState: {
+    display: "grid",
+    gap: 14,
+    padding: "18px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.control,
+    background: MR_THEME.colors.cardBgSoft,
+  },
+  paymentEmptyTitle: {
+    color: MR_THEME.colors.textPrimary,
+    fontSize: 16,
+    fontWeight: 850,
+  },
+  paymentEmptyText: {
+    margin: "6px 0 0",
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 1.5,
+  },
+  paymentEmptyNotice: {
+    padding: "12px 14px",
+    border: `1px solid ${MR_THEME.colors.borderStrong}`,
+    borderRadius: MR_THEME.radius.control,
+    background: MR_THEME.colors.cardBg,
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 13,
+    fontWeight: 700,
+    lineHeight: 1.45,
   },
   alert: {
     marginBottom: 16,

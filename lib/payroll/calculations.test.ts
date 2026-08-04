@@ -507,7 +507,7 @@ describe("canApproveRecordedShiftDirectly", () => {
     ).toBe(true);
   });
 
-  it("blocks direct approval when scheduled time includes extra hours", async () => {
+  it("allows recorded approval when a scheduled shift includes additional hours", async () => {
     const { canApproveRecordedShiftDirectly } = await import("./calculations");
 
     expect(
@@ -520,7 +520,7 @@ describe("canApproveRecordedShiftDirectly", () => {
         scheduleRows: schedule,
         companyTimezone: "America/Toronto",
       })
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("allows direct approval when the scheduled break remains paid", async () => {

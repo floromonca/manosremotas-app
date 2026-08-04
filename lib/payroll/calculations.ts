@@ -512,9 +512,7 @@ export function canApproveRecordedShiftDirectly({
 
   return (
     breakdown.has_schedule &&
-    breakdown.recorded_hours > 0 &&
-    breakdown.extra_hours === 0 &&
-    breakdown.standard_hours === breakdown.recorded_hours
+    breakdown.recorded_hours > 0
   );
 }
 
