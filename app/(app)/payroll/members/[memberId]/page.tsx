@@ -2327,48 +2327,171 @@ export default function PayrollMemberProfilePage() {
 
           {activeProfileTab === "payments" ? (
             <div style={styles.profileTabPanel}>
-              <PaymentRangeSummaryCard
-                balance={paymentRangeBalance}
-                currencyCode={
-                  paymentApproval?.currency_code ??
-                  paymentSummary?.currency_code ??
-                  "CAD"
-                }
-                startDate={paymentPeriod.startDate}
-                endDate={paymentPeriod.endDate}
-              />
+              <div style={styles.paymentsMainLayout}>
+                <div style={styles.paymentsPrimaryColumn}>
+                  <PaymentBatchList
+                    approvals={paymentApprovals}
+                    selectedPaymentPeriodId={selectedPaymentPeriodId}
+                    onSelectPaymentPeriod={(paymentPeriodId) => {
+                      setApprovalMessage(null);
+                      setApprovalError(null);
+                      setSelectedPaymentPeriodId(paymentPeriodId);
+                    }}
+                  />
 
-              <PaymentBatchList
-                approvals={paymentApprovals}
-                selectedPaymentPeriodId={selectedPaymentPeriodId}
-                onSelectPaymentPeriod={(paymentPeriodId) => {
-                  setApprovalMessage(null);
-                  setApprovalError(null);
-                  setSelectedPaymentPeriodId(paymentPeriodId);
-                }}
-              />
+                  <PaymentApprovalCard
+                    summary={paymentSummary}
+                    approval={selectedPaymentApproval}
+                    approvalShifts={paymentApprovalShifts}
+                    transactions={paymentTransactions}
+                    loading={isLoadingSummary}
+                    saving={isSavingApproval}
+                    successMessage={approvalMessage}
+                    errorMessage={approvalError}
+                    startDate={paymentPeriod.startDate}
+                    endDate={paymentPeriod.endDate}
+                    companyTimezone={companyTimezone!}
+                    recordingEnabled={
+                      Boolean(selectedPaymentApproval) &&
+                      Number(
+                        selectedPaymentApproval?.balance_due ?? 0
+                      ) > 0
+                    }
+                    onRecordPayment={recordEmployeePayment}
+                    onVoidPayment={voidEmployeePayment}
+                  />
+                </div>
 
-              <PaymentApprovalCard
-                summary={paymentSummary}
-                approval={selectedPaymentApproval}
-                approvalShifts={paymentApprovalShifts}
-                transactions={paymentTransactions}
-                loading={isLoadingSummary}
-                saving={isSavingApproval}
-                successMessage={approvalMessage}
-                errorMessage={approvalError}
-                startDate={paymentPeriod.startDate}
-                endDate={paymentPeriod.endDate}
-                companyTimezone={companyTimezone!}
-                recordingEnabled={
-                  Boolean(selectedPaymentApproval) &&
-                  Number(
-                    selectedPaymentApproval?.balance_due ?? 0
-                  ) > 0
-                }
-                onRecordPayment={recordEmployeePayment}
-                onVoidPayment={voidEmployeePayment}
-              />
+                <aside style={styles.paymentsSidebar}>
+                  <section style={styles.sidebarCard}>
+                    <div style={styles.sidebarCardHeader}>
+                      <div>
+                        <p style={styles.eyebrow}>
+                          Period Summary
+                        </p>
+
+                        <h2 style={styles.sidebarTitle}>
+                          {formatDate(paymentPeriod.startDate)} –{" "}
+                          {formatDate(paymentPeriod.endDate)}
+                        </h2>
+                      </div>
+
+                      <span
+                        style={{
+                          ...styles.statusPill,
+                          ...(Number(
+                            paymentRangeBalance?.balance_due ?? 0
+                          ) > 0
+                            ? styles.warningPill
+                            : styles.successPill),
+                        }}
+                      >
+                        {Number(
+                          paymentRangeBalance?.balance_due ?? 0
+                        ) > 0
+                          ? "Balance due"
+                          : "Up to date"}
+                      </span>
+                    </div>
+
+                    <div style={styles.sidebarMetrics}>
+                      <div style={styles.sidebarMetricRow}>
+                        <span>Approved batches</span>
+                        <strong>
+                          {paymentRangeBalance?.approved_batch_count ?? 0}
+                        </strong>
+                      </div>
+
+                      <div style={styles.sidebarMetricRow}>
+                        <span>Approved hours</span>
+                        <strong>
+                          {formatHours(
+                            paymentRangeBalance?.approved_hours ?? 0
+                          )}
+                        </strong>
+                      </div>
+
+                      <div style={styles.sidebarMetricRow}>
+                        <span>Approved amount</span>
+                        <strong>
+                          {formatMoney(
+                            paymentRangeBalance?.approved_amount ?? 0,
+                            paymentApproval?.currency_code ??
+                              paymentSummary?.currency_code ??
+                              "CAD"
+                          )}
+                        </strong>
+                      </div>
+
+                      <div style={styles.sidebarMetricRow}>
+                        <span>Amount paid</span>
+                        <strong>
+                          {formatMoney(
+                            paymentRangeBalance?.amount_paid ?? 0,
+                            paymentApproval?.currency_code ??
+                              paymentSummary?.currency_code ??
+                              "CAD"
+                          )}
+                        </strong>
+                      </div>
+
+                      <div style={styles.sidebarMetricRow}>
+                        <span>Balance due</span>
+                        <strong>
+                          {formatMoney(
+                            paymentRangeBalance?.balance_due ?? 0,
+                            paymentApproval?.currency_code ??
+                              paymentSummary?.currency_code ??
+                              "CAD"
+                          )}
+                        </strong>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section style={styles.sidebarCard}>
+                    <p style={styles.eyebrow}>Payment Workflow</p>
+
+                    <div style={styles.paymentWorkflowList}>
+                      <div style={styles.paymentWorkflowItem}>
+                        <span style={styles.paymentWorkflowNumber}>
+                          1
+                        </span>
+                        <div>
+                          <strong>Select a batch</strong>
+                          <p style={styles.quickActionDescription}>
+                            Choose an approved batch with a remaining balance.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div style={styles.paymentWorkflowItem}>
+                        <span style={styles.paymentWorkflowNumber}>
+                          2
+                        </span>
+                        <div>
+                          <strong>Record payment</strong>
+                          <p style={styles.quickActionDescription}>
+                            Enter a full or partial payment against that batch.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div style={styles.paymentWorkflowItem}>
+                        <span style={styles.paymentWorkflowNumber}>
+                          3
+                        </span>
+                        <div>
+                          <strong>Review history</strong>
+                          <p style={styles.quickActionDescription}>
+                            Confirm recorded or canceled payment transactions.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </aside>
+              </div>
             </div>
           ) : null}
 
@@ -2866,7 +2989,7 @@ function PaymentApprovalCard({
     <section style={styles.approvalCard}>
       <div style={styles.approvalHeader}>
         <div>
-          <p style={styles.eyebrow}>Payment Approval</p>
+          <p style={styles.eyebrow}>Selected Batch</p>
           <h2 style={styles.approvalTitle}>
             {approval
               ? "Payment details"
@@ -2934,8 +3057,8 @@ function PaymentApprovalCard({
           </div>
 
           <p style={styles.approvalNote}>
-            Approved values are now frozen for this period. Payments can be
-            recorded against the remaining balance.
+            These frozen values belong to the selected approval batch.
+            Payments are recorded against its remaining balance.
           </p>
 
           {Number(approval.balance_due) > 0 ? (
@@ -3055,11 +3178,11 @@ function PaymentApprovalCard({
                   onChange={(event) =>
                     setPaymentNotes(event.target.value)
                   }
-                  rows={3}
+                  rows={2}
                   placeholder="Internal payment note"
                   style={{
                     ...styles.formControl,
-                    minHeight: 84,
+                    minHeight: 64,
                     paddingTop: 10,
                     resize: "vertical",
                   }}
@@ -5587,6 +5710,45 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 800,
     cursor: "pointer",
   },
+  paymentsMainLayout: {
+    display: "grid",
+    gridTemplateColumns:
+      "minmax(0, 1fr) minmax(245px, 285px)",
+    gap: 14,
+    alignItems: "start",
+  },
+  paymentsPrimaryColumn: {
+    minWidth: 0,
+    display: "grid",
+    gap: 16,
+  },
+  paymentsSidebar: {
+    minWidth: 0,
+    display: "grid",
+    gap: 14,
+  },
+  paymentWorkflowList: {
+    display: "grid",
+    gap: 14,
+    marginTop: 16,
+  },
+  paymentWorkflowItem: {
+    display: "grid",
+    gridTemplateColumns: "32px minmax(0, 1fr)",
+    gap: 10,
+    alignItems: "start",
+  },
+  paymentWorkflowNumber: {
+    width: 28,
+    height: 28,
+    display: "grid",
+    placeItems: "center",
+    borderRadius: 999,
+    background: MR_THEME.colors.primarySoft,
+    color: MR_THEME.colors.primary,
+    fontSize: 12,
+    fontWeight: 900,
+  },
   reviewSummarySection: {
     display: "grid",
     gap: 12,
@@ -5618,8 +5780,8 @@ const styles: Record<string, CSSProperties> = {
     boxShadow: MR_THEME.shadows.cardSoft,
   },
   approvalCard: {
-    marginTop: 16,
-    padding: "22px",
+    marginTop: 0,
+    padding: "18px",
     border: `1px solid ${MR_THEME.colors.border}`,
     borderRadius: MR_THEME.radius.card,
     background: "linear-gradient(135deg, #ffffff 0%, #f8fbff 100%)",
@@ -5630,7 +5792,7 @@ const styles: Record<string, CSSProperties> = {
     alignItems: "flex-start",
     justifyContent: "space-between",
     gap: 16,
-    marginBottom: 18,
+    marginBottom: 14,
     flexWrap: "wrap",
   },
   approvalTitle: {
