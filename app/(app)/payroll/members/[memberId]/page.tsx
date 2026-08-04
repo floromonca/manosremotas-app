@@ -1138,6 +1138,9 @@ export default function PayrollMemberProfilePage() {
         );
       }
 
+      setApprovalMessage(null);
+      setApprovalError(null);
+
       const { error } = await supabase
         .from("employee_payment_transactions")
         .insert({
@@ -1846,7 +1849,11 @@ export default function PayrollMemberProfilePage() {
               <PaymentBatchList
                 approvals={paymentApprovals}
                 selectedPaymentPeriodId={selectedPaymentPeriodId}
-                onSelectPaymentPeriod={setSelectedPaymentPeriodId}
+                onSelectPaymentPeriod={(paymentPeriodId) => {
+                  setApprovalMessage(null);
+                  setApprovalError(null);
+                  setSelectedPaymentPeriodId(paymentPeriodId);
+                }}
               />
 
               <PaymentApprovalCard
@@ -2302,13 +2309,16 @@ function PaymentApprovalCard({
     useState<string | null>(null);
 
   useEffect(() => {
+    setRecordPaymentMessage(null);
+    setRecordPaymentError(null);
+
     if (!approval || Number(approval.balance_due) <= 0) {
       setPaymentAmount("");
       return;
     }
 
     setPaymentAmount(Number(approval.balance_due).toFixed(2));
-  }, [approval]);
+  }, [approval?.payment_period_id, approval?.balance_due]);
 
   const canApproveFromShiftHistory =
     !approval &&
