@@ -1540,6 +1540,61 @@ export default function PayrollMemberProfilePage() {
     return member.full_name || member.email || "Employee";
   }, [member]);
 
+  const readyToApproveCount = useMemo(() => {
+    if (
+      !member ||
+      !companyTimezone ||
+      effectivePayRate?.hourly_rate == null
+    ) {
+      return 0;
+    }
+
+    const bounds = getCompanyDateRangeBounds(
+      paymentPeriod.startDate,
+      paymentPeriod.endDate,
+      companyTimezone
+    );
+
+    const scheduleRows = schedule.map((row) => ({
+      day_of_week: row.day_of_week,
+      is_working_day: row.is_working_day,
+      start_time: row.start_time,
+      end_time: row.end_time,
+      unpaid_break_minutes: row.unpaid_break_minutes,
+    }));
+
+    return shiftHistory.filter((shift) => {
+      const validHours = getShiftDurationHours(
+        shift,
+        bounds.start,
+        bounds.endExclusive
+      );
+
+      return (
+        !approvedShiftIds.has(shift.shift_id) &&
+        Boolean(shift.check_out_at) &&
+        !isLongShift(shift) &&
+        validHours != null &&
+        validHours > 0 &&
+        canApproveRecordedShiftDirectly({
+          workTimeMode: member.work_time_mode,
+          shift,
+          scheduleRows,
+          companyTimezone,
+        })
+      );
+    }).length;
+  }, [
+    approvedShiftIds,
+    companyTimezone,
+    effectivePayRate?.hourly_rate,
+    member,
+    paymentPeriod.endDate,
+    paymentPeriod.startDate,
+    schedule,
+    shiftHistory,
+  ]);
+
   const navigateToPaymentPeriod = useCallback(
     (startDate: string, endDate: string) => {
       const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -1622,20 +1677,39 @@ export default function PayrollMemberProfilePage() {
 
   return (
     <main style={styles.page}>
-      <section style={styles.header}>
-        <div>
+      <section style={styles.profileHeader}>
+        <div style={styles.profileHeaderContent}>
           <p style={styles.eyebrow}>Employee Payments</p>
           <h1 style={styles.title}>Employee Payment Profile</h1>
-          <p style={styles.subtitle}>
-            {member ? memberName : "Review payment setup for this employee."}
-          </p>
+
+          {member ? (
+            <div style={styles.profileHeaderIdentity}>
+              <strong style={styles.profileHeaderName}>
+                {memberName}
+              </strong>
+
+              <div style={styles.profileHeaderMeta}>
+                <span>
+                  {member.email || "No email on file"}
+                </span>
+                <span style={styles.rolePill}>
+                  {humanRole(member.role)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <p style={styles.subtitle}>
+              Review payment setup for this employee.
+            </p>
+          )}
         </div>
+
         <button
           type="button"
           onClick={() => router.push(payrollReturnPath)}
           style={styles.secondaryButton}
         >
-          Back to Employee Payments
+          ← Back to Employee Payments
         </button>
       </section>
 
@@ -1652,15 +1726,6 @@ export default function PayrollMemberProfilePage() {
 
       {member ? (
         <>
-          <section style={styles.memberCard}>
-            <div style={styles.avatar}>{memberName.charAt(0).toUpperCase()}</div>
-            <div>
-              <h2 style={styles.memberName}>{memberName}</h2>
-              <p style={styles.muted}>{member.email || "No email on file"}</p>
-              <span style={styles.rolePill}>{humanRole(member.role)}</span>
-            </div>
-          </section>
-
           <nav
             style={styles.profileTabs}
             aria-label="Employee payment profile sections"
@@ -1802,7 +1867,12 @@ export default function PayrollMemberProfilePage() {
 
           {activeProfileTab === "review_hours" ? (
             <div style={styles.profileTabPanel}>
-              <section style={styles.grid}>
+              <section style={styles.reviewSummarySection}>
+                <p style={styles.reviewSectionLabel}>
+                  Summary for this period
+                </p>
+
+                <div style={styles.grid}>
                 <InfoCard
                   label="Recorded Hours"
                   value={formatHours(paymentSummary?.worked_hours)}
@@ -1879,6 +1949,27 @@ export default function PayrollMemberProfilePage() {
                       : "warning"
                   }
                 />
+
+                <InfoCard
+                  label="Ready to Approve"
+                  value={String(readyToApproveCount)}
+                  detail={
+                    readyToApproveCount === 1
+                      ? "1 shift is ready for approval."
+                      : `${readyToApproveCount} shifts are ready for approval.`
+                  }
+                  status={
+                    readyToApproveCount > 0
+                      ? "Ready"
+                      : "None"
+                  }
+                  tone={
+                    readyToApproveCount > 0
+                      ? "success"
+                      : "neutral"
+                  }
+                />
+                </div>
               </section>
 
               {approvalMessage ? (
@@ -1893,6 +1984,8 @@ export default function PayrollMemberProfilePage() {
                 </div>
               ) : null}
 
+              <div style={styles.reviewMainLayout}>
+                <div style={styles.reviewPrimaryColumn}>
               <PaymentShiftHistoryCard
                 loading={isLoadingSummary}
                 shifts={shiftHistory}
@@ -1924,6 +2017,157 @@ export default function PayrollMemberProfilePage() {
                 onAdjustAndApproveShift={adjustAndApproveShift}
                 onCorrectShift={correctShift}
               />
+                </div>
+
+                <aside style={styles.reviewSidebar}>
+                  <section style={styles.sidebarCard}>
+                    <div style={styles.sidebarCardHeader}>
+                      <div>
+                        <p style={styles.eyebrow}>
+                          Approval Overview
+                        </p>
+                        <h2 style={styles.sidebarTitle}>
+                          {formatDate(paymentPeriod.startDate)} –{" "}
+                          {formatDate(paymentPeriod.endDate)}
+                        </h2>
+                      </div>
+
+                      <span
+                        style={{
+                          ...styles.statusPill,
+                          ...(Number(
+                            paymentRangeBalance?.balance_due ?? 0
+                          ) > 0
+                            ? styles.warningPill
+                            : styles.successPill),
+                        }}
+                      >
+                        {Number(
+                          paymentRangeBalance?.balance_due ?? 0
+                        ) > 0
+                          ? "Balance due"
+                          : "Up to date"}
+                      </span>
+                    </div>
+
+                    <div style={styles.sidebarMetrics}>
+                      <div style={styles.sidebarMetricRow}>
+                        <span>Approved hours</span>
+                        <strong>
+                          {formatHours(
+                            paymentRangeBalance?.approved_hours ?? 0
+                          )}
+                        </strong>
+                      </div>
+
+                      <div style={styles.sidebarMetricRow}>
+                        <span>Approved amount</span>
+                        <strong>
+                          {formatMoney(
+                            paymentRangeBalance?.approved_amount ?? 0,
+                            paymentApproval?.currency_code ??
+                              effectivePayRate?.currency_code ??
+                              "CAD"
+                          )}
+                        </strong>
+                      </div>
+
+                      <div style={styles.sidebarMetricRow}>
+                        <span>Amount paid</span>
+                        <strong>
+                          {formatMoney(
+                            paymentRangeBalance?.amount_paid ?? 0,
+                            paymentApproval?.currency_code ??
+                              effectivePayRate?.currency_code ??
+                              "CAD"
+                          )}
+                        </strong>
+                      </div>
+
+                      <div style={styles.sidebarMetricRow}>
+                        <span>Balance due</span>
+                        <strong>
+                          {formatMoney(
+                            paymentRangeBalance?.balance_due ?? 0,
+                            paymentApproval?.currency_code ??
+                              effectivePayRate?.currency_code ??
+                              "CAD"
+                          )}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveProfileTab("payments")}
+                      style={{
+                        ...styles.primaryButton,
+                        width: "100%",
+                        marginTop: 16,
+                      }}
+                    >
+                      View payment details
+                    </button>
+                  </section>
+
+                  <section style={styles.sidebarCard}>
+                    <p style={styles.eyebrow}>Quick Actions</p>
+
+                    <div style={styles.quickActionList}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          document
+                            .getElementById("shift-history")
+                            ?.scrollIntoView({
+                              behavior: "smooth",
+                              block: "start",
+                            })
+                        }
+                        style={styles.quickActionButton}
+                      >
+                        <span style={styles.quickActionContent}>
+                          <strong>Select ready shifts</strong>
+                          <small style={styles.quickActionDescription}>
+                            Review shifts ready for approval
+                          </small>
+                        </span>
+                        <span>→</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveProfileTab("payments")}
+                        style={styles.quickActionButton}
+                      >
+                        <span style={styles.quickActionContent}>
+                          <strong>Record a payment</strong>
+                          <small style={styles.quickActionDescription}>
+                            Record a full or partial payment
+                          </small>
+                        </span>
+                        <span>→</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveProfileTab("employee_setup")
+                        }
+                        style={styles.quickActionButton}
+                      >
+                        <span style={styles.quickActionContent}>
+                          <strong>Employee setup</strong>
+                          <small style={styles.quickActionDescription}>
+                            Review mode, schedule and rate
+                          </small>
+                        </span>
+                        <span>→</span>
+                      </button>
+                    </div>
+                  </section>
+                </aside>
+              </div>
             </div>
           ) : null}
 
@@ -3991,8 +4235,9 @@ function PaymentShiftHistoryCard({
           <table
             style={{
               width: "100%",
-              minWidth: 820,
+              minWidth: 760,
               borderCollapse: "collapse",
+              tableLayout: "auto",
             }}
           >
             <thead>
@@ -4680,10 +4925,10 @@ function PaymentShiftHistoryCard({
 }
 
 const historyCellStyle: CSSProperties = {
-  padding: "12px",
+  padding: "11px 9px",
   borderBottom: `1px solid ${MR_THEME.colors.border}`,
   color: MR_THEME.colors.textPrimary,
-  fontSize: 14,
+  fontSize: 13,
   whiteSpace: "nowrap",
 };
 
@@ -4717,7 +4962,7 @@ function PageState({
 const styles: Record<string, CSSProperties> = {
   page: {
     width: "100%",
-    maxWidth: 1180,
+    maxWidth: 1380,
     margin: "0 auto",
     padding: "24px",
     color: MR_THEME.colors.textPrimary,
@@ -4766,6 +5011,43 @@ const styles: Record<string, CSSProperties> = {
     cursor: "pointer",
     whiteSpace: "nowrap",
   },
+  profileHeader: {
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 20,
+    marginBottom: 16,
+    padding: "20px 22px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.card,
+    background: MR_THEME.colors.cardBg,
+    boxShadow: MR_THEME.shadows.cardSoft,
+    flexWrap: "wrap",
+  },
+  profileHeaderContent: {
+    display: "grid",
+    gap: 4,
+    minWidth: 0,
+  },
+  profileHeaderIdentity: {
+    display: "grid",
+    gap: 5,
+    marginTop: 4,
+  },
+  profileHeaderName: {
+    color: MR_THEME.colors.textPrimary,
+    fontSize: 15,
+    fontWeight: 850,
+    textTransform: "uppercase",
+  },
+  profileHeaderMeta: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    flexWrap: "wrap",
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 13,
+  },
   profileTabs: {
     display: "flex",
     gap: 4,
@@ -4800,8 +5082,11 @@ const styles: Record<string, CSSProperties> = {
     gap: 16,
   },
   periodSelector: {
-    display: "grid",
-    gap: 14,
+    display: "flex",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 16,
+    flexWrap: "wrap",
     marginBottom: 16,
     padding: "18px 20px",
     border: `1px solid ${MR_THEME.colors.border}`,
@@ -4852,6 +5137,7 @@ const styles: Record<string, CSSProperties> = {
     fontSize: 14,
   },
   periodCurrentRange: {
+    flexBasis: "100%",
     color: MR_THEME.colors.textSecondary,
     fontSize: 13,
     fontWeight: 700,
@@ -4954,10 +5240,110 @@ const styles: Record<string, CSSProperties> = {
     fontSize: 13,
     fontWeight: 800,
   },
+  reviewMainLayout: {
+    display: "grid",
+    gridTemplateColumns:
+      "minmax(0, 1fr) minmax(245px, 275px)",
+    gap: 14,
+    alignItems: "start",
+  },
+  reviewPrimaryColumn: {
+    minWidth: 0,
+  },
+  reviewSidebar: {
+    display: "grid",
+    gap: 16,
+    minWidth: 0,
+  },
+  sidebarCard: {
+    padding: "18px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.card,
+    background: MR_THEME.colors.cardBg,
+    boxShadow: MR_THEME.shadows.cardSoft,
+  },
+  sidebarCardHeader: {
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 10,
+    flexWrap: "wrap",
+  },
+  sidebarTitle: {
+    margin: "5px 0 0",
+    color: MR_THEME.colors.textPrimary,
+    fontSize: 14,
+    lineHeight: 1.35,
+    fontWeight: 800,
+  },
+  sidebarMetrics: {
+    display: "grid",
+    gap: 0,
+    marginTop: 16,
+  },
+  sidebarMetricRow: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    padding: "11px 0",
+    borderBottom: `1px solid ${MR_THEME.colors.border}`,
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 13,
+  },
+  quickActionList: {
+    display: "grid",
+    gap: 8,
+    marginTop: 14,
+  },
+  quickActionButton: {
+    width: "100%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    padding: "12px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.control,
+    background: MR_THEME.colors.cardBgSoft,
+    color: MR_THEME.colors.textPrimary,
+    font: "inherit",
+    textAlign: "left",
+    cursor: "pointer",
+  },
+  quickActionContent: {
+    minWidth: 0,
+    display: "grid",
+    gap: 4,
+  },
+  quickActionDescription: {
+    color: MR_THEME.colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 1.4,
+    fontWeight: 500,
+  },
+  reviewSummarySection: {
+    display: "grid",
+    gap: 12,
+    padding: "18px 20px 20px",
+    border: `1px solid ${MR_THEME.colors.border}`,
+    borderRadius: MR_THEME.radius.card,
+    background: MR_THEME.colors.cardBg,
+    boxShadow: MR_THEME.shadows.cardSoft,
+  },
+  reviewSectionLabel: {
+    margin: 0,
+    color: MR_THEME.colors.textMuted,
+    fontSize: 12,
+    fontWeight: 850,
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+  },
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-    gap: 14,
+    gridTemplateColumns:
+      "repeat(auto-fit, minmax(165px, 1fr))",
+    gap: 12,
   },
   card: {
     padding: "18px 20px",
