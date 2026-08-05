@@ -18,6 +18,7 @@ import {
 import { insertWorkOrder } from "../../../../lib/supabase/workOrders";
 import { updateCustomerRequestWorkOrderLink } from "../../../../lib/supabase/customerRequests";
 import { supabase } from "../../../../lib/supabaseClient";
+import { buildEstimatePdfFileName } from "../../../../lib/estimateFileNames";
 import {
   fetchServiceCatalogItems,
   type ServiceCatalogItem,
@@ -125,7 +126,9 @@ export default function EstimateDetailPage() {
   const [estimate, setEstimate] = useState<EstimateRow | null>(null);
   const [loading, setLoading] = useState(false);
   const [savingStatus, setSavingStatus] = useState<EstimateStatus | null>(null);
+  const [sendingEstimate, setSendingEstimate] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [creatingWorkOrder, setCreatingWorkOrder] = useState(false);
   const [isCompactDesktop, setIsCompactDesktop] = useState(false);
 
@@ -157,6 +160,8 @@ export default function EstimateDetailPage() {
   const isConvertedToWorkOrder = estimate?.status === "converted_to_work_order";
 
   const canMarkSent = estimate?.status === "draft";
+  const canEmailEstimate =
+    estimate?.status === "draft" || estimate?.status === "sent";
   const canApproveOrReject = estimate?.status === "sent";
   const canEditItems = estimate?.status === "draft";
   const canConvertToWorkOrder =
@@ -287,6 +292,120 @@ export default function EstimateDetailPage() {
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
+
+  async function handleDownloadPdf() {
+    if (!estimate) return;
+
+    setDownloadingPdf(true);
+
+    try {
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      if (sessionError || !session?.access_token) {
+        throw new Error(
+          "Your session could not be verified. Sign in again and retry.",
+        );
+      }
+
+      const response = await fetch(
+        `/api/estimates/${encodeURIComponent(estimate.estimate_id)}/pdf`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          cache: "no-store",
+        },
+      );
+
+      if (!response.ok) {
+        const message = await response.text();
+
+        throw new Error(
+          message || "The Estimate PDF could not be generated.",
+        );
+      }
+
+      const pdfBlob = await response.blob();
+      const objectUrl = URL.createObjectURL(pdfBlob);
+      const fileName = buildEstimatePdfFileName({
+        estimateNumber:
+          estimate.estimate_number || estimate.title || "Estimate",
+        customerName:
+          estimate.customer_name || estimate.customers?.name || null,
+      });
+
+      const downloadLink = document.createElement("a");
+      downloadLink.href = objectUrl;
+      downloadLink.download = fileName;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+
+      window.setTimeout(() => {
+        URL.revokeObjectURL(objectUrl);
+      }, 1000);
+    } catch (error: any) {
+      console.error("Error downloading Estimate PDF:", error);
+      alert(error.message || "Error downloading Estimate PDF");
+    } finally {
+      setDownloadingPdf(false);
+    }
+  }
+
+  async function handleSendEstimate() {
+    if (!estimate) return;
+
+    if (!canEmailEstimate) {
+      alert("Only Draft or Sent Estimates can be emailed.");
+      return;
+    }
+
+    setSendingEstimate(true);
+
+    try {
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      if (sessionError || !session?.access_token) {
+        throw new Error(
+          "Your session could not be verified. Sign in again and retry.",
+        );
+      }
+
+      const response = await fetch(
+        `/api/estimates/${encodeURIComponent(estimate.estimate_id)}/send`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        },
+      );
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok || !result?.ok) {
+        throw new Error(
+          result?.error || "The Estimate email could not be sent.",
+        );
+      }
+
+      await loadEstimate();
+
+      alert(result.message || "Estimate sent successfully");
+    } catch (error: any) {
+      console.error("Error sending Estimate:", error);
+      alert(error.message || "Error sending Estimate");
+    } finally {
+      setSendingEstimate(false);
+    }
+  }
 
   async function handleStatusUpdate(status: EstimateStatus) {
     if (!estimate) return;
@@ -848,25 +967,102 @@ export default function EstimateDetailPage() {
             )}
 
             <div style={{ display: "grid", gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => void handleDownloadPdf()}
+                disabled={!estimate || downloadingPdf}
+                style={{
+                  border: `1px solid ${MR_THEME.colors.textPrimary}`,
+                  borderRadius: MR_THEME.radius.control,
+                  background: MR_THEME.colors.textPrimary,
+                  color: "white",
+                  fontWeight: 900,
+                  padding: "10px 14px",
+                  cursor:
+                    !estimate || downloadingPdf
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity: !estimate || downloadingPdf ? 0.7 : 1,
+                }}
+              >
+                {downloadingPdf ? "Preparing PDF..." : "Download PDF"}
+              </button>
+
               {!isConvertedToWorkOrder && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => void handleStatusUpdate("sent")}
-                    disabled={!canUpdateEstimates || !canMarkSent || savingStatus !== null}
-                    style={{
-                      border: "none",
-                      borderRadius: MR_THEME.radius.control,
-                      background: MR_THEME.colors.primary,
-                      color: "white",
-                      fontWeight: 900,
-                      padding: "10px 14px",
-                      cursor: !canUpdateEstimates || !canMarkSent || savingStatus ? "not-allowed" : "pointer",
-                      opacity: !canUpdateEstimates || !canMarkSent || savingStatus ? 0.7 : 1,
-                    }}
-                  >
-                    {savingStatus === "sent" ? "Sending..." : "Mark as Sent"}
-                  </button>
+                  {canEmailEstimate && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSendEstimate()}
+                      disabled={
+                        !canUpdateEstimates ||
+                        sendingEstimate ||
+                        savingStatus !== null
+                      }
+                      style={{
+                        border: "none",
+                        borderRadius: MR_THEME.radius.control,
+                        background: MR_THEME.colors.primary,
+                        color: "white",
+                        fontWeight: 900,
+                        padding: "10px 14px",
+                        cursor:
+                          !canUpdateEstimates ||
+                          sendingEstimate ||
+                          savingStatus !== null
+                            ? "not-allowed"
+                            : "pointer",
+                        opacity:
+                          !canUpdateEstimates ||
+                          sendingEstimate ||
+                          savingStatus !== null
+                            ? 0.7
+                            : 1,
+                      }}
+                    >
+                      {sendingEstimate
+                        ? "Sending Estimate..."
+                        : estimate?.status === "sent"
+                          ? "Resend Estimate"
+                          : "Send Estimate"}
+                    </button>
+                  )}
+
+                  {canMarkSent && (
+                    <button
+                      type="button"
+                      onClick={() => void handleStatusUpdate("sent")}
+                      disabled={
+                        !canUpdateEstimates ||
+                        savingStatus !== null ||
+                        sendingEstimate
+                      }
+                      style={{
+                        border: "none",
+                        borderRadius: MR_THEME.radius.control,
+                        background: MR_THEME.colors.primary,
+                        color: "white",
+                        fontWeight: 900,
+                        padding: "10px 14px",
+                        cursor:
+                          !canUpdateEstimates ||
+                          savingStatus !== null ||
+                          sendingEstimate
+                            ? "not-allowed"
+                            : "pointer",
+                        opacity:
+                          !canUpdateEstimates ||
+                          savingStatus !== null ||
+                          sendingEstimate
+                            ? 0.7
+                            : 1,
+                      }}
+                    >
+                      {savingStatus === "sent"
+                        ? "Updating..."
+                        : "Mark as Sent"}
+                    </button>
+                  )}
 
                   <button
                     type="button"
