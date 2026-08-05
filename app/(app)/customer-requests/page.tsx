@@ -69,6 +69,7 @@ export default function CustomerRequestsPage() {
 
   const [showNewRequest, setShowNewRequest] = useState(false);
   const [newCustomerId, setNewCustomerId] = useState("");
+  const [newCustomerSearch, setNewCustomerSearch] = useState("");
   const [newLocationId, setNewLocationId] = useState("");
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
@@ -86,6 +87,31 @@ export default function CustomerRequestsPage() {
   const canCreateCustomerRequests = useMemo(() => {
     return !!myRole && CUSTOMER_REQUEST_WRITE_ROLES.includes(myRole);
   }, [myRole]);
+
+  const selectedNewCustomer = useMemo(() => {
+    return customers.find((customer) => customer.customer_id === newCustomerId) || null;
+  }, [customers, newCustomerId]);
+
+  const matchingNewCustomers = useMemo(() => {
+    const query = newCustomerSearch.trim().toLowerCase();
+
+    if (!query || newCustomerId) return [];
+
+    return customers
+      .filter((customer) => {
+        const searchableText = [
+          customer.name,
+          customer.email,
+          customer.phone,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+
+        return searchableText.includes(query);
+      })
+      .slice(0, 8);
+  }, [customers, newCustomerId, newCustomerSearch]);
 
   const filteredLocations = useMemo(() => {
     if (!newCustomerId) return [];
@@ -329,6 +355,7 @@ export default function CustomerRequestsPage() {
       if (error) throw error;
 
       setNewCustomerId("");
+      setNewCustomerSearch("");
       setNewLocationId("");
       setNewTitle("");
       setNewDescription("");
@@ -650,24 +677,168 @@ export default function CustomerRequestsPage() {
                 gap: 12,
               }}
             >
-              <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
-                Customer
-                <select
-                  value={newCustomerId}
-                  onChange={(event) => {
-                    setNewCustomerId(event.target.value);
-                    setNewLocationId("");
-                  }}
-                  style={{ padding: 10, borderRadius: 10, border: `1px solid ${MR_THEME.colors.border}` }}
+              <div style={{ display: "grid", gap: 6 }}>
+                <label
+                  htmlFor="customer-request-customer-search"
+                  style={{ fontWeight: 700 }}
                 >
-                  <option value="">No customer selected</option>
-                  {customers.map((customer) => (
-                    <option key={customer.customer_id} value={customer.customer_id}>
-                      {customer.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  Customer
+                </label>
+
+                {selectedNewCustomer ? (
+                  <div
+                    style={{
+                      minHeight: 42,
+                      padding: "9px 10px",
+                      borderRadius: 10,
+                      border: `1px solid ${MR_THEME.colors.primary}`,
+                      background: MR_THEME.colors.primarySoft,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textPrimary,
+                          fontWeight: 850,
+                        }}
+                      >
+                        {selectedNewCustomer.name}
+                      </div>
+
+                      {selectedNewCustomer.email || selectedNewCustomer.phone ? (
+                        <div
+                          style={{
+                            marginTop: 2,
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 12,
+                          }}
+                        >
+                          {[selectedNewCustomer.email, selectedNewCustomer.phone]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewCustomerId("");
+                        setNewCustomerSearch("");
+                        setNewLocationId("");
+                      }}
+                      style={{
+                        border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                        borderRadius: 999,
+                        background: MR_THEME.colors.cardBg,
+                        color: MR_THEME.colors.primary,
+                        fontWeight: 800,
+                        padding: "6px 10px",
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      Change
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ position: "relative" }}>
+                    <input
+                      id="customer-request-customer-search"
+                      value={newCustomerSearch}
+                      onChange={(event) => {
+                        setNewCustomerSearch(event.target.value);
+                        setNewCustomerId("");
+                        setNewLocationId("");
+                      }}
+                      placeholder="Search by customer name, email, or phone"
+                      autoComplete="off"
+                      style={{
+                        width: "100%",
+                        boxSizing: "border-box",
+                        padding: 10,
+                        borderRadius: 10,
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                      }}
+                    />
+
+                    {newCustomerSearch.trim() ? (
+                      <div
+                        style={{
+                          position: "absolute",
+                          zIndex: 20,
+                          top: "calc(100% + 6px)",
+                          left: 0,
+                          right: 0,
+                          maxHeight: 260,
+                          overflowY: "auto",
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          borderRadius: 10,
+                          background: MR_THEME.colors.cardBg,
+                          boxShadow: MR_THEME.shadows.card,
+                        }}
+                      >
+                        {matchingNewCustomers.length > 0 ? (
+                          matchingNewCustomers.map((customer) => (
+                            <button
+                              key={customer.customer_id}
+                              type="button"
+                              onClick={() => {
+                                setNewCustomerId(customer.customer_id);
+                                setNewCustomerSearch(customer.name);
+                                setNewLocationId("");
+                              }}
+                              style={{
+                                width: "100%",
+                                border: "none",
+                                borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                                background: MR_THEME.colors.cardBg,
+                                color: MR_THEME.colors.textPrimary,
+                                padding: "10px 12px",
+                                textAlign: "left",
+                                cursor: "pointer",
+                              }}
+                            >
+                              <div style={{ fontWeight: 850 }}>
+                                {customer.name}
+                              </div>
+
+                              {customer.email || customer.phone ? (
+                                <div
+                                  style={{
+                                    marginTop: 3,
+                                    color: MR_THEME.colors.textSecondary,
+                                    fontSize: 12,
+                                  }}
+                                >
+                                  {[customer.email, customer.phone]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </div>
+                              ) : null}
+                            </button>
+                          ))
+                        ) : (
+                          <div
+                            style={{
+                              padding: 12,
+                              color: MR_THEME.colors.textSecondary,
+                              fontSize: 13,
+                              lineHeight: 1.4,
+                            }}
+                          >
+                            No matching customer found.
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
 
               <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
                 Location

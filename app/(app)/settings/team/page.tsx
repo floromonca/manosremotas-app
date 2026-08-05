@@ -615,7 +615,7 @@ function InviteMemberModal({
                                 lineHeight: 1.55,
                             }}
                         >
-                            Create a pending invite for a technician or admin.
+                            Create a pending invite for a technician, office staff member, or administrator.
                         </div>
                     </div>
 
@@ -652,8 +652,9 @@ function InviteMemberModal({
                         value={inviteRole}
                         onChange={setInviteRole}
                         options={[
-                            { value: "tech", label: "tech" },
-                            { value: "admin", label: "admin" },
+                            { value: "tech", label: "Technician" },
+                            { value: "office_staff", label: "Office staff" },
+                            { value: "admin", label: "Administrator" },
                         ]}
                     />
 

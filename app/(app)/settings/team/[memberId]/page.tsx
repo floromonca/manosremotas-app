@@ -30,7 +30,7 @@ import { formatDateTime } from "./memberDetailUtils";
 type MemberProfileRow = {
     full_name: string | null;
     email: string | null;
-    role: "owner" | "admin" | "tech" | "viewer";
+    role: "owner" | "admin" | "office_staff" | "tech" | "viewer";
 };
 
 
@@ -51,7 +51,7 @@ export default function TeamMemberDetailPage() {
     const [isEditingBasicInfo, setIsEditingBasicInfo] = useState(false);
     const [fullNameInput, setFullNameInput] = useState("");
     const [roleInput, setRoleInput] = useState<
-        "owner" | "admin" | "tech" | "viewer"
+        "owner" | "admin" | "office_staff" | "tech" | "viewer"
     >("tech");
     const [savingBasicInfo, setSavingBasicInfo] = useState(false);
     const [successMsg, setSuccessMsg] = useState("");
@@ -112,7 +112,7 @@ export default function TeamMemberDetailPage() {
         setMemberProfile(profileRow);
         setFullNameInput(profileRow?.full_name ?? "");
         setRoleInput(
-            (profileRow?.role ?? "tech") as "owner" | "admin" | "tech" | "viewer"
+            (profileRow?.role ?? "tech") as "owner" | "admin" | "office_staff" | "tech" | "viewer"
         );
 
         setOpenShift((openShiftRes.data as ShiftRow | null) ?? null);
@@ -354,7 +354,7 @@ export default function TeamMemberDetailPage() {
                         setSuccessMsg("");
                         setIsEditingBasicInfo(true);
                         setFullNameInput(memberProfile?.full_name ?? "");
-                        setRoleInput((memberProfile?.role ?? "tech") as "owner" | "admin" | "tech" | "viewer");
+                        setRoleInput((memberProfile?.role ?? "tech") as "owner" | "admin" | "office_staff" | "tech" | "viewer");
                     }}
                     onFullNameChange={setFullNameInput}
                     onRoleChange={setRoleInput}
@@ -362,7 +362,7 @@ export default function TeamMemberDetailPage() {
                     onCancelEdit={() => {
                         setIsEditingBasicInfo(false);
                         setFullNameInput(memberProfile?.full_name ?? "");
-                        setRoleInput((memberProfile?.role ?? "tech") as "owner" | "admin" | "tech" | "viewer");
+                        setRoleInput((memberProfile?.role ?? "tech") as "owner" | "admin" | "office_staff" | "tech" | "viewer");
                         setSuccessMsg("");
                     }}
                     onSendResetPassword={sendResetPassword}
