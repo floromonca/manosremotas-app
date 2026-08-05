@@ -1481,6 +1481,7 @@ export default function EstimateDetailPage() {
         </div>
         </section>
 
+        {canEditItems ? (
         <section
           style={{
             background: MR_THEME.colors.cardBg,
@@ -1787,6 +1788,8 @@ export default function EstimateDetailPage() {
             </button>
           </div>
         </section>
+        ) : null}
+
 
         <section
           style={{
