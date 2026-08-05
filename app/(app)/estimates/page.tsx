@@ -108,6 +108,14 @@ function statusBadgeStyle(status: string) {
     };
   }
 
+  if (normalized === "changes_requested") {
+    return {
+      background: "rgba(37, 99, 235, 0.08)",
+      border: "1px solid rgba(37, 99, 235, 0.22)",
+      color: "#1d4ed8",
+    };
+  }
+
   if (normalized === "expired") {
     return {
       background: "rgba(217, 119, 6, 0.10)",
@@ -235,7 +243,12 @@ export default function EstimatesPage() {
   );
 
   const estimateMetrics = useMemo(() => {
-    const openStatuses = new Set(["draft", "sent", "approved"]);
+    const openStatuses = new Set([
+      "draft",
+      "sent",
+      "changes_requested",
+      "approved",
+    ]);
 
     return estimates.reduce(
       (summary, estimate) => {
@@ -251,6 +264,11 @@ export default function EstimatesPage() {
 
         if (estimate.status === "draft") summary.draft += 1;
         if (estimate.status === "sent") summary.sent += 1;
+
+        if (estimate.status === "changes_requested") {
+          summary.changesRequested += 1;
+        }
+
         if (estimate.status === "approved") summary.approved += 1;
         if (estimate.status === "rejected") summary.rejected += 1;
 
@@ -265,6 +283,7 @@ export default function EstimatesPage() {
         open: 0,
         draft: 0,
         sent: 0,
+        changesRequested: 0,
         approved: 0,
         rejected: 0,
         converted: 0,
@@ -803,6 +822,13 @@ export default function EstimatesPage() {
                   background: "rgba(124, 58, 237, 0.08)",
                   color: "#6d28d9",
                   border: "rgba(124, 58, 237, 0.22)",
+                },
+                {
+                  label: "Changes Requested",
+                  value: estimateMetrics.changesRequested,
+                  background: "rgba(37, 99, 235, 0.08)",
+                  color: "#1d4ed8",
+                  border: "rgba(37, 99, 235, 0.22)",
                 },
                 {
                   label: "Approved",

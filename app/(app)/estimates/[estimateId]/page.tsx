@@ -8,9 +8,13 @@ import { useAuthState } from "../../../../hooks/useAuthState";
 import { MR_THEME } from "../../../../lib/theme";
 import {
   fetchEstimateById,
+  deleteEstimateItem,
+  fetchLatestEstimateCustomerResponse,
   insertEstimateItem,
   recalculateEstimateTotals,
+  updateEstimateItem,
   updateEstimateStatus,
+  type EstimateCustomerResponseRow,
   type EstimatePriority,
   type EstimateRow,
   type EstimateStatus,
@@ -124,6 +128,8 @@ export default function EstimateDetailPage() {
   const { companyId, companyName, myRole, isLoadingCompany } = useActiveCompany();
 
   const [estimate, setEstimate] = useState<EstimateRow | null>(null);
+  const [customerResponse, setCustomerResponse] =
+    useState<EstimateCustomerResponseRow | null>(null);
   const [loading, setLoading] = useState(false);
   const [savingStatus, setSavingStatus] = useState<EstimateStatus | null>(null);
   const [sendingEstimate, setSendingEstimate] = useState(false);
@@ -138,6 +144,8 @@ export default function EstimateDetailPage() {
   const [newItemUnitPrice, setNewItemUnitPrice] = useState("0");
   const [newItemTaxRate, setNewItemTaxRate] = useState("0");
   const [newItemNotes, setNewItemNotes] = useState("");
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
   const [catalogItems, setCatalogItems] = useState<ServiceCatalogItem[]>([]);
   const [showCatalogSuggestions, setShowCatalogSuggestions] = useState(false);
   const catalogWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -161,9 +169,13 @@ export default function EstimateDetailPage() {
 
   const canMarkSent = estimate?.status === "draft";
   const canEmailEstimate =
-    estimate?.status === "draft" || estimate?.status === "sent";
+    estimate?.status === "draft" ||
+    estimate?.status === "sent" ||
+    estimate?.status === "changes_requested";
   const canApproveOrReject = estimate?.status === "sent";
-  const canEditItems = estimate?.status === "draft";
+  const canEditItems =
+    estimate?.status === "draft" ||
+    estimate?.status === "changes_requested";
   const canConvertToWorkOrder =
     estimate?.status === "approved" && !estimate.converted_work_order_id;
 
@@ -189,18 +201,36 @@ export default function EstimateDetailPage() {
     setLoading(true);
 
     try {
-      const { data, error } = await fetchEstimateById(estimateId);
+      const [
+        estimateResult,
+        customerResponseResult,
+      ] = await Promise.all([
+        fetchEstimateById(estimateId),
+        fetchLatestEstimateCustomerResponse(estimateId),
+      ]);
 
-      if (error) throw error;
+      if (estimateResult.error) {
+        throw estimateResult.error;
+      }
 
-      const typedEstimate = data as unknown as EstimateRow;
+      if (customerResponseResult.error) {
+        throw customerResponseResult.error;
+      }
+
+      const typedEstimate =
+        estimateResult.data as unknown as EstimateRow;
 
       setEstimate(typedEstimate);
+      setCustomerResponse(
+        (customerResponseResult.data ||
+          null) as EstimateCustomerResponseRow | null,
+      );
       setRejectionReason(typedEstimate.rejection_reason || "");
     } catch (error: any) {
       console.error("Error loading estimate:", error);
       alert(error.message || "Error loading estimate");
       setEstimate(null);
+      setCustomerResponse(null);
     } finally {
       setLoading(false);
     }
@@ -360,7 +390,9 @@ export default function EstimateDetailPage() {
     if (!estimate) return;
 
     if (!canEmailEstimate) {
-      alert("Only Draft or Sent Estimates can be emailed.");
+      alert(
+        "Only Draft, Sent, or Changes Requested Estimates can be emailed.",
+      );
       return;
     }
 
@@ -453,11 +485,81 @@ export default function EstimateDetailPage() {
     }
   }
 
+  function resetItemForm() {
+    setEditingItemId(null);
+    setNewItemDescription("");
+    setShowCatalogSuggestions(false);
+    setNewItemQuantity("1");
+    setNewItemUnit("each");
+    setNewItemUnitPrice("0");
+    setNewItemTaxRate("0");
+    setNewItemNotes("");
+  }
+
+  function handleStartEditItem(item: (typeof estimateItems)[number]) {
+    setEditingItemId(item.estimate_item_id);
+    setNewItemDescription(item.description);
+    setNewItemQuantity(String(item.quantity));
+    setNewItemUnit(item.unit || "each");
+    setNewItemUnitPrice(String(item.unit_price));
+    setNewItemTaxRate(String(item.tax_rate));
+    setNewItemNotes(item.notes || "");
+    setShowCatalogSuggestions(false);
+
+    window.scrollTo({
+      top: document.body.scrollHeight,
+      behavior: "smooth",
+    });
+  }
+
+  async function handleDeleteItem(
+    item: (typeof estimateItems)[number],
+  ) {
+    if (!estimate || !canEditItems) return;
+
+    const confirmed = window.confirm(
+      `Delete "${item.description}" from this Estimate?`,
+    );
+
+    if (!confirmed) return;
+
+    setDeletingItemId(item.estimate_item_id);
+
+    try {
+      const { error } = await deleteEstimateItem(
+        item.estimate_item_id,
+      );
+
+      if (error) throw error;
+
+      const { error: recalcError } =
+        await recalculateEstimateTotals(estimate.estimate_id);
+
+      if (recalcError) throw recalcError;
+
+      if (editingItemId === item.estimate_item_id) {
+        resetItemForm();
+      }
+
+      await loadEstimate();
+    } catch (error: any) {
+      console.error("Error deleting estimate item:", error);
+      alert(error.message || "Error deleting estimate item");
+    } finally {
+      setDeletingItemId(null);
+    }
+  }
+
   async function handleAddItem() {
     if (!estimate) return;
 
-    if (estimate.status !== "draft") {
-      alert("Items can only be edited while the estimate is in draft status.");
+    if (
+      estimate.status !== "draft" &&
+      estimate.status !== "changes_requested"
+    ) {
+      alert(
+        "Items can only be edited while the Estimate is in Draft or Changes Requested status.",
+      );
       return;
     }
 
@@ -469,16 +571,25 @@ export default function EstimateDetailPage() {
     setSavingItem(true);
 
     try {
-      const { error } = await insertEstimateItem({
-        estimate_id: estimate.estimate_id,
-        item_order: nextItemOrder,
+      const itemPayload = {
         description: newItemDescription,
         quantity: parseMoneyInput(newItemQuantity),
         unit: newItemUnit || "each",
         unit_price: parseMoneyInput(newItemUnitPrice),
         tax_rate: parseMoneyInput(newItemTaxRate),
         notes: newItemNotes || null,
-      });
+      };
+
+      const { error } = editingItemId
+        ? await updateEstimateItem(
+            editingItemId,
+            itemPayload,
+          )
+        : await insertEstimateItem({
+            estimate_id: estimate.estimate_id,
+            item_order: nextItemOrder,
+            ...itemPayload,
+          });
 
       if (error) throw error;
 
@@ -488,18 +599,12 @@ export default function EstimateDetailPage() {
 
       if (recalcError) throw recalcError;
 
-      setNewItemDescription("");
-      setShowCatalogSuggestions(false);
-      setNewItemQuantity("1");
-      setNewItemUnit("each");
-      setNewItemUnitPrice("0");
-      setNewItemTaxRate("0");
-      setNewItemNotes("");
+      resetItemForm();
 
       await loadEstimate();
     } catch (error: any) {
-      console.error("Error adding estimate item:", error);
-      alert(error.message || "Error adding estimate item");
+      console.error("Error saving estimate item:", error);
+      alert(error.message || "Error saving estimate item");
     } finally {
       setSavingItem(false);
     }
@@ -908,24 +1013,204 @@ export default function EstimateDetailPage() {
 
           <div
             style={{
-              background: MR_THEME.colors.cardBg,
-              border: `1px solid ${MR_THEME.colors.border}`,
-              borderRadius: MR_THEME.radius.card,
-              padding: 18,
-              boxShadow: MR_THEME.shadows.card,
               display: "grid",
-              gap: 12,
+              gap: 16,
             }}
           >
-            <h2
+            {customerResponse ? (
+              <section
+                style={{
+                  background: MR_THEME.colors.cardBg,
+                  border: `1px solid ${
+                    customerResponse.action === "approved"
+                      ? "#86efac"
+                      : customerResponse.action ===
+                          "changes_requested"
+                        ? "#93c5fd"
+                        : "#fca5a5"
+                  }`,
+                  borderRadius: MR_THEME.radius.card,
+                  padding: 18,
+                  boxShadow: MR_THEME.shadows.card,
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textMuted,
+                        fontSize: 11,
+                        fontWeight: 900,
+                        letterSpacing: 0.8,
+                        textTransform: "uppercase",
+                      }}
+                    >
+                      Customer response
+                    </div>
+
+                    <h2
+                      style={{
+                        margin: "5px 0 0",
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 20,
+                      }}
+                    >
+                      {customerResponse.action === "approved"
+                        ? "Estimate approved"
+                        : customerResponse.action ===
+                            "changes_requested"
+                          ? "Changes requested"
+                          : "Estimate declined"}
+                    </h2>
+                  </div>
+
+                  <div
+                    style={{
+                      borderRadius: 999,
+                      padding: "6px 10px",
+                      background:
+                        customerResponse.action === "approved"
+                          ? "#dcfce7"
+                          : customerResponse.action ===
+                              "changes_requested"
+                            ? "#dbeafe"
+                            : "#fee2e2",
+                      color:
+                        customerResponse.action === "approved"
+                          ? "#166534"
+                          : customerResponse.action ===
+                              "changes_requested"
+                            ? "#1d4ed8"
+                            : "#991b1b",
+                      fontSize: 12,
+                      fontWeight: 900,
+                    }}
+                  >
+                    Revision {customerResponse.revision_number}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns:
+                      isCompactDesktop ? "1fr 1fr" : "1fr",
+                    gap: 10,
+                    marginTop: 14,
+                  }}
+                >
+                  {[
+                    ["Responded by", customerResponse.responder_name],
+                    ["Email", customerResponse.responder_email],
+                    [
+                      "Submitted",
+                      formatDateTime(customerResponse.responded_at),
+                    ],
+                    [
+                      "Resulting status",
+                      statusLabel(
+                        customerResponse.resulting_status,
+                      ),
+                    ],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      style={{
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        borderRadius: MR_THEME.radius.control,
+                        padding: "10px 12px",
+                        background: MR_THEME.colors.cardBgSoft,
+                      }}
+                    >
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textMuted,
+                          fontSize: 12,
+                          fontWeight: 900,
+                        }}
+                      >
+                        {label}
+                      </div>
+
+                      <div
+                        style={{
+                          marginTop: 3,
+                          color: MR_THEME.colors.textPrimary,
+                          fontWeight: 750,
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {customerResponse.comment ? (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      border: `1px solid ${MR_THEME.colors.border}`,
+                      borderRadius: MR_THEME.radius.control,
+                      padding: "12px",
+                      background: MR_THEME.colors.cardBgSoft,
+                    }}
+                  >
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textMuted,
+                        fontSize: 12,
+                        fontWeight: 900,
+                        textTransform: "uppercase",
+                        letterSpacing: 0.5,
+                      }}
+                    >
+                      Customer comment
+                    </div>
+
+                    <div
+                      style={{
+                        marginTop: 6,
+                        color: MR_THEME.colors.textPrimary,
+                        lineHeight: "21px",
+                        whiteSpace: "pre-wrap",
+                      }}
+                    >
+                      {customerResponse.comment}
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+
+            <div
               style={{
-                margin: 0,
-                color: MR_THEME.colors.textPrimary,
-                fontSize: 20,
+                background: MR_THEME.colors.cardBg,
+                border: `1px solid ${MR_THEME.colors.border}`,
+                borderRadius: MR_THEME.radius.card,
+                padding: 18,
+                boxShadow: MR_THEME.shadows.card,
+                display: "grid",
+                gap: 12,
               }}
             >
-              Estimate actions
-            </h2>
+              <h2
+                style={{
+                  margin: 0,
+                  color: MR_THEME.colors.textPrimary,
+                  fontSize: 20,
+                }}
+              >
+                Estimate actions
+              </h2>
 
             {isConvertedToWorkOrder ? (
               <div
@@ -942,13 +1227,36 @@ export default function EstimateDetailPage() {
                 This estimate has already been converted to a Work Order. Financial scope is preserved here,
                 and execution now continues in the Work Order.
               </div>
+            ) : estimate?.status === "changes_requested" ? (
+              <div
+                style={{
+                  border: "1px solid #93c5fd",
+                  borderRadius: MR_THEME.radius.control,
+                  background: "#eff6ff",
+                  padding: "12px",
+                  color: "#1e3a8a",
+                  lineHeight: "21px",
+                  fontWeight: 750,
+                }}
+              >
+                Review the customer comment, revise the scope or pricing as
+                needed, then send a new Estimate revision for customer review.
+              </div>
             ) : (
-              <p style={{ margin: 0, color: MR_THEME.colors.textSecondary, lineHeight: "21px" }}>
-                Send, approve, reject, or convert the estimate into a normal Work Order when approved.
+              <p
+                style={{
+                  margin: 0,
+                  color: MR_THEME.colors.textSecondary,
+                  lineHeight: "21px",
+                }}
+              >
+                Send the Estimate for customer review. After approval, it can
+                be converted into a normal Work Order.
               </p>
             )}
 
-            {!isConvertedToWorkOrder && (
+            {!isConvertedToWorkOrder &&
+              estimate?.status !== "changes_requested" && (
               <textarea
                 value={rejectionReason}
                 onChange={(event) => setRejectionReason(event.target.value)}
@@ -1022,9 +1330,11 @@ export default function EstimateDetailPage() {
                     >
                       {sendingEstimate
                         ? "Sending Estimate..."
-                        : estimate?.status === "sent"
-                          ? "Resend Estimate"
-                          : "Send Estimate"}
+                        : estimate?.status === "changes_requested"
+                          ? "Send Revised Estimate"
+                          : estimate?.status === "sent"
+                            ? "Resend Estimate"
+                            : "Send Estimate"}
                     </button>
                   )}
 
@@ -1064,6 +1374,8 @@ export default function EstimateDetailPage() {
                     </button>
                   )}
 
+                  {canApproveOrReject && (
+                    <>
                   <button
                     type="button"
                     onClick={() => void handleStatusUpdate("approved")}
@@ -1099,6 +1411,8 @@ export default function EstimateDetailPage() {
                   >
                     {savingStatus === "rejected" ? "Rejecting..." : "Reject Estimate"}
                   </button>
+                    </>
+                  )}
                 </>
               )}
 
@@ -1164,6 +1478,7 @@ export default function EstimateDetailPage() {
               ) : null}
             </div>
           </div>
+        </div>
         </section>
 
         <section
@@ -1185,7 +1500,7 @@ export default function EstimateDetailPage() {
                 fontSize: 20,
               }}
             >
-              Add estimate item
+              {editingItemId ? "Edit estimate item" : "Add estimate item"}
             </h2>
             <p
               style={{
@@ -1195,8 +1510,10 @@ export default function EstimateDetailPage() {
               }}
             >
               {canEditItems
-                ? "Add scope and price items. Totals are recalculated after each item."
-                : "Items are locked after the estimate leaves Draft status."}
+                ? estimate?.status === "changes_requested"
+                  ? "Revise the scope and pricing requested by the customer. Totals are recalculated after each item."
+                  : "Add scope and price items. Totals are recalculated after each item."
+                : "Items are locked unless the Estimate is in Draft or Changes Requested status."}
             </p>
           </div>
 
@@ -1398,7 +1715,7 @@ export default function EstimateDetailPage() {
               value={newItemNotes}
               onChange={(event) => setNewItemNotes(event.target.value)}
               rows={2}
-              disabled={!canUpdateEstimates}
+              disabled={!canUpdateEstimates || !canEditItems}
               placeholder="Optional item notes."
               style={{
                 border: `1px solid ${MR_THEME.colors.border}`,
@@ -1411,7 +1728,34 @@ export default function EstimateDetailPage() {
             />
           </label>
 
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              gap: 8,
+              flexWrap: "wrap",
+            }}
+          >
+            {editingItemId ? (
+              <button
+                type="button"
+                onClick={resetItemForm}
+                disabled={savingItem}
+                style={{
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  background: MR_THEME.colors.cardBg,
+                  color: MR_THEME.colors.textPrimary,
+                  fontWeight: 900,
+                  padding: "10px 14px",
+                  cursor: savingItem ? "not-allowed" : "pointer",
+                  opacity: savingItem ? 0.7 : 1,
+                }}
+              >
+                Cancel Edit
+              </button>
+            ) : null}
+
             <button
               type="button"
               onClick={handleAddItem}
@@ -1423,11 +1767,23 @@ export default function EstimateDetailPage() {
                 color: "white",
                 fontWeight: 900,
                 padding: "10px 14px",
-                cursor: !canUpdateEstimates || !canEditItems || savingItem ? "not-allowed" : "pointer",
-                opacity: !canUpdateEstimates || !canEditItems || savingItem ? 0.7 : 1,
+                cursor:
+                  !canUpdateEstimates || !canEditItems || savingItem
+                    ? "not-allowed"
+                    : "pointer",
+                opacity:
+                  !canUpdateEstimates || !canEditItems || savingItem
+                    ? 0.7
+                    : 1,
               }}
             >
-              {savingItem ? "Adding..." : "Add Item"}
+              {savingItem
+                ? editingItemId
+                  ? "Updating..."
+                  : "Adding..."
+                : editingItemId
+                  ? "Update Item"
+                  : "Add Item"}
             </button>
           </div>
         </section>
@@ -1510,7 +1866,15 @@ export default function EstimateDetailPage() {
               >
                 <thead>
                   <tr style={{ background: MR_THEME.colors.cardBgSoft }}>
-                    {["Item", "Qty", "Unit", "Unit price", "Tax", "Total"].map((heading) => (
+                    {[
+                      "Item",
+                      "Qty",
+                      "Unit",
+                      "Unit price",
+                      "Tax",
+                      "Total",
+                      ...(canEditItems ? ["Actions"] : []),
+                    ].map((heading) => (
                       <th
                         key={heading}
                         style={{
@@ -1568,6 +1932,75 @@ export default function EstimateDetailPage() {
                       >
                         {formatMoney(item.total_amount)}
                       </td>
+
+                      {canEditItems ? (
+                        <td
+                          style={{
+                            padding: "12px",
+                            borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: 6,
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditItem(item)}
+                              disabled={
+                                savingItem ||
+                                deletingItemId !== null
+                              }
+                              style={{
+                                border: `1px solid ${MR_THEME.colors.border}`,
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBg,
+                                color: MR_THEME.colors.primary,
+                                fontWeight: 850,
+                                padding: "6px 9px",
+                                cursor:
+                                  savingItem ||
+                                  deletingItemId !== null
+                                    ? "not-allowed"
+                                    : "pointer",
+                              }}
+                            >
+                              Edit
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleDeleteItem(item)
+                              }
+                              disabled={
+                                savingItem ||
+                                deletingItemId !== null
+                              }
+                              style={{
+                                border: "1px solid rgba(220, 38, 38, 0.25)",
+                                borderRadius: MR_THEME.radius.control,
+                                background: "rgba(220, 38, 38, 0.06)",
+                                color: MR_THEME.colors.danger,
+                                fontWeight: 850,
+                                padding: "6px 9px",
+                                cursor:
+                                  savingItem ||
+                                  deletingItemId !== null
+                                    ? "not-allowed"
+                                    : "pointer",
+                              }}
+                            >
+                              {deletingItemId === item.estimate_item_id
+                                ? "Deleting..."
+                                : "Delete"}
+                            </button>
+                          </div>
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>

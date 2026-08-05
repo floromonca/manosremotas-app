@@ -4,6 +4,7 @@ import { supabase } from "../supabaseClient";
 export type EstimateStatus =
   | "draft"
   | "sent"
+  | "changes_requested"
   | "approved"
   | "rejected"
   | "converted_to_work_order"
@@ -16,6 +17,7 @@ export const safeEstimateStatus = (
 ): EstimateStatus =>
   status === "draft" ||
   status === "sent" ||
+  status === "changes_requested" ||
   status === "approved" ||
   status === "rejected" ||
   status === "converted_to_work_order" ||
@@ -32,6 +34,31 @@ export const safeEstimatePriority = (
   priority === "urgent"
     ? priority
     : "medium";
+
+export type EstimateCustomerResponseRow = {
+  estimate_customer_response_id: string;
+  estimate_id: string;
+  estimate_revision_id: string;
+  estimate_review_token_id: string;
+  company_id: string;
+  revision_number: number;
+
+  action:
+    | "approved"
+    | "changes_requested"
+    | "declined";
+
+  responder_name: string;
+  responder_email: string;
+  comment: string | null;
+
+  previous_status: string;
+  resulting_status: string;
+  source: string;
+
+  user_agent: string | null;
+  responded_at: string;
+};
 
 export type EstimateItemRow = {
   estimate_item_id: string;
@@ -279,6 +306,34 @@ export async function fetchEstimateById(estimateId: string) {
     .single();
 }
 
+export async function fetchLatestEstimateCustomerResponse(
+  estimateId: string,
+) {
+  return await supabase
+    .from("estimate_customer_responses")
+    .select(`
+      estimate_customer_response_id,
+      estimate_id,
+      estimate_revision_id,
+      estimate_review_token_id,
+      company_id,
+      revision_number,
+      action,
+      responder_name,
+      responder_email,
+      comment,
+      previous_status,
+      resulting_status,
+      source,
+      user_agent,
+      responded_at
+    `)
+    .eq("estimate_id", estimateId)
+    .order("responded_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+}
+
 export async function insertEstimate(payload: InsertEstimatePayload) {
   const companyId =
     typeof payload?.company_id === "string" && payload.company_id.trim()
@@ -325,6 +380,15 @@ export async function insertEstimate(payload: InsertEstimatePayload) {
     .select(ESTIMATE_SELECT)
     .single();
 }
+
+export type UpdateEstimateItemPayload = {
+  description: string;
+  quantity: number;
+  unit: string;
+  unit_price: number;
+  tax_rate: number;
+  notes?: string | null;
+};
 
 export async function insertEstimateItem(payload: InsertEstimateItemPayload) {
   const estimateId =
@@ -413,6 +477,48 @@ export async function updateEstimateStatus(
     .eq("estimate_id", estimateId)
     .select(ESTIMATE_SELECT)
     .single();
+}
+
+export async function updateEstimateItem(
+  estimateItemId: string,
+  payload: UpdateEstimateItemPayload,
+) {
+  const amounts = calculateEstimateItemAmounts({
+    estimate_id: "",
+    description: payload.description,
+    quantity: payload.quantity,
+    unit: payload.unit,
+    unit_price: payload.unit_price,
+    tax_rate: payload.tax_rate,
+    notes: payload.notes,
+  });
+
+  return await supabase
+    .from("estimate_items")
+    .update({
+      description: payload.description.trim(),
+      quantity: amounts.quantity,
+      unit: payload.unit.trim() || "each",
+      unit_price: amounts.unitPrice,
+      tax_rate: amounts.taxRate,
+      subtotal_amount: amounts.subtotalAmount,
+      tax_amount: amounts.taxAmount,
+      total_amount: amounts.totalAmount,
+      notes: payload.notes?.trim() || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("estimate_item_id", estimateItemId)
+    .select(ESTIMATE_ITEM_SELECT)
+    .single();
+}
+
+export async function deleteEstimateItem(
+  estimateItemId: string,
+) {
+  return await supabase
+    .from("estimate_items")
+    .delete()
+    .eq("estimate_item_id", estimateItemId);
 }
 
 export async function recalculateEstimateTotals(estimateId: string) {
