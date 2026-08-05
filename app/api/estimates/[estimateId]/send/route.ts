@@ -421,23 +421,51 @@ export async function POST(
               The complete scope, items, pricing and terms are included in the attached PDF.
             </div>
 
-            <div style="margin-top:22px;padding:18px;border:1px solid #dbeafe;border-radius:14px;background:#eff6ff;">
-              <div style="font-size:14px;line-height:1.65;color:#344054;margin-bottom:14px;">
-                Review the Estimate online and choose whether to approve it, request changes, or decline it.
+            <div style="margin-top:22px;padding:20px;border:1px solid #bfdbfe;border-radius:14px;background:#eff6ff;">
+              <div style="font-size:14px;line-height:1.65;color:#344054;margin-bottom:16px;">
+                Review the Estimate online, then approve it, request changes, or decline it.
               </div>
 
-              <a
-                href="${reviewUrl}"
-                style="display:inline-block;padding:12px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:800;font-size:14px;"
+              <table
+                role="presentation"
+                border="0"
+                cellpadding="0"
+                cellspacing="0"
+                style="border-collapse:separate;width:auto;"
               >
-                Review Estimate
-              </a>
+                <tr>
+                  <td
+                    align="center"
+                    bgcolor="#2563eb"
+                    style="border-radius:10px;background:#2563eb;"
+                  >
+                    <a
+                      href="${reviewUrl}"
+                      target="_blank"
+                      style="display:inline-block;min-width:190px;padding:14px 22px;border:1px solid #2563eb;border-radius:10px;background:#2563eb;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:800;line-height:18px;text-align:center;text-decoration:none;white-space:nowrap;"
+                    >
+                      Review Estimate
+                    </a>
+                  </td>
+                </tr>
+              </table>
 
-              <div style="margin-top:14px;font-size:12px;line-height:1.6;color:#667085;">
-                If the button does not work, copy and paste this link into your browser:<br/>
-                <span style="word-break:break-all;color:#2563eb;">
+              <div style="margin-top:16px;font-size:12px;line-height:1.6;color:#667085;">
+                If the button does not open, copy and paste this secure link into your browser:
+              </div>
+
+              <div style="margin-top:6px;font-size:12px;line-height:1.6;word-break:break-all;">
+                <a
+                  href="${reviewUrl}"
+                  target="_blank"
+                  style="color:#1d4ed8;text-decoration:underline;"
+                >
                   ${escapeHtml(reviewUrl)}
-                </span>
+                </a>
+              </div>
+
+              <div style="margin-top:14px;font-size:11px;line-height:1.55;color:#667085;">
+                This secure link opens the exact Estimate revision issued by ${escapeHtml(companyName)}.
               </div>
             </div>
 
