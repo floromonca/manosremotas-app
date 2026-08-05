@@ -16,6 +16,7 @@ import {
 
 type CustomerRow = {
   customer_id: string;
+  customer_type: "person" | "company";
   name: string;
   email: string | null;
   phone: string | null;
@@ -70,6 +71,12 @@ export default function CustomerRequestsPage() {
   const [showNewRequest, setShowNewRequest] = useState(false);
   const [newCustomerId, setNewCustomerId] = useState("");
   const [newCustomerSearch, setNewCustomerSearch] = useState("");
+  const [showCreateCustomer, setShowCreateCustomer] = useState(false);
+  const [newCustomerType, setNewCustomerType] = useState<"person" | "company">("company");
+  const [newCustomerName, setNewCustomerName] = useState("");
+  const [newCustomerEmail, setNewCustomerEmail] = useState("");
+  const [newCustomerPhone, setNewCustomerPhone] = useState("");
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
   const [newLocationId, setNewLocationId] = useState("");
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
@@ -256,7 +263,7 @@ export default function CustomerRequestsPage() {
       await Promise.all([
         supabase
           .from("customers")
-          .select("customer_id, name, email, phone")
+          .select("customer_id, customer_type, name, email, phone")
           .eq("company_id", companyId)
           .order("name", { ascending: true }),
         supabase
@@ -320,6 +327,73 @@ export default function CustomerRequestsPage() {
       window.removeEventListener("resize", checkViewport);
     };
   }, []);
+
+  async function handleCreateCustomer() {
+    if (!companyId) {
+      alert("No active company selected");
+      return;
+    }
+
+    const name = newCustomerName.trim();
+
+    if (!name) {
+      alert("Customer name is required");
+      return;
+    }
+
+    const normalizedName = name.toLowerCase();
+    const existingCustomer = customers.find(
+      (customer) => customer.name.trim().toLowerCase() === normalizedName
+    );
+
+    if (existingCustomer) {
+      alert("A customer with this exact name already exists. Select the existing customer instead.");
+      setShowCreateCustomer(false);
+      setNewCustomerId(existingCustomer.customer_id);
+      setNewCustomerSearch(existingCustomer.name);
+      setNewLocationId("");
+      return;
+    }
+
+    setCreatingCustomer(true);
+
+    try {
+      const { data, error } = await supabase
+        .from("customers")
+        .insert({
+          company_id: companyId,
+          customer_type: newCustomerType,
+          name,
+          email: newCustomerEmail.trim() || null,
+          phone: newCustomerPhone.trim() || null,
+        })
+        .select("customer_id, customer_type, name, email, phone")
+        .single();
+
+      if (error) throw error;
+
+      const createdCustomer = data as CustomerRow;
+
+      setCustomers((currentCustomers) =>
+        [...currentCustomers, createdCustomer].sort((a, b) =>
+          a.name.localeCompare(b.name)
+        )
+      );
+      setNewCustomerId(createdCustomer.customer_id);
+      setNewCustomerSearch(createdCustomer.name);
+      setNewLocationId("");
+      setShowCreateCustomer(false);
+      setNewCustomerType("company");
+      setNewCustomerName("");
+      setNewCustomerEmail("");
+      setNewCustomerPhone("");
+    } catch (error: any) {
+      console.error("Error creating customer:", error);
+      alert(error.message || "Error creating customer");
+    } finally {
+      setCreatingCustomer(false);
+    }
+  }
 
   async function handleCreateRequest() {
     if (!companyId) {
@@ -754,6 +828,7 @@ export default function CustomerRequestsPage() {
                         setNewCustomerSearch(event.target.value);
                         setNewCustomerId("");
                         setNewLocationId("");
+                        setShowCreateCustomer(false);
                       }}
                       placeholder="Search by customer name, email, or phone"
                       autoComplete="off"
@@ -766,7 +841,7 @@ export default function CustomerRequestsPage() {
                       }}
                     />
 
-                    {newCustomerSearch.trim() ? (
+                    {newCustomerSearch.trim() && !showCreateCustomer ? (
                       <div
                         style={{
                           position: "absolute",
@@ -791,6 +866,7 @@ export default function CustomerRequestsPage() {
                                 setNewCustomerId(customer.customer_id);
                                 setNewCustomerSearch(customer.name);
                                 setNewLocationId("");
+                                setShowCreateCustomer(false);
                               }}
                               style={{
                                 width: "100%",
@@ -834,13 +910,214 @@ export default function CustomerRequestsPage() {
                             No matching customer found.
                           </div>
                         )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCreateCustomer(true);
+                            setNewCustomerType("company");
+                            setNewCustomerName(newCustomerSearch.trim());
+                            setNewCustomerEmail("");
+                            setNewCustomerPhone("");
+                          }}
+                          style={{
+                            width: "100%",
+                            border: "none",
+                            background: MR_THEME.colors.cardBgSoft,
+                            color: MR_THEME.colors.primary,
+                            padding: "11px 12px",
+                            textAlign: "left",
+                            cursor: "pointer",
+                            fontWeight: 850,
+                          }}
+                        >
+                          + Create new customer
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {showCreateCustomer ? (
+                      <div
+                        style={{
+                          marginTop: 10,
+                          padding: 12,
+                          display: "grid",
+                          gap: 10,
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          borderRadius: 10,
+                          background: MR_THEME.colors.cardBgSoft,
+                        }}
+                      >
+                        <div>
+                          <div
+                            style={{
+                              color: MR_THEME.colors.textPrimary,
+                              fontWeight: 900,
+                            }}
+                          >
+                            Create new customer
+                          </div>
+                          <div
+                            style={{
+                              marginTop: 3,
+                              color: MR_THEME.colors.textSecondary,
+                              fontSize: 12,
+                              lineHeight: 1.4,
+                            }}
+                          >
+                            Review the matches above before creating a new record.
+                          </div>
+                        </div>
+
+                        <label style={{ display: "grid", gap: 5, fontWeight: 700 }}>
+                          Customer type
+                          <select
+                            value={newCustomerType}
+                            onChange={(event) =>
+                              setNewCustomerType(
+                                event.target.value as "person" | "company"
+                              )
+                            }
+                            style={{
+                              padding: 10,
+                              borderRadius: 10,
+                              border: `1px solid ${MR_THEME.colors.border}`,
+                              background: MR_THEME.colors.cardBg,
+                            }}
+                          >
+                            <option value="company">Company</option>
+                            <option value="person">Person</option>
+                          </select>
+                        </label>
+
+                        <label style={{ display: "grid", gap: 5, fontWeight: 700 }}>
+                          Name
+                          <input
+                            value={newCustomerName}
+                            onChange={(event) =>
+                              setNewCustomerName(event.target.value)
+                            }
+                            placeholder={
+                              newCustomerType === "company"
+                                ? "Company name"
+                                : "Customer name"
+                            }
+                            style={{
+                              padding: 10,
+                              borderRadius: 10,
+                              border: `1px solid ${MR_THEME.colors.border}`,
+                            }}
+                          />
+                        </label>
+
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: isCompactDesktop
+                              ? "repeat(2, minmax(0, 1fr))"
+                              : "1fr",
+                            gap: 10,
+                          }}
+                        >
+                          <label style={{ display: "grid", gap: 5, fontWeight: 700 }}>
+                            Email
+                            <input
+                              type="email"
+                              value={newCustomerEmail}
+                              onChange={(event) =>
+                                setNewCustomerEmail(event.target.value)
+                              }
+                              placeholder="Optional"
+                              style={{
+                                padding: 10,
+                                borderRadius: 10,
+                                border: `1px solid ${MR_THEME.colors.border}`,
+                              }}
+                            />
+                          </label>
+
+                          <label style={{ display: "grid", gap: 5, fontWeight: 700 }}>
+                            Phone
+                            <input
+                              value={newCustomerPhone}
+                              onChange={(event) =>
+                                setNewCustomerPhone(event.target.value)
+                              }
+                              placeholder="Optional"
+                              style={{
+                                padding: 10,
+                                borderRadius: 10,
+                                border: `1px solid ${MR_THEME.colors.border}`,
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "flex-end",
+                            gap: 8,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowCreateCustomer(false);
+                              setNewCustomerType("company");
+                              setNewCustomerName("");
+                              setNewCustomerEmail("");
+                              setNewCustomerPhone("");
+                            }}
+                            disabled={creatingCustomer}
+                            style={{
+                              border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                              borderRadius: 999,
+                              background: MR_THEME.colors.cardBg,
+                              color: MR_THEME.colors.textSecondary,
+                              padding: "8px 12px",
+                              cursor: creatingCustomer ? "default" : "pointer",
+                              fontWeight: 800,
+                            }}
+                          >
+                            Cancel
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleCreateCustomer}
+                            disabled={creatingCustomer}
+                            style={{
+                              border: "none",
+                              borderRadius: 999,
+                              background: MR_THEME.colors.primary,
+                              color: "#fff",
+                              padding: "8px 14px",
+                              cursor: creatingCustomer ? "default" : "pointer",
+                              opacity: creatingCustomer ? 0.7 : 1,
+                              fontWeight: 850,
+                            }}
+                          >
+                            {creatingCustomer
+                              ? "Creating..."
+                              : "Create customer"}
+                          </button>
+                        </div>
                       </div>
                     ) : null}
                   </div>
                 )}
               </div>
 
-              <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
+              <label
+                style={{
+                  display: "grid",
+                  gap: 6,
+                  fontWeight: 700,
+                  alignSelf: "start",
+                }}
+              >
                 Location
                 <select
                   value={newLocationId}
