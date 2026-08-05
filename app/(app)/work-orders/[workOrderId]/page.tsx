@@ -945,7 +945,7 @@ export default function WorkOrderDetailPage() {
                 userId: myUserId,
                 isAdminOrOwner: isAdmin,
                 role: myRole,
-                canOperate: true,
+                canOperate,
                 assignedTo: wo.assigned_to,
             });
 
@@ -967,7 +967,7 @@ export default function WorkOrderDetailPage() {
 
             await loadWorkOrder();
         },
-        [wo, myUserId, isAdmin, myRole, loadWorkOrder]
+        [wo, myUserId, isAdmin, myRole, canOperate, loadWorkOrder]
     );
     const handleAssignTech = useCallback(
         async (techId: string) => {
