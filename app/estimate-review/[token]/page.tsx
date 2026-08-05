@@ -4,6 +4,7 @@ import {
   type ActiveEstimateReview,
   type CompletedEstimateReview,
 } from "../../../lib/estimates/getEstimateReview";
+import { EstimateResponseForm } from "./EstimateResponseForm";
 
 export const dynamic = "force-dynamic";
 
@@ -82,8 +83,10 @@ function UnavailableCard({
 
 function EstimateDocument({
   review,
+  token,
 }: {
   review: AvailableReview;
+  token: string;
 }) {
   const estimate = review.snapshot.estimate || {};
   const provider = review.snapshot.provider || {};
@@ -140,11 +143,11 @@ function EstimateDocument({
             </small>
           </section>
         ) : (
-          <section style={styles.activeBanner}>
-            Review the scope, pricing, and terms below. Response
-            actions will appear here in the next implementation
-            step.
-          </section>
+          <EstimateResponseForm
+            token={token}
+            defaultName={estimate.customer_name}
+            defaultEmail={estimate.customer_email}
+          />
         )}
 
         <section style={styles.document}>
@@ -379,7 +382,12 @@ export default async function EstimateReviewPage({
       review.state === "active" ||
       review.state === "responded"
     ) {
-      return <EstimateDocument review={review} />;
+      return (
+        <EstimateDocument
+          review={review}
+          token={token}
+        />
+      );
     }
 
     return (
