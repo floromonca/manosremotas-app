@@ -7,6 +7,12 @@ import { supabaseAdmin } from "../../../../../lib/supabaseAdmin";
 import { canManageEstimates } from "../../../../../lib/security/roles";
 import { buildEstimatePdfFileName } from "../../../../../lib/estimateFileNames";
 import { renderEstimateHtml } from "../../../../../lib/estimates/renderEstimateHtml";
+import {
+  createEstimateReviewAccess,
+  deleteIssuedEstimateReviewAccess,
+  revokePreviousEstimateReviewAccess,
+  type EstimateReviewAccess,
+} from "../../../../../lib/estimates/estimateReviewAccess";
 
 export const runtime = "nodejs";
 
@@ -46,6 +52,8 @@ export async function POST(
   context: { params: Promise<{ estimateId: string }> },
 ) {
   let browser: Awaited<ReturnType<typeof playwright.launch>> | null = null;
+  let issuedReviewAccess: EstimateReviewAccess | null = null;
+  let emailWasSent = false;
 
   try {
     const { estimateId } = await context.params;
@@ -188,11 +196,14 @@ export async function POST(
 
     const currentStatus = String(estimate.status || "draft").trim();
 
-    if (!["draft", "sent"].includes(currentStatus)) {
+    if (
+      !["draft", "sent", "changes_requested"].includes(currentStatus)
+    ) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Only Draft or Sent Estimates can be emailed",
+          error:
+            "Only Draft, Sent, or Changes Requested Estimates can be emailed",
         },
         { status: 400 },
       );
@@ -351,6 +362,15 @@ export async function POST(
         ? String(company.company_email).trim()
         : undefined;
 
+    issuedReviewAccess = await createEstimateReviewAccess({
+      estimate,
+      items: sortedItems,
+      company: company || {},
+      createdBy: authenticatedUserId,
+    });
+
+    const reviewUrl = issuedReviewAccess.reviewUrl;
+
     const emailHtml = `
       <div style="margin:0;padding:24px;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
         <div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;overflow:hidden;">
@@ -401,6 +421,26 @@ export async function POST(
               The complete scope, items, pricing and terms are included in the attached PDF.
             </div>
 
+            <div style="margin-top:22px;padding:18px;border:1px solid #dbeafe;border-radius:14px;background:#eff6ff;">
+              <div style="font-size:14px;line-height:1.65;color:#344054;margin-bottom:14px;">
+                Review the Estimate online and choose whether to approve it, request changes, or decline it.
+              </div>
+
+              <a
+                href="${reviewUrl}"
+                style="display:inline-block;padding:12px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:800;font-size:14px;"
+              >
+                Review Estimate
+              </a>
+
+              <div style="margin-top:14px;font-size:12px;line-height:1.6;color:#667085;">
+                If the button does not work, copy and paste this link into your browser:<br/>
+                <span style="word-break:break-all;color:#2563eb;">
+                  ${escapeHtml(reviewUrl)}
+                </span>
+              </div>
+            </div>
+
             <div style="margin-top:22px;padding-top:18px;border-top:1px solid #e5e7eb;font-size:13px;color:#667085;">
               <div style="font-weight:800;color:#111827;margin-bottom:5px;">
                 ${escapeHtml(companyName)}
@@ -431,7 +471,9 @@ export async function POST(
         subject:
           currentStatus === "draft"
             ? `Estimate ${estimateReference} – ${money} from ${companyName}`
-            : `Estimate ${estimateReference} (Resent) – ${money} from ${companyName}`,
+            : currentStatus === "changes_requested"
+              ? `Revised Estimate ${estimateReference} – ${money} from ${companyName}`
+              : `Estimate ${estimateReference} (Resent) – ${money} from ${companyName}`,
         html: emailHtml,
         attachments: [
           {
@@ -444,6 +486,13 @@ export async function POST(
     if (sendError) {
       console.error("Estimate Resend error:", sendError);
 
+      await deleteIssuedEstimateReviewAccess(
+        issuedReviewAccess.estimateReviewTokenId,
+        issuedReviewAccess.estimateRevisionId,
+      );
+
+      issuedReviewAccess = null;
+
       return NextResponse.json(
         {
           ok: false,
@@ -453,8 +502,35 @@ export async function POST(
       );
     }
 
+    emailWasSent = true;
+
+    try {
+      await revokePreviousEstimateReviewAccess(
+        issuedReviewAccess,
+        authenticatedUserId,
+      );
+    } catch (revokeError) {
+      console.error(
+        "Estimate previous review link revocation error:",
+        revokeError,
+      );
+
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Email was sent, but previous review links could not be revoked",
+        },
+        { status: 500 },
+      );
+    }
+
     const sentAt = new Date().toISOString();
-    const nextStatus = currentStatus === "draft" ? "sent" : currentStatus;
+    const nextStatus =
+      currentStatus === "draft" ||
+      currentStatus === "changes_requested"
+        ? "sent"
+        : currentStatus;
 
     const { error: updateError } = await supabaseAdmin
       .from("estimates")
@@ -477,7 +553,7 @@ export async function POST(
         {
           ok: false,
           error:
-            "Email was sent, but the Estimate status could not be updated",
+            "Email was sent and its review link is active, but the Estimate status could not be updated",
         },
         { status: 500 },
       );
@@ -488,13 +564,24 @@ export async function POST(
       message:
         currentStatus === "draft"
           ? "Estimate sent successfully"
-          : "Estimate resent successfully",
+          : currentStatus === "changes_requested"
+            ? "Revised Estimate sent successfully"
+            : "Estimate resent successfully",
       resendId: sendData?.id || null,
       status: nextStatus,
       sentAt,
     });
   } catch (error) {
     console.error("Estimate send route error:", error);
+
+    if (issuedReviewAccess && !emailWasSent) {
+      await deleteIssuedEstimateReviewAccess(
+        issuedReviewAccess.estimateReviewTokenId,
+        issuedReviewAccess.estimateRevisionId,
+      );
+
+      issuedReviewAccess = null;
+    }
 
     return NextResponse.json(
       { ok: false, error: "Server error sending Estimate" },
