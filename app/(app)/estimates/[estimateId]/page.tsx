@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../../hooks/useAuthState";
@@ -18,6 +18,10 @@ import {
 import { insertWorkOrder } from "../../../../lib/supabase/workOrders";
 import { updateCustomerRequestWorkOrderLink } from "../../../../lib/supabase/customerRequests";
 import { supabase } from "../../../../lib/supabaseClient";
+import {
+  fetchServiceCatalogItems,
+  type ServiceCatalogItem,
+} from "../../../../lib/supabase/serviceCatalog";
 
 const ESTIMATE_ACCESS_ROLES = ["owner", "admin", "office_staff", "viewer"];
 const ESTIMATE_WRITE_ROLES = ["owner", "admin", "office_staff"];
@@ -131,6 +135,9 @@ export default function EstimateDetailPage() {
   const [newItemUnitPrice, setNewItemUnitPrice] = useState("0");
   const [newItemTaxRate, setNewItemTaxRate] = useState("0");
   const [newItemNotes, setNewItemNotes] = useState("");
+  const [catalogItems, setCatalogItems] = useState<ServiceCatalogItem[]>([]);
+  const [showCatalogSuggestions, setShowCatalogSuggestions] = useState(false);
+  const catalogWrapperRef = useRef<HTMLDivElement | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
 
   const canAccessEstimates = useMemo(() => {
@@ -156,6 +163,20 @@ export default function EstimateDetailPage() {
     estimate?.status === "approved" && !estimate.converted_work_order_id;
 
   const nextItemOrder = estimateItems.length + 1;
+
+  const catalogSuggestions = useMemo(() => {
+    const query = newItemDescription.trim().toLowerCase();
+
+    if (!query) return [];
+
+    return catalogItems
+      .filter(
+        (item) =>
+          item.name.toLowerCase().includes(query) ||
+          (item.description || "").toLowerCase().includes(query),
+      )
+      .slice(0, 6);
+  }, [catalogItems, newItemDescription]);
 
   const loadEstimate = useCallback(async () => {
     if (!estimateId) return;
@@ -215,6 +236,55 @@ export default function EstimateDetailPage() {
 
     return () => {
       window.removeEventListener("resize", checkViewport);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!companyId) {
+      setCatalogItems([]);
+      return;
+    }
+
+    let cancelled = false;
+    const activeCompanyId = companyId;
+
+    async function loadServiceCatalog() {
+      try {
+        const items = await fetchServiceCatalogItems(activeCompanyId);
+
+        if (!cancelled) {
+          setCatalogItems(items.filter((item) => item.active));
+        }
+      } catch (error) {
+        console.error("Error loading service catalog:", error);
+
+        if (!cancelled) {
+          setCatalogItems([]);
+        }
+      }
+    }
+
+    void loadServiceCatalog();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId]);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        catalogWrapperRef.current &&
+        !catalogWrapperRef.current.contains(event.target as Node)
+      ) {
+        setShowCatalogSuggestions(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
 
@@ -300,6 +370,7 @@ export default function EstimateDetailPage() {
       if (recalcError) throw recalcError;
 
       setNewItemDescription("");
+      setShowCatalogSuggestions(false);
       setNewItemQuantity("1");
       setNewItemUnit("each");
       setNewItemUnitPrice("0");
@@ -678,6 +749,42 @@ export default function EstimateDetailPage() {
                 </div>
               ))}
             </div>
+
+            {estimate?.internal_notes ? (
+              <div
+                style={{
+                  marginTop: 14,
+                  border: `1px solid ${MR_THEME.colors.border}`,
+                  borderRadius: MR_THEME.radius.control,
+                  padding: "12px",
+                  background: MR_THEME.colors.cardBgSoft,
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: MR_THEME.colors.textMuted,
+                    fontWeight: 900,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  {estimate.source_customer_request_id
+                    ? "Provider notes from Customer Request"
+                    : "Internal notes"}
+                </div>
+                <div
+                  style={{
+                    marginTop: 5,
+                    color: MR_THEME.colors.textPrimary,
+                    lineHeight: "21px",
+                    whiteSpace: "pre-wrap",
+                  }}
+                >
+                  {estimate.internal_notes}
+                </div>
+              </div>
+            ) : null}
           </div>
 
           <div
@@ -819,15 +926,11 @@ export default function EstimateDetailPage() {
                 >
                   Open Work Order
                 </button>
-              ) : (
+              ) : canConvertToWorkOrder ? (
                 <button
                   type="button"
                   onClick={handleCreateWorkOrderFromEstimate}
-                  disabled={
-                    !canUpdateEstimates ||
-                    !canConvertToWorkOrder ||
-                    creatingWorkOrder
-                  }
+                  disabled={!canUpdateEstimates || creatingWorkOrder}
                   style={{
                     border: "none",
                     borderRadius: MR_THEME.radius.control,
@@ -836,18 +939,33 @@ export default function EstimateDetailPage() {
                     fontWeight: 900,
                     padding: "10px 14px",
                     cursor:
-                      !canUpdateEstimates || !canConvertToWorkOrder || creatingWorkOrder
+                      !canUpdateEstimates || creatingWorkOrder
                         ? "not-allowed"
                         : "pointer",
                     opacity:
-                      !canUpdateEstimates || !canConvertToWorkOrder || creatingWorkOrder
+                      !canUpdateEstimates || creatingWorkOrder
                         ? 0.7
                         : 1,
                   }}
                 >
                   {creatingWorkOrder ? "Creating Work Order..." : "Create Work Order"}
                 </button>
-              )}
+              ) : !isConvertedToWorkOrder ? (
+                <div
+                  style={{
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderRadius: MR_THEME.radius.control,
+                    background: MR_THEME.colors.cardBgSoft,
+                    color: MR_THEME.colors.textSecondary,
+                    padding: "11px 12px",
+                    lineHeight: "20px",
+                    fontSize: 13,
+                    fontWeight: 700,
+                  }}
+                >
+                  Create Work Order becomes available after the Estimate is approved.
+                </div>
+              ) : null}
             </div>
           </div>
         </section>
@@ -893,24 +1011,113 @@ export default function EstimateDetailPage() {
               gap: 12,
             }}
           >
-            <label style={{ display: "grid", gap: 6 }}>
-              <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
-                Description
-              </span>
-              <input
-                value={newItemDescription}
-                onChange={(event) => setNewItemDescription(event.target.value)}
-                placeholder="Bathtub replacement"
-                disabled={!canUpdateEstimates || !canEditItems}
-                style={{
-                  border: `1px solid ${MR_THEME.colors.border}`,
-                  borderRadius: MR_THEME.radius.control,
-                  padding: "10px 12px",
-                  background: MR_THEME.colors.cardBg,
-                  color: MR_THEME.colors.textPrimary,
-                }}
-              />
-            </label>
+            <div
+              ref={catalogWrapperRef}
+              style={{
+                display: "grid",
+                gap: 6,
+                position: "relative",
+              }}
+            >
+              <label style={{ display: "grid", gap: 6 }}>
+                <span
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 800,
+                    color: MR_THEME.colors.textPrimary,
+                  }}
+                >
+                  Description
+                </span>
+                <input
+                  value={newItemDescription}
+                  onChange={(event) => {
+                    setNewItemDescription(event.target.value);
+                    setShowCatalogSuggestions(true);
+                  }}
+                  onFocus={() => setShowCatalogSuggestions(true)}
+                  placeholder="Search catalog or enter a custom item"
+                  disabled={!canUpdateEstimates || !canEditItems}
+                  autoComplete="off"
+                  style={{
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderRadius: MR_THEME.radius.control,
+                    padding: "10px 12px",
+                    background: MR_THEME.colors.cardBg,
+                    color: MR_THEME.colors.textPrimary,
+                  }}
+                />
+              </label>
+
+              {showCatalogSuggestions && catalogSuggestions.length > 0 ? (
+                <div
+                  style={{
+                    position: "absolute",
+                    zIndex: 30,
+                    top: "calc(100% + 4px)",
+                    left: 0,
+                    right: 0,
+                    maxHeight: 240,
+                    overflowY: "auto",
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderRadius: MR_THEME.radius.control,
+                    background: MR_THEME.colors.cardBg,
+                    boxShadow: MR_THEME.shadows.card,
+                  }}
+                >
+                  {catalogSuggestions.map((item) => (
+                    <button
+                      key={item.service_catalog_item_id}
+                      type="button"
+                      onClick={() => {
+                        setNewItemDescription(item.name);
+                        setNewItemUnit(item.uom || "each");
+                        setNewItemUnitPrice(
+                          item.unit_price === null
+                            ? "0"
+                            : String(item.unit_price),
+                        );
+
+                        if (item.description) {
+                          setNewItemNotes(item.description);
+                        }
+
+                        if (!item.taxable) {
+                          setNewItemTaxRate("0");
+                        }
+
+                        setShowCatalogSuggestions(false);
+                      }}
+                      style={{
+                        width: "100%",
+                        border: "none",
+                        borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                        background: MR_THEME.colors.cardBg,
+                        color: MR_THEME.colors.textPrimary,
+                        padding: "10px 12px",
+                        textAlign: "left",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <div style={{ fontWeight: 850 }}>{item.name}</div>
+                      <div
+                        style={{
+                          marginTop: 3,
+                          color: MR_THEME.colors.textSecondary,
+                          fontSize: 12,
+                        }}
+                      >
+                        {item.uom || "each"} ·{" "}
+                        {item.unit_price === null
+                          ? "No default price"
+                          : formatMoney(item.unit_price)}
+                        {!item.taxable ? " · Non-taxable" : ""}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
 
             <label style={{ display: "grid", gap: 6 }}>
               <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>

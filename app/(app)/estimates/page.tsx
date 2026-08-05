@@ -16,14 +16,25 @@ import {
 
 type CustomerRow = {
   customer_id: string;
+  customer_type: "person" | "company";
   name: string;
   email: string | null;
   phone: string | null;
 };
 
+type LocationType =
+  | "apartment"
+  | "house"
+  | "factory"
+  | "commercial"
+  | "office"
+  | "warehouse"
+  | "other";
+
 type LocationRow = {
   location_id: string;
   customer_id: string | null;
+  location_type: LocationType;
   label: string | null;
   address: string;
 };
@@ -159,8 +170,25 @@ export default function EstimatesPage() {
   const [saving, setSaving] = useState(false);
 
   const [showNewEstimate, setShowNewEstimate] = useState(false);
+
   const [newCustomerId, setNewCustomerId] = useState("");
+  const [newCustomerSearch, setNewCustomerSearch] = useState("");
+  const [showCreateCustomer, setShowCreateCustomer] = useState(false);
+  const [newCustomerType, setNewCustomerType] =
+    useState<"person" | "company">("company");
+  const [newCustomerName, setNewCustomerName] = useState("");
+  const [newCustomerEmail, setNewCustomerEmail] = useState("");
+  const [newCustomerPhone, setNewCustomerPhone] = useState("");
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+
   const [newLocationId, setNewLocationId] = useState("");
+  const [showCreateLocation, setShowCreateLocation] = useState(false);
+  const [newLocationType, setNewLocationType] =
+    useState<LocationType>("other");
+  const [newLocationLabel, setNewLocationLabel] = useState("");
+  const [newLocationAddress, setNewLocationAddress] = useState("");
+  const [creatingLocation, setCreatingLocation] = useState(false);
+
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newPriority, setNewPriority] = useState<EstimatePriority>("medium");
@@ -178,8 +206,33 @@ export default function EstimatesPage() {
 
   const filteredLocations = useMemo(() => {
     if (!newCustomerId) return [];
-    return locations.filter((location) => location.customer_id === newCustomerId);
+
+    return locations.filter(
+      (location) => location.customer_id === newCustomerId,
+    );
   }, [locations, newCustomerId]);
+
+  const matchingNewCustomers = useMemo(() => {
+    const query = newCustomerSearch.trim().toLowerCase();
+
+    if (!query) return [];
+
+    return customers
+      .filter((customer) =>
+        [customer.name, customer.email, customer.phone]
+          .filter(Boolean)
+          .some((value) => value!.toLowerCase().includes(query)),
+      )
+      .slice(0, 8);
+  }, [customers, newCustomerSearch]);
+
+  const selectedNewCustomer = useMemo(
+    () =>
+      customers.find(
+        (customer) => customer.customer_id === newCustomerId,
+      ) || null,
+    [customers, newCustomerId],
+  );
 
   const estimateMetrics = useMemo(() => {
     const openStatuses = new Set(["draft", "sent", "approved"]);
@@ -247,12 +300,12 @@ export default function EstimatesPage() {
       await Promise.all([
         supabase
           .from("customers")
-          .select("customer_id, name, email, phone")
+          .select("customer_id, customer_type, name, email, phone")
           .eq("company_id", companyId)
           .order("name", { ascending: true }),
         supabase
           .from("locations")
-          .select("location_id, customer_id, label, address")
+          .select("location_id, customer_id, location_type, label, address")
           .eq("company_id", companyId)
           .order("created_at", { ascending: false }),
       ]);
@@ -312,6 +365,175 @@ export default function EstimatesPage() {
     };
   }, []);
 
+  function resetNewCustomerForm() {
+    setShowCreateCustomer(false);
+    setNewCustomerType("company");
+    setNewCustomerName("");
+    setNewCustomerEmail("");
+    setNewCustomerPhone("");
+  }
+
+  function resetNewLocationForm() {
+    setNewLocationId("");
+    setShowCreateLocation(false);
+    setNewLocationType("other");
+    setNewLocationLabel("");
+    setNewLocationAddress("");
+  }
+
+  function resetNewEstimateForm() {
+    setNewCustomerId("");
+    setNewCustomerSearch("");
+    resetNewCustomerForm();
+    resetNewLocationForm();
+    setNewTitle("");
+    setNewDescription("");
+    setNewPriority("medium");
+    setNewValidUntil("");
+  }
+
+  async function handleCreateCustomer() {
+    if (!companyId) {
+      alert("No active company selected");
+      return;
+    }
+
+    const name = newCustomerName.trim();
+
+    if (!name) {
+      alert("Customer name is required");
+      return;
+    }
+
+    const normalizedName = name.toLowerCase();
+    const existingCustomer = customers.find(
+      (customer) =>
+        customer.name.trim().toLowerCase() === normalizedName,
+    );
+
+    if (existingCustomer) {
+      alert(
+        "A customer with this exact name already exists. Select the existing customer instead.",
+      );
+      resetNewCustomerForm();
+      setNewCustomerId(existingCustomer.customer_id);
+      setNewCustomerSearch(existingCustomer.name);
+      resetNewLocationForm();
+      return;
+    }
+
+    setCreatingCustomer(true);
+
+    try {
+      const { data, error } = await supabase
+        .from("customers")
+        .insert({
+          company_id: companyId,
+          customer_type: newCustomerType,
+          name,
+          email: newCustomerEmail.trim() || null,
+          phone: newCustomerPhone.trim() || null,
+        })
+        .select("customer_id, customer_type, name, email, phone")
+        .single();
+
+      if (error) throw error;
+
+      const createdCustomer = data as CustomerRow;
+
+      setCustomers((currentCustomers) =>
+        [...currentCustomers, createdCustomer].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      );
+      setNewCustomerId(createdCustomer.customer_id);
+      setNewCustomerSearch(createdCustomer.name);
+      resetNewCustomerForm();
+      resetNewLocationForm();
+    } catch (error: any) {
+      console.error("Error creating customer:", error);
+      alert(error.message || "Error creating customer");
+    } finally {
+      setCreatingCustomer(false);
+    }
+  }
+
+  async function handleCreateLocation() {
+    if (!companyId) {
+      alert("No active company selected");
+      return;
+    }
+
+    if (!newCustomerId) {
+      alert("Select or create a customer first");
+      return;
+    }
+
+    const address = newLocationAddress.trim();
+    const label = newLocationLabel.trim();
+
+    if (!address) {
+      alert("Location address is required");
+      return;
+    }
+
+    const normalizedAddress = address.toLowerCase();
+    const existingLocation = locations.find(
+      (location) =>
+        location.customer_id === newCustomerId &&
+        location.address.trim().toLowerCase() === normalizedAddress,
+    );
+
+    if (existingLocation) {
+      alert(
+        "A location with this exact address already exists for this customer. Select the existing location instead.",
+      );
+      setNewLocationId(existingLocation.location_id);
+      setShowCreateLocation(false);
+      setNewLocationType("other");
+      setNewLocationLabel("");
+      setNewLocationAddress("");
+      return;
+    }
+
+    setCreatingLocation(true);
+
+    try {
+      const { data, error } = await supabase
+        .from("locations")
+        .insert({
+          company_id: companyId,
+          customer_id: newCustomerId,
+          location_type: newLocationType,
+          label: label || null,
+          address,
+        })
+        .select(
+          "location_id, customer_id, location_type, label, address",
+        )
+        .single();
+
+      if (error) throw error;
+
+      const createdLocation = data as LocationRow;
+
+      setLocations((currentLocations) => [
+        createdLocation,
+        ...currentLocations,
+      ]);
+      setNewLocationId(createdLocation.location_id);
+      setShowCreateLocation(false);
+      setNewLocationType("other");
+      setNewLocationLabel("");
+      setNewLocationAddress("");
+    } catch (error: any) {
+      console.error("Error creating location:", error);
+      alert(error.message || "Error creating location");
+    } finally {
+      setCreatingLocation(false);
+    }
+  }
+
   async function handleCreateEstimate() {
     if (!companyId) {
       alert("No active company selected");
@@ -346,12 +568,7 @@ export default function EstimatesPage() {
 
       if (error) throw error;
 
-      setNewCustomerId("");
-      setNewLocationId("");
-      setNewTitle("");
-      setNewDescription("");
-      setNewPriority("medium");
-      setNewValidUntil("");
+      resetNewEstimateForm();
       setShowNewEstimate(false);
 
       await loadEstimates();
@@ -695,57 +912,625 @@ export default function EstimatesPage() {
                 gap: 12,
               }}
             >
-              <label style={{ display: "grid", gap: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
+              <div
+                style={{
+                  display: "grid",
+                  gap: 6,
+                  alignSelf: "start",
+                }}
+              >
+                <label
+                  htmlFor="estimate-customer-search"
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 800,
+                    color: MR_THEME.colors.textPrimary,
+                  }}
+                >
                   Customer
-                </span>
-                <select
-                  value={newCustomerId}
-                  onChange={(event) => {
-                    setNewCustomerId(event.target.value);
-                    setNewLocationId("");
-                  }}
-                  style={{
-                    border: `1px solid ${MR_THEME.colors.border}`,
-                    borderRadius: MR_THEME.radius.control,
-                    padding: "10px 12px",
-                    background: MR_THEME.colors.cardBg,
-                    color: MR_THEME.colors.textPrimary,
-                  }}
-                >
-                  <option value="">No customer selected</option>
-                  {customers.map((customer) => (
-                    <option key={customer.customer_id} value={customer.customer_id}>
-                      {customer.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                </label>
 
-              <label style={{ display: "grid", gap: 6 }}>
-                <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
-                  Location
-                </span>
-                <select
-                  value={newLocationId}
-                  onChange={(event) => setNewLocationId(event.target.value)}
-                  disabled={!newCustomerId}
-                  style={{
-                    border: `1px solid ${MR_THEME.colors.border}`,
-                    borderRadius: MR_THEME.radius.control,
-                    padding: "10px 12px",
-                    background: MR_THEME.colors.cardBg,
-                    color: MR_THEME.colors.textPrimary,
-                  }}
-                >
-                  <option value="">No location selected</option>
-                  {filteredLocations.map((location) => (
-                    <option key={location.location_id} value={location.location_id}>
-                      {location.label || location.address}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                {selectedNewCustomer ? (
+                  <div
+                    style={{
+                      minHeight: 42,
+                      padding: "9px 10px",
+                      borderRadius: MR_THEME.radius.control,
+                      border: `1px solid ${MR_THEME.colors.primary}`,
+                      background: MR_THEME.colors.primarySoft,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textPrimary,
+                          fontWeight: 850,
+                        }}
+                      >
+                        {selectedNewCustomer.name}
+                      </div>
+
+                      {selectedNewCustomer.email ||
+                      selectedNewCustomer.phone ? (
+                        <div
+                          style={{
+                            marginTop: 2,
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 12,
+                          }}
+                        >
+                          {[
+                            selectedNewCustomer.email,
+                            selectedNewCustomer.phone,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewCustomerId("");
+                        setNewCustomerSearch("");
+                        resetNewCustomerForm();
+                        resetNewLocationForm();
+                      }}
+                      style={{
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        borderRadius: MR_THEME.radius.pill,
+                        background: MR_THEME.colors.cardBg,
+                        color: MR_THEME.colors.primary,
+                        fontWeight: 850,
+                        padding: "6px 10px",
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      Change
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ position: "relative" }}>
+                    <input
+                      id="estimate-customer-search"
+                      value={newCustomerSearch}
+                      onChange={(event) => {
+                        setNewCustomerSearch(event.target.value);
+                        setNewCustomerId("");
+                        resetNewLocationForm();
+                        setShowCreateCustomer(false);
+                      }}
+                      placeholder="Search by customer name, email, or phone"
+                      autoComplete="off"
+                      style={{
+                        width: "100%",
+                        boxSizing: "border-box",
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        borderRadius: MR_THEME.radius.control,
+                        padding: "10px 12px",
+                        background: MR_THEME.colors.cardBg,
+                        color: MR_THEME.colors.textPrimary,
+                      }}
+                    />
+
+                    {newCustomerSearch.trim() && !showCreateCustomer ? (
+                      <div
+                        style={{
+                          position: "absolute",
+                          zIndex: 30,
+                          top: "calc(100% + 6px)",
+                          left: 0,
+                          right: 0,
+                          maxHeight: 260,
+                          overflowY: "auto",
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          borderRadius: MR_THEME.radius.control,
+                          background: MR_THEME.colors.cardBg,
+                          boxShadow: MR_THEME.shadows.card,
+                        }}
+                      >
+                        {matchingNewCustomers.length > 0 ? (
+                          matchingNewCustomers.map((customer) => (
+                            <button
+                              key={customer.customer_id}
+                              type="button"
+                              onClick={() => {
+                                setNewCustomerId(customer.customer_id);
+                                setNewCustomerSearch(customer.name);
+                                resetNewCustomerForm();
+                                resetNewLocationForm();
+                              }}
+                              style={{
+                                width: "100%",
+                                border: "none",
+                                borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                                background: MR_THEME.colors.cardBg,
+                                color: MR_THEME.colors.textPrimary,
+                                padding: "10px 12px",
+                                textAlign: "left",
+                                cursor: "pointer",
+                              }}
+                            >
+                              <div style={{ fontWeight: 850 }}>
+                                {customer.name}
+                              </div>
+                              {customer.email || customer.phone ? (
+                                <div
+                                  style={{
+                                    marginTop: 3,
+                                    color: MR_THEME.colors.textSecondary,
+                                    fontSize: 12,
+                                  }}
+                                >
+                                  {[customer.email, customer.phone]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </div>
+                              ) : null}
+                            </button>
+                          ))
+                        ) : (
+                          <div
+                            style={{
+                              padding: "10px 12px",
+                              color: MR_THEME.colors.textSecondary,
+                              fontSize: 13,
+                            }}
+                          >
+                            No matching customers found.
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCreateCustomer(true);
+                        setNewCustomerType("company");
+                        setNewCustomerName(newCustomerSearch.trim());
+                        setNewCustomerEmail("");
+                        setNewCustomerPhone("");
+                      }}
+                      style={{
+                        marginTop: 8,
+                        border: "none",
+                        background: "transparent",
+                        color: MR_THEME.colors.primary,
+                        padding: 0,
+                        cursor: "pointer",
+                        fontWeight: 850,
+                      }}
+                    >
+                      + Create new customer
+                    </button>
+
+                    {showCreateCustomer ? (
+                      <div
+                        style={{
+                          marginTop: 10,
+                          padding: 12,
+                          display: "grid",
+                          gap: 10,
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          borderRadius: MR_THEME.radius.control,
+                          background: MR_THEME.colors.cardBgSoft,
+                        }}
+                      >
+                        <div>
+                          <div
+                            style={{
+                              color: MR_THEME.colors.textPrimary,
+                              fontWeight: 900,
+                            }}
+                          >
+                            Create new customer
+                          </div>
+                          <div
+                            style={{
+                              marginTop: 3,
+                              color: MR_THEME.colors.textSecondary,
+                              fontSize: 12,
+                              lineHeight: 1.4,
+                            }}
+                          >
+                            Review the matches before creating a new record.
+                          </div>
+                        </div>
+
+                        <label
+                          style={{
+                            display: "grid",
+                            gap: 5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          Customer type
+                          <select
+                            value={newCustomerType}
+                            onChange={(event) =>
+                              setNewCustomerType(
+                                event.target.value as "person" | "company",
+                              )
+                            }
+                            style={{
+                              padding: 10,
+                              borderRadius: MR_THEME.radius.control,
+                              border: `1px solid ${MR_THEME.colors.border}`,
+                              background: MR_THEME.colors.cardBg,
+                            }}
+                          >
+                            <option value="company">Company</option>
+                            <option value="person">Person</option>
+                          </select>
+                        </label>
+
+                        <label
+                          style={{
+                            display: "grid",
+                            gap: 5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          Name
+                          <input
+                            value={newCustomerName}
+                            onChange={(event) =>
+                              setNewCustomerName(event.target.value)
+                            }
+                            placeholder={
+                              newCustomerType === "company"
+                                ? "Company name"
+                                : "Customer name"
+                            }
+                            style={{
+                              padding: 10,
+                              borderRadius: MR_THEME.radius.control,
+                              border: `1px solid ${MR_THEME.colors.border}`,
+                            }}
+                          />
+                        </label>
+
+                        <label
+                          style={{
+                            display: "grid",
+                            gap: 5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          Email
+                          <input
+                            type="email"
+                            value={newCustomerEmail}
+                            onChange={(event) =>
+                              setNewCustomerEmail(event.target.value)
+                            }
+                            placeholder="Optional"
+                            style={{
+                              padding: 10,
+                              borderRadius: MR_THEME.radius.control,
+                              border: `1px solid ${MR_THEME.colors.border}`,
+                            }}
+                          />
+                        </label>
+
+                        <label
+                          style={{
+                            display: "grid",
+                            gap: 5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          Phone
+                          <input
+                            value={newCustomerPhone}
+                            onChange={(event) =>
+                              setNewCustomerPhone(event.target.value)
+                            }
+                            placeholder="Optional"
+                            style={{
+                              padding: 10,
+                              borderRadius: MR_THEME.radius.control,
+                              border: `1px solid ${MR_THEME.colors.border}`,
+                            }}
+                          />
+                        </label>
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "flex-end",
+                            gap: 8,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={resetNewCustomerForm}
+                            disabled={creatingCustomer}
+                            style={{
+                              border: `1px solid ${MR_THEME.colors.border}`,
+                              borderRadius: MR_THEME.radius.pill,
+                              background: MR_THEME.colors.cardBg,
+                              color: MR_THEME.colors.textSecondary,
+                              padding: "8px 12px",
+                              cursor: creatingCustomer
+                                ? "default"
+                                : "pointer",
+                              fontWeight: 800,
+                            }}
+                          >
+                            Cancel
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleCreateCustomer}
+                            disabled={creatingCustomer}
+                            style={{
+                              border: "none",
+                              borderRadius: MR_THEME.radius.pill,
+                              background: MR_THEME.colors.primary,
+                              color: "white",
+                              padding: "8px 14px",
+                              cursor: creatingCustomer
+                                ? "default"
+                                : "pointer",
+                              opacity: creatingCustomer ? 0.7 : 1,
+                              fontWeight: 850,
+                            }}
+                          >
+                            {creatingCustomer
+                              ? "Creating..."
+                              : "Create customer"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gap: 8,
+                  alignSelf: "start",
+                }}
+              >
+                <label style={{ display: "grid", gap: 6 }}>
+                  <span
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 800,
+                      color: MR_THEME.colors.textPrimary,
+                    }}
+                  >
+                    Location
+                  </span>
+                  <select
+                    value={newLocationId}
+                    onChange={(event) => {
+                      setNewLocationId(event.target.value);
+                      setShowCreateLocation(false);
+                    }}
+                    disabled={!newCustomerId}
+                    style={{
+                      border: `1px solid ${MR_THEME.colors.border}`,
+                      borderRadius: MR_THEME.radius.control,
+                      padding: "10px 12px",
+                      background: MR_THEME.colors.cardBg,
+                      color: MR_THEME.colors.textPrimary,
+                    }}
+                  >
+                    <option value="">No location selected</option>
+                    {filteredLocations.map((location) => (
+                      <option
+                        key={location.location_id}
+                        value={location.location_id}
+                      >
+                        {location.label
+                          ? `${location.label} · ${location.address}`
+                          : location.address}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {newCustomerId && !showCreateLocation ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCreateLocation(true);
+                      setNewLocationType("other");
+                      setNewLocationLabel("");
+                      setNewLocationAddress("");
+                    }}
+                    style={{
+                      justifySelf: "start",
+                      border: "none",
+                      background: "transparent",
+                      color: MR_THEME.colors.primary,
+                      padding: 0,
+                      cursor: "pointer",
+                      fontWeight: 850,
+                    }}
+                  >
+                    + Create new location
+                  </button>
+                ) : null}
+
+                {showCreateLocation ? (
+                  <div
+                    style={{
+                      padding: 12,
+                      display: "grid",
+                      gap: 10,
+                      border: `1px solid ${MR_THEME.colors.border}`,
+                      borderRadius: MR_THEME.radius.control,
+                      background: MR_THEME.colors.cardBgSoft,
+                    }}
+                  >
+                    <div>
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textPrimary,
+                          fontWeight: 900,
+                        }}
+                      >
+                        Create new location
+                      </div>
+                      <div
+                        style={{
+                          marginTop: 3,
+                          color: MR_THEME.colors.textSecondary,
+                          fontSize: 12,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        This location will be added to the selected customer.
+                      </div>
+                    </div>
+
+                    <label
+                      style={{
+                        display: "grid",
+                        gap: 5,
+                        fontWeight: 700,
+                      }}
+                    >
+                      Location type
+                      <select
+                        value={newLocationType}
+                        onChange={(event) =>
+                          setNewLocationType(
+                            event.target.value as LocationType,
+                          )
+                        }
+                        style={{
+                          padding: 10,
+                          borderRadius: MR_THEME.radius.control,
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          background: MR_THEME.colors.cardBg,
+                        }}
+                      >
+                        <option value="factory">Factory</option>
+                        <option value="commercial">Commercial</option>
+                        <option value="office">Office</option>
+                        <option value="warehouse">Warehouse</option>
+                        <option value="house">House</option>
+                        <option value="apartment">Apartment</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </label>
+
+                    <label
+                      style={{
+                        display: "grid",
+                        gap: 5,
+                        fontWeight: 700,
+                      }}
+                    >
+                      Label
+                      <input
+                        value={newLocationLabel}
+                        onChange={(event) =>
+                          setNewLocationLabel(event.target.value)
+                        }
+                        placeholder="Optional, for example Plant or Head Office"
+                        style={{
+                          padding: 10,
+                          borderRadius: MR_THEME.radius.control,
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                        }}
+                      />
+                    </label>
+
+                    <label
+                      style={{
+                        display: "grid",
+                        gap: 5,
+                        fontWeight: 700,
+                      }}
+                    >
+                      Address
+                      <input
+                        value={newLocationAddress}
+                        onChange={(event) =>
+                          setNewLocationAddress(event.target.value)
+                        }
+                        placeholder="Street address, city, province, postal code"
+                        style={{
+                          padding: 10,
+                          borderRadius: MR_THEME.radius.control,
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                        }}
+                      />
+                    </label>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "flex-end",
+                        gap: 8,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCreateLocation(false);
+                          setNewLocationType("other");
+                          setNewLocationLabel("");
+                          setNewLocationAddress("");
+                        }}
+                        disabled={creatingLocation}
+                        style={{
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          borderRadius: MR_THEME.radius.pill,
+                          background: MR_THEME.colors.cardBg,
+                          color: MR_THEME.colors.textSecondary,
+                          padding: "8px 12px",
+                          cursor: creatingLocation
+                            ? "default"
+                            : "pointer",
+                          fontWeight: 800,
+                        }}
+                      >
+                        Cancel
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCreateLocation}
+                        disabled={creatingLocation}
+                        style={{
+                          border: "none",
+                          borderRadius: MR_THEME.radius.pill,
+                          background: MR_THEME.colors.primary,
+                          color: "white",
+                          padding: "8px 14px",
+                          cursor: creatingLocation
+                            ? "default"
+                            : "pointer",
+                          opacity: creatingLocation ? 0.7 : 1,
+                          fontWeight: 850,
+                        }}
+                      >
+                        {creatingLocation
+                          ? "Creating..."
+                          : "Create location"}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
 
               <label style={{ display: "grid", gap: 6 }}>
                 <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
