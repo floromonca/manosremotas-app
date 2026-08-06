@@ -247,7 +247,7 @@ function WorkOrdersPageInner() {
     const [openShiftId, setOpenShiftId] = useState<string | null>(null);
     const [shiftLoading, setShiftLoading] = useState(false);
 
-    const canOperate = true;
+    const canOperate = openShiftId !== null;
 
     const refreshShift = useCallback(async (cid: string) => {
         setShiftLoading(true);
@@ -1836,7 +1836,7 @@ function WorkOrdersPageInner() {
                                         onRefreshShift={() => {
                                             if (companyId) refreshShift(companyId);
                                         }}
-                                        onGoCheckIn={() => router.replace("/control-center")}
+                                        onGoCheckIn={() => router.push("/my-day")}
                                         compactDesktop={isCompactDesktop}
                                     />
                                 </div>
