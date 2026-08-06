@@ -7,6 +7,7 @@ import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../../hooks/useAuthState";
 import { MR_THEME } from "../../../../lib/theme";
 import {
+  convertEstimateToWorkOrder,
   fetchEstimateById,
   deleteEstimateItem,
   fetchLatestEstimateCustomerResponse,
@@ -16,11 +17,10 @@ import {
   updateEstimateStatus,
   type EstimateCustomerResponseRow,
   type EstimatePriority,
+  type EstimateWorkOrderConversionResult,
   type EstimateRow,
   type EstimateStatus,
 } from "../../../../lib/supabase/estimates";
-import { insertWorkOrder } from "../../../../lib/supabase/workOrders";
-import { updateCustomerRequestWorkOrderLink } from "../../../../lib/supabase/customerRequests";
 import { supabase } from "../../../../lib/supabaseClient";
 import { buildEstimatePdfFileName } from "../../../../lib/estimateFileNames";
 import {
@@ -614,7 +614,11 @@ export default function EstimateDetailPage() {
     if (!estimate) return;
 
     if (estimate.converted_work_order_id) {
-      router.push(`/work-orders/${encodeURIComponent(estimate.converted_work_order_id)}`);
+      router.push(
+        `/work-orders/${encodeURIComponent(
+          estimate.converted_work_order_id,
+        )}`,
+      );
       return;
     }
 
@@ -623,112 +627,50 @@ export default function EstimateDetailPage() {
       return;
     }
 
-    const targetCompanyId = estimate.company_id || companyId;
-
-    if (!targetCompanyId) {
-      alert("No active company selected");
-      return;
-    }
-
     setCreatingWorkOrder(true);
 
     try {
-      const itemSummary = estimateItems.length
-        ? estimateItems
-            .map((item) => {
-              const quantity = item.quantity || 0;
-              const unit = item.unit || "each";
-              const amount = formatMoney(item.total_amount);
-              return `- ${item.description} — Qty ${quantity} ${unit} — ${amount}`;
-            })
-            .join("\n")
-        : "No estimate items were added.";
+      const { data, error } =
+        await convertEstimateToWorkOrder(
+          estimate.estimate_id,
+        );
 
-      const workOrderDescription = [
-        estimate.description || estimate.title,
-        "",
-        "Approved estimate scope:",
-        itemSummary,
-        "",
-        `Approved estimate total: ${formatMoney(estimate.total_amount)}`,
-      ].join("\n");
+      if (error) throw error;
 
-      const { data: createdWorkOrder, error: createError } = await insertWorkOrder({
-        company_id: targetCompanyId,
-        customer_id: estimate.customer_id || null,
-        location_id: estimate.location_id || null,
-        customer_name: estimate.customer_name || estimate.customers?.name || null,
-        customer_phone: estimate.customer_phone || estimate.customers?.phone || null,
-        customer_email: estimate.customer_email || estimate.customers?.email || null,
-        service_address: estimate.service_address || estimate.locations?.address || null,
-        job_type: estimate.title,
-        description: workOrderDescription,
-        priority: estimate.priority || "medium",
-        scheduled_for: estimate.requested_for || null,
-        status: "new",
-      });
+      const result =
+        data as EstimateWorkOrderConversionResult | null;
 
-      if (createError) throw createError;
-
-      const workOrderId = createdWorkOrder?.work_order_id;
-
-      if (!workOrderId) {
-        throw new Error("Work Order was created but no ID was returned.");
+      if (!result?.work_order_id) {
+        throw new Error(
+          "Estimate was converted but no Work Order ID was returned.",
+        );
       }
 
-      if (estimateItems.length > 0) {
-        const workOrderItemsPayload = estimateItems
-          .filter((item) => String(item.description ?? "").trim())
-          .map((item) => ({
-            company_id: targetCompanyId,
-            work_order_id: workOrderId,
-            item_type: "service",
-            description: String(item.description ?? "").trim(),
-            catalog_item_id: null,
-            uom: item.unit || "each",
-            qty_planned: Number(item.quantity ?? 1),
-            qty_done: null,
-            unit_price: Number(item.unit_price ?? 0),
-            taxable: Number(item.tax_rate ?? 0) > 0,
-            pending_pricing: false,
-            pricing_status: "priced",
-          }));
-
-        if (workOrderItemsPayload.length > 0) {
-          const { error: itemsError } = await supabase
-            .from("work_order_items")
-            .insert(workOrderItemsPayload);
-
-          if (itemsError) throw itemsError;
-        }
-      }
-
-      const { error: updateError } = await updateEstimateStatus(
-        estimate.estimate_id,
-        "converted_to_work_order",
-        {
-          converted_work_order_id: workOrderId,
-        },
+      setEstimate((current) =>
+        current
+          ? {
+              ...current,
+              status: "converted_to_work_order",
+              converted_work_order_id: result.work_order_id,
+              converted_at: result.converted_at,
+            }
+          : current,
       );
 
-      if (updateError) throw updateError;
-
-      if (estimate.source_customer_request_id) {
-        const { error: customerRequestUpdateError } =
-          await updateCustomerRequestWorkOrderLink(
-            estimate.source_customer_request_id,
-            workOrderId,
-          );
-
-        if (customerRequestUpdateError) {
-          throw customerRequestUpdateError;
-        }
-      }
-
-      router.push(`/work-orders/${encodeURIComponent(workOrderId)}`);
+      router.push(
+        `/work-orders/${encodeURIComponent(
+          result.work_order_id,
+        )}`,
+      );
     } catch (error: any) {
-      console.error("Error creating Work Order from estimate:", error);
-      alert(error.message || "Error creating Work Order from estimate");
+      console.error(
+        "Error creating Work Order from estimate:",
+        error,
+      );
+      alert(
+        error.message ||
+          "Error creating Work Order from estimate",
+      );
     } finally {
       setCreatingWorkOrder(false);
     }

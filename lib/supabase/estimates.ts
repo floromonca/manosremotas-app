@@ -432,6 +432,25 @@ export async function insertEstimateItem(payload: InsertEstimateItemPayload) {
     .single();
 }
 
+export type EstimateWorkOrderConversionResult = {
+  ok: boolean;
+  already_converted: boolean;
+  estimate_id: string;
+  work_order_id: string;
+  work_order_number: string | null;
+  items_copied: number;
+  status: string;
+  converted_at: string | null;
+};
+
+export async function convertEstimateToWorkOrder(
+  estimateId: string,
+) {
+  return await supabase.rpc("convert_estimate_to_work_order", {
+    p_estimate_id: estimateId,
+  });
+}
+
 export async function updateEstimateStatus(
   estimateId: string,
   status: EstimateStatus,
