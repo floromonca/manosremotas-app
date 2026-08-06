@@ -127,27 +127,37 @@ function EstimateDocument({
 
         {review.state === "responded" ? (
           <section style={styles.responseBanner}>
-            <strong>Response recorded</strong>
-            <span>
-              {review.response.action === "approved"
-                ? "This Estimate was approved."
-                : review.response.action ===
-                    "changes_requested"
-                  ? "Changes were requested for this Estimate."
-                  : "This Estimate was declined."}
-            </span>
-            <small>
-              Submitted {formatDate(review.response.responded_at)}
-              {" by "}
-              {review.response.responder_name}
-            </small>
+            <div style={styles.responseIcon}>✓</div>
+            <div style={styles.responseContent}>
+              <strong>Response recorded</strong>
+              <span>
+                {review.response.action === "approved"
+                  ? "This Estimate was approved."
+                  : review.response.action ===
+                      "changes_requested"
+                    ? "Changes were requested for this Estimate."
+                    : "This Estimate was declined."}
+              </span>
+              <small>
+                Submitted {formatDate(review.response.responded_at)}
+                {" by "}
+                {review.response.responder_name}
+              </small>
+            </div>
           </section>
         ) : (
-          <EstimateResponseForm
-            token={token}
-            defaultName={estimate.customer_name}
-            defaultEmail={estimate.customer_email}
-          />
+          <section style={styles.activeBanner}>
+            <div style={styles.activeIcon}>✓</div>
+            <div>
+              <strong style={styles.activeTitle}>
+                Review this Estimate securely
+              </strong>
+              <div style={styles.activeText}>
+                Confirm the scope, pricing, and terms below. Your
+                response options are available at the end.
+              </div>
+            </div>
+          </section>
         )}
 
         <section style={styles.document}>
@@ -334,10 +344,25 @@ function EstimateDocument({
           )}
 
           <footer style={styles.footer}>
-            This secure page displays the exact Estimate revision
-            issued by {companyName}.
+            <div>
+              This secure page displays the exact Estimate revision
+              issued by {companyName}.
+            </div>
+            <div style={styles.footerSecurity}>
+              Secure customer review · Revision {review.revisionNumber}
+            </div>
           </footer>
         </section>
+
+        {review.state === "active" && (
+          <section style={styles.responseSection}>
+            <EstimateResponseForm
+              token={token}
+              defaultName={estimate.customer_name}
+              defaultEmail={estimate.customer_email}
+            />
+          </section>
+        )}
       </div>
     </main>
   );
@@ -411,10 +436,12 @@ export default async function EstimateReviewPage({
 const styles: Record<string, React.CSSProperties> = {
   page: {
     minHeight: "100vh",
-    padding: "32px 16px 56px",
+    padding: "28px 16px 64px",
     background:
-      "linear-gradient(180deg, #eef2f7 0%, #f8fafc 42%, #f3f4f6 100%)",
+      "radial-gradient(circle at top left, rgba(37, 99, 235, 0.08), transparent 30%), linear-gradient(180deg, #f4f7fb 0%, #eef2f6 100%)",
     color: "#1f2937",
+    fontFamily:
+      'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   },
   shell: {
     width: "100%",
@@ -426,12 +453,14 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: "space-between",
     alignItems: "center",
     gap: 16,
-    marginBottom: 18,
+    marginBottom: 20,
+    padding: "0 4px",
   },
   brand: {
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: 900,
-    color: "#111827",
+    color: "#0f172a",
+    letterSpacing: "-0.02em",
   },
   secureLabel: {
     marginTop: 3,
@@ -448,41 +477,85 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 800,
   },
   activeBanner: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 12,
     marginBottom: 18,
     padding: "15px 18px",
     border: "1px solid #bfdbfe",
     borderRadius: 14,
-    background: "#eff6ff",
+    background: "rgba(239, 246, 255, 0.92)",
+    color: "#1e3a8a",
+    boxShadow: "0 8px 24px rgba(37, 99, 235, 0.06)",
+  },
+  activeIcon: {
+    width: 28,
+    height: 28,
+    flex: "0 0 auto",
+    borderRadius: 999,
+    background: "#2563eb",
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: 900,
+    lineHeight: "28px",
+    textAlign: "center",
+  },
+  activeTitle: {
+    display: "block",
     color: "#1e3a8a",
     fontSize: 14,
-    lineHeight: 1.6,
+    lineHeight: 1.4,
+  },
+  activeText: {
+    marginTop: 3,
+    color: "#475569",
+    fontSize: 13,
+    lineHeight: 1.55,
   },
   responseBanner: {
-    display: "grid",
-    gap: 5,
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 12,
     marginBottom: 18,
-    padding: "15px 18px",
+    padding: "16px 18px",
     border: "1px solid #a7f3d0",
     borderRadius: 14,
     background: "#ecfdf5",
     color: "#065f46",
+    boxShadow: "0 8px 24px rgba(5, 150, 105, 0.06)",
+  },
+  responseIcon: {
+    width: 30,
+    height: 30,
+    flex: "0 0 auto",
+    borderRadius: 999,
+    background: "#059669",
+    color: "#ffffff",
+    fontWeight: 900,
+    lineHeight: "30px",
+    textAlign: "center",
+  },
+  responseContent: {
+    display: "grid",
+    gap: 3,
     fontSize: 14,
     lineHeight: 1.5,
   },
   document: {
-    padding: 28,
-    border: "1px solid #e5e7eb",
-    borderRadius: 20,
+    padding: "34px 36px 28px",
+    border: "1px solid #e2e8f0",
+    borderRadius: 22,
     background: "#ffffff",
-    boxShadow: "0 18px 45px rgba(15, 23, 42, 0.08)",
+    boxShadow:
+      "0 24px 60px rgba(15, 23, 42, 0.09), 0 2px 8px rgba(15, 23, 42, 0.04)",
   },
   documentHeader: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    gap: 28,
-    paddingBottom: 22,
-    borderBottom: "2px solid #111827",
+    gap: 32,
+    paddingBottom: 26,
+    borderBottom: "1px solid #cbd5e1",
   },
   providerName: {
     color: "#111827",
@@ -499,11 +572,10 @@ const styles: Record<string, React.CSSProperties> = {
     textAlign: "right",
   },
   estimateWord: {
-    color: "#111827",
-    fontSize: 30,
+    color: "#0f172a",
+    fontSize: 32,
     fontWeight: 900,
-    letterSpacing: "0.04em",
-    textTransform: "uppercase",
+    letterSpacing: "-0.03em",
   },
   estimateNumber: {
     marginTop: 7,
@@ -514,15 +586,15 @@ const styles: Record<string, React.CSSProperties> = {
   infoGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    gap: 14,
-    marginTop: 20,
+    gap: 12,
+    marginTop: 24,
   },
   infoCard: {
     minWidth: 0,
-    padding: 15,
-    border: "1px solid #e5e7eb",
+    padding: "15px 16px",
+    border: "1px solid #e2e8f0",
     borderRadius: 12,
-    background: "#ffffff",
+    background: "#f8fafc",
   },
   infoLabel: {
     marginBottom: 8,
@@ -554,11 +626,11 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 13,
   },
   scopeCard: {
-    marginTop: 18,
-    padding: 16,
-    border: "1px solid #e5e7eb",
-    borderRadius: 12,
-    background: "#ffffff",
+    marginTop: 22,
+    padding: "18px 20px",
+    border: "1px solid #dbeafe",
+    borderRadius: 14,
+    background: "#f8fbff",
   },
   sectionTitle: {
     marginBottom: 8,
@@ -574,8 +646,10 @@ const styles: Record<string, React.CSSProperties> = {
   },
   tableWrapper: {
     width: "100%",
-    marginTop: 20,
+    marginTop: 24,
     overflowX: "auto",
+    border: "1px solid #e2e8f0",
+    borderRadius: 14,
   },
   table: {
     width: "100%",
@@ -653,8 +727,13 @@ const styles: Record<string, React.CSSProperties> = {
   },
   totals: {
     width: "100%",
-    maxWidth: 340,
-    margin: "20px 0 0 auto",
+    maxWidth: 360,
+    margin: "22px 0 0 auto",
+    padding: "16px 18px",
+    border: "1px solid #dbeafe",
+    borderRadius: 14,
+    background: "#f8fbff",
+    boxSizing: "border-box",
   },
   totalRow: {
     display: "flex",
@@ -668,11 +747,11 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     justifyContent: "space-between",
     gap: 18,
-    marginTop: 4,
-    paddingTop: 12,
-    borderTop: "2px solid #111827",
-    color: "#111827",
-    fontSize: 18,
+    marginTop: 6,
+    paddingTop: 14,
+    borderTop: "1px solid #93c5fd",
+    color: "#0f172a",
+    fontSize: 20,
     fontWeight: 900,
   },
   notesCard: {
@@ -683,12 +762,24 @@ const styles: Record<string, React.CSSProperties> = {
     background: "#f9fafb",
   },
   footer: {
-    marginTop: 26,
-    paddingTop: 14,
-    borderTop: "1px solid #e5e7eb",
-    color: "#667085",
+    display: "flex",
+    justifyContent: "space-between",
+    gap: 18,
+    marginTop: 28,
+    paddingTop: 16,
+    borderTop: "1px solid #e2e8f0",
+    color: "#64748b",
     fontSize: 11,
     lineHeight: 1.5,
+  },
+  footerSecurity: {
+    flex: "0 0 auto",
+    color: "#475569",
+    fontWeight: 700,
+    textAlign: "right",
+  },
+  responseSection: {
+    marginTop: 20,
   },
   messageCard: {
     width: "100%",
