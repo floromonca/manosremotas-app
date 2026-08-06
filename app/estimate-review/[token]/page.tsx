@@ -5,6 +5,7 @@ import {
   type CompletedEstimateReview,
 } from "../../../lib/estimates/getEstimateReview";
 import { EstimateResponseForm } from "./EstimateResponseForm";
+import pageStyles from "./EstimateReviewPage.module.css";
 
 export const dynamic = "force-dynamic";
 
@@ -160,8 +161,14 @@ function EstimateDocument({
           </section>
         )}
 
-        <section style={styles.document}>
-          <div style={styles.documentHeader}>
+        <section
+          className={pageStyles.document}
+          style={styles.document}
+        >
+          <div
+            className={pageStyles.documentHeader}
+            style={styles.documentHeader}
+          >
             <div>
               <div style={styles.providerName}>
                 {companyName}
@@ -181,15 +188,26 @@ function EstimateDocument({
               </div>
             </div>
 
-            <div style={styles.documentIdentity}>
-              <div style={styles.estimateWord}>Estimate</div>
+            <div
+              className={pageStyles.documentIdentity}
+              style={styles.documentIdentity}
+            >
+              <div
+                className={pageStyles.estimateWord}
+                style={styles.estimateWord}
+              >
+                Estimate
+              </div>
               <div style={styles.estimateNumber}>
                 {estimate.estimate_number || "Estimate"}
               </div>
             </div>
           </div>
 
-          <div style={styles.infoGrid}>
+          <div
+            className={pageStyles.infoGrid}
+            style={styles.infoGrid}
+          >
             <section style={styles.infoCard}>
               <div style={styles.infoLabel}>Prepared for</div>
               <div style={styles.infoValue}>
@@ -252,8 +270,14 @@ function EstimateDocument({
             </section>
           )}
 
-          <div style={styles.tableWrapper}>
-            <table style={styles.table}>
+          <div
+            className={pageStyles.tableWrapper}
+            style={styles.tableWrapper}
+          >
+            <table
+              className={pageStyles.table}
+              style={styles.table}
+            >
               <thead>
                 <tr>
                   <th style={styles.thDescription}>Description</th>
@@ -274,7 +298,11 @@ function EstimateDocument({
                         `${item.item_order}-${index}`
                       }
                     >
-                      <td style={styles.tdDescription}>
+                      <td
+                        className={pageStyles.descriptionCell}
+                        data-label="Description"
+                        style={styles.tdDescription}
+                      >
                         <strong>
                           {item.description || "Estimate item"}
                         </strong>
@@ -284,19 +312,34 @@ function EstimateDocument({
                           </div>
                         )}
                       </td>
-                      <td style={styles.tdNumber}>
+                      <td
+                        data-label="Quantity"
+                        style={styles.tdNumber}
+                      >
                         {Number(item.quantity ?? 0)}
                       </td>
-                      <td style={styles.td}>
+                      <td
+                        data-label="Unit"
+                        style={styles.td}
+                      >
                         {item.unit || "each"}
                       </td>
-                      <td style={styles.tdNumber}>
+                      <td
+                        data-label="Unit price"
+                        style={styles.tdNumber}
+                      >
                         {formatMoney(item.unit_price, currency)}
                       </td>
-                      <td style={styles.tdNumber}>
+                      <td
+                        data-label="Tax"
+                        style={styles.tdNumber}
+                      >
                         {Number(item.tax_rate ?? 0)}%
                       </td>
-                      <td style={styles.tdNumber}>
+                      <td
+                        data-label="Total"
+                        style={styles.tdNumber}
+                      >
                         {formatMoney(item.total_amount, currency)}
                       </td>
                     </tr>
@@ -312,7 +355,10 @@ function EstimateDocument({
             </table>
           </div>
 
-          <div style={styles.totals}>
+          <div
+            className={pageStyles.totals}
+            style={styles.totals}
+          >
             <div style={styles.totalRow}>
               <span>Subtotal</span>
               <strong>
@@ -343,12 +389,18 @@ function EstimateDocument({
             </section>
           )}
 
-          <footer style={styles.footer}>
+          <footer
+            className={pageStyles.footer}
+            style={styles.footer}
+          >
             <div>
               This secure page displays the exact Estimate revision
               issued by {companyName}.
             </div>
-            <div style={styles.footerSecurity}>
+            <div
+              className={pageStyles.footerSecurity}
+              style={styles.footerSecurity}
+            >
               Secure customer review · Revision {review.revisionNumber}
             </div>
           </footer>

@@ -122,9 +122,16 @@ export function EstimateResponseForm({
         );
       }
 
-      setSuccessMessage(
-        result.message || "Your response has been recorded.",
-      );
+      const recordedAction = result.action || action;
+
+      const fallbackMessage =
+        recordedAction === "approved"
+          ? "Thank you. The Estimate has been approved."
+          : recordedAction === "changes_requested"
+            ? "Your requested changes were sent to the provider."
+            : "Thank you. The Estimate has been declined.";
+
+      setSuccessMessage(result.message || fallbackMessage);
     } catch (error) {
       setErrorMessage(
         error instanceof Error

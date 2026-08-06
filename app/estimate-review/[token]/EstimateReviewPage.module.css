@@ -1,0 +1,113 @@
+.documentHeader,
+.infoGrid,
+.tableWrapper,
+.table,
+.footer {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .document {
+    padding: 26px 20px 22px !important;
+    border-radius: 18px !important;
+  }
+
+  .documentHeader {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 20px !important;
+    padding-bottom: 22px !important;
+  }
+
+  .documentIdentity {
+    text-align: left !important;
+  }
+
+  .estimateWord {
+    font-size: 28px !important;
+  }
+
+  .infoGrid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .tableWrapper {
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  .table {
+    display: block !important;
+    min-width: 0 !important;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tbody {
+    display: grid;
+    gap: 12px;
+  }
+
+  .table tr {
+    display: grid;
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #ffffff;
+  }
+
+  .table td {
+    display: grid;
+    grid-template-columns: minmax(88px, 0.8fr) minmax(0, 1.2fr);
+    gap: 14px;
+    align-items: start;
+    padding: 10px 12px !important;
+    border-bottom: 1px solid #e5e7eb !important;
+    text-align: right !important;
+    white-space: normal !important;
+  }
+
+  .table td:last-child {
+    border-bottom: 0 !important;
+  }
+
+  .table td::before {
+    content: attr(data-label);
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    text-align: left;
+    text-transform: uppercase;
+  }
+
+  .table .descriptionCell {
+    display: block;
+    padding: 14px 12px !important;
+    text-align: left !important;
+  }
+
+  .table .descriptionCell::before {
+    display: block;
+    margin-bottom: 7px;
+  }
+
+  .totals {
+    max-width: none !important;
+    margin-left: 0 !important;
+  }
+
+  .footer {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  .footerSecurity {
+    text-align: left !important;
+  }
+}
