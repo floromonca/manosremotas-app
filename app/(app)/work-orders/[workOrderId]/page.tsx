@@ -79,6 +79,11 @@ type CommercialEstimateOrigin = {
     estimate_number: string;
 };
 
+type CommercialCustomerRequestOrigin = {
+    customer_request_id: string;
+    request_title: string;
+};
+
 type WorkOrderCheckIn = {
     check_in_id: string;
     check_in_at: string;
@@ -179,6 +184,8 @@ export default function WorkOrderDetailPage() {
     const [hasCommercialOrigin, setHasCommercialOrigin] = useState(false);
     const [commercialEstimateOrigin, setCommercialEstimateOrigin] =
         useState<CommercialEstimateOrigin | null>(null);
+    const [commercialCustomerRequestOrigin, setCommercialCustomerRequestOrigin] =
+        useState<CommercialCustomerRequestOrigin | null>(null);
     const [hasActivePartnerAssignment, setHasActivePartnerAssignment] = useState(false);
     const [checkIns, setCheckIns] = useState<WorkOrderCheckIn[]>([]);
     const {
@@ -257,6 +264,7 @@ export default function WorkOrderDetailPage() {
             if (!workOrderId) {
                 setHasCommercialOrigin(false);
                 setCommercialEstimateOrigin(null);
+                setCommercialCustomerRequestOrigin(null);
                 return;
             }
 
@@ -268,7 +276,7 @@ export default function WorkOrderDetailPage() {
                     .limit(1),
                 supabase
                     .from("customer_requests")
-                    .select("customer_request_id")
+                    .select("customer_request_id, request_title")
                     .eq("converted_work_order_id", workOrderId)
                     .limit(1),
             ]);
@@ -293,11 +301,15 @@ export default function WorkOrderDetailPage() {
                 (estimateResult.data?.[0] ||
                     null) as CommercialEstimateOrigin | null;
 
+            const customerRequestOrigin =
+                (customerRequestResult.data?.[0] ||
+                    null) as CommercialCustomerRequestOrigin | null;
+
             const comesFromEstimate = estimateOrigin !== null;
-            const comesFromCustomerRequest =
-                (customerRequestResult.data?.length ?? 0) > 0;
+            const comesFromCustomerRequest = customerRequestOrigin !== null;
 
             setCommercialEstimateOrigin(estimateOrigin);
+            setCommercialCustomerRequestOrigin(customerRequestOrigin);
             setHasCommercialOrigin(
                 comesFromEstimate || comesFromCustomerRequest,
             );
@@ -1286,7 +1298,7 @@ export default function WorkOrderDetailPage() {
                     onToggleForm={() => setShowForm((s) => !s)}
                 />
 
-                {commercialEstimateOrigin ? (
+                {commercialEstimateOrigin || commercialCustomerRequestOrigin ? (
                     <section
                         style={{
                             marginTop: 12,
@@ -1321,20 +1333,32 @@ export default function WorkOrderDetailPage() {
                                     fontWeight: 850,
                                 }}
                             >
-                                Created from Estimate{" "}
-                                {commercialEstimateOrigin.estimate_number}
+                                {commercialEstimateOrigin
+                                    ? `Created from Estimate ${commercialEstimateOrigin.estimate_number}`
+                                    : `Created directly from Customer Request: ${commercialCustomerRequestOrigin?.request_title}`}
                             </div>
                         </div>
 
                         <button
                             type="button"
-                            onClick={() =>
-                                router.push(
-                                    `/estimates/${encodeURIComponent(
-                                        commercialEstimateOrigin.estimate_id,
-                                    )}`,
-                                )
-                            }
+                            onClick={() => {
+                                if (commercialEstimateOrigin) {
+                                    router.push(
+                                        `/estimates/${encodeURIComponent(
+                                            commercialEstimateOrigin.estimate_id,
+                                        )}`,
+                                    );
+                                    return;
+                                }
+
+                                if (commercialCustomerRequestOrigin) {
+                                    router.push(
+                                        `/customer-requests/${encodeURIComponent(
+                                            commercialCustomerRequestOrigin.customer_request_id,
+                                        )}`,
+                                    );
+                                }
+                            }}
                             style={{
                                 border: "1px solid #93c5fd",
                                 borderRadius: MR_THEME.radius.control,
@@ -1345,7 +1369,9 @@ export default function WorkOrderDetailPage() {
                                 cursor: "pointer",
                             }}
                         >
-                            Open Estimate
+                            {commercialEstimateOrigin
+                                ? "Open Estimate"
+                                : "Open Customer Request"}
                         </button>
                     </section>
                 ) : null}
