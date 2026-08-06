@@ -32,6 +32,10 @@ type InviteRow = {
     accepted_at: string | null;
 };
 
+const PLATFORM_SUPER_ADMIN_USER_IDS = new Set([
+    "6094ede9-f4a6-4e85-a1c2-886c9d89aff6",
+]);
+
 function getMemberDisplayName(member: MemberRow) {
     const fullName = member.full_name;
 
@@ -96,15 +100,17 @@ export default function TeamPage() {
 
             const membersOnly = (memRows ?? []) as MemberRow[];
 
-            // ocultar superadmin logueado del roster del cliente
-            const filteredMembers = membersOnly.filter(
-                (m) => m.user_id !== user?.id
+            // Platform superadmins can enter companies without being visible
+            // as customer team members or consuming company roster counts.
+            const customerTeamMembers = membersOnly.filter(
+                (member) =>
+                    !PLATFORM_SUPER_ADMIN_USER_IDS.has(member.user_id)
             );
 
-            setMembers(filteredMembers);
+            setMembers(customerTeamMembers);
 
             const stats = await Promise.all(
-                membersOnly.map(async (member) => {
+                customerTeamMembers.map(async (member) => {
                     try {
                         const [openShiftRes, todaySummary, weekSummary] = await Promise.all([
                             getOpenShiftForUser(companyId, member.user_id),
