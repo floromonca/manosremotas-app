@@ -238,6 +238,24 @@ export async function updateCustomerRequestStatus(
     .single();
 }
 
+export type CustomerRequestWorkOrderConversionResult = {
+  ok: boolean;
+  already_converted: boolean;
+  customer_request_id: string;
+  work_order_id: string;
+  work_order_number: string | null;
+  status: string;
+  converted_at: string | null;
+};
+
+export async function convertCustomerRequestToWorkOrder(
+  customerRequestId: string,
+) {
+  return await supabase.rpc("convert_customer_request_to_work_order", {
+    p_customer_request_id: customerRequestId,
+  });
+}
+
 export async function updateCustomerRequestWorkOrderLink(
   customerRequestId: string,
   workOrderId: string,
@@ -260,5 +278,6 @@ export const __debug_exports = {
   fetchCustomerRequestById,
   insertCustomerRequest,
   updateCustomerRequestStatus,
+  convertCustomerRequestToWorkOrder,
   updateCustomerRequestWorkOrderLink,
 };

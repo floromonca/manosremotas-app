@@ -8,13 +8,13 @@ import { useAuthState } from "../../../../hooks/useAuthState";
 import { MR_THEME } from "../../../../lib/theme";
 import { supabase } from "../../../../lib/supabaseClient";
 import {
+  convertCustomerRequestToWorkOrder,
   fetchCustomerRequestById,
   updateCustomerRequestStatus,
-  updateCustomerRequestWorkOrderLink,
   type CustomerRequestRow,
+  type CustomerRequestWorkOrderConversionResult,
   type CustomerRequestStatus,
 } from "../../../../lib/supabase/customerRequests";
-import { insertWorkOrder } from "../../../../lib/supabase/workOrders";
 import { insertEstimate } from "../../../../lib/supabase/estimates";
 
 const CUSTOMER_REQUEST_ACCESS_ROLES = ["owner", "admin", "office_staff", "viewer"];
@@ -217,7 +217,11 @@ export default function CustomerRequestDetailPage() {
     if (!request) return;
 
     if (request.converted_work_order_id) {
-      router.push(`/work-orders/${encodeURIComponent(request.converted_work_order_id)}`);
+      router.push(
+        `/work-orders/${encodeURIComponent(
+          request.converted_work_order_id,
+        )}`,
+      );
       return;
     }
 
@@ -229,54 +233,51 @@ export default function CustomerRequestDetailPage() {
     setCreatingWorkOrder(true);
 
     try {
-      const customerName =
-        request.customers?.name ||
-        request.customer_contact_name ||
-        null;
-
-      const serviceAddress =
-        request.locations?.address ||
-        request.service_address ||
-        null;
-
-      const { data: createdWorkOrder, error: createError } = await insertWorkOrder({
-        company_id: request.company_id || companyId,
-        customer_id: request.customer_id || null,
-        location_id: request.location_id || null,
-        customer_name: customerName,
-        customer_phone: request.customers?.phone || request.customer_contact_phone || null,
-        customer_email: request.customers?.email || request.customer_contact_email || null,
-        service_address: serviceAddress,
-        job_type: request.request_title,
-        description: request.request_description || request.request_title,
-        priority: request.priority || "medium",
-        scheduled_for: request.requested_for || null,
-        status: "new",
-      });
-
-      if (createError) throw createError;
-
-      const workOrderId = createdWorkOrder?.work_order_id;
-
-      if (!workOrderId) {
-        throw new Error("Work Order was created but no ID was returned.");
-      }
-
-      setConvertedWorkOrderNumber(createdWorkOrder?.work_order_number ?? null);
-
-      const { data: updatedRequest, error: linkError } =
-        await updateCustomerRequestWorkOrderLink(
+      const { data, error } =
+        await convertCustomerRequestToWorkOrder(
           request.customer_request_id,
-          workOrderId,
         );
 
-      if (linkError) throw linkError;
+      if (error) throw error;
 
-      setRequest(updatedRequest as unknown as CustomerRequestRow);
-      router.push(`/work-orders/${encodeURIComponent(workOrderId)}`);
+      const result =
+        data as CustomerRequestWorkOrderConversionResult | null;
+
+      if (!result?.work_order_id) {
+        throw new Error(
+          "Customer Request was converted but no Work Order ID was returned.",
+        );
+      }
+
+      setConvertedWorkOrderNumber(
+        result.work_order_number ?? null,
+      );
+
+      setRequest((current) =>
+        current
+          ? {
+              ...current,
+              status: "converted_to_work_order",
+              converted_work_order_id: result.work_order_id,
+              converted_at: result.converted_at,
+            }
+          : current,
+      );
+
+      router.push(
+        `/work-orders/${encodeURIComponent(
+          result.work_order_id,
+        )}`,
+      );
     } catch (error: any) {
-      console.error("Error creating Work Order from customer request:", error);
-      alert(error.message || "Error creating Work Order from customer request");
+      console.error(
+        "Error creating Work Order from customer request:",
+        error,
+      );
+      alert(
+        error.message ||
+          "Error creating Work Order from customer request",
+      );
     } finally {
       setCreatingWorkOrder(false);
     }
