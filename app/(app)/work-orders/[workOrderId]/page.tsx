@@ -74,6 +74,11 @@ type WorkOrderItem = {
     uom: string | null;
 };
 
+type CommercialEstimateOrigin = {
+    estimate_id: string;
+    estimate_number: string;
+};
+
 type WorkOrderCheckIn = {
     check_in_id: string;
     check_in_at: string;
@@ -172,6 +177,8 @@ export default function WorkOrderDetailPage() {
     const [wo, setWo] = useState<WorkOrder | null>(null);
     const [isChildWorkOrder, setIsChildWorkOrder] = useState(false);
     const [hasCommercialOrigin, setHasCommercialOrigin] = useState(false);
+    const [commercialEstimateOrigin, setCommercialEstimateOrigin] =
+        useState<CommercialEstimateOrigin | null>(null);
     const [hasActivePartnerAssignment, setHasActivePartnerAssignment] = useState(false);
     const [checkIns, setCheckIns] = useState<WorkOrderCheckIn[]>([]);
     const {
@@ -249,13 +256,14 @@ export default function WorkOrderDetailPage() {
         async function loadCommercialOrigin() {
             if (!workOrderId) {
                 setHasCommercialOrigin(false);
+                setCommercialEstimateOrigin(null);
                 return;
             }
 
             const [estimateResult, customerRequestResult] = await Promise.all([
                 supabase
                     .from("estimates")
-                    .select("estimate_id")
+                    .select("estimate_id, estimate_number")
                     .eq("converted_work_order_id", workOrderId)
                     .limit(1),
                 supabase
@@ -281,10 +289,15 @@ export default function WorkOrderDetailPage() {
                 );
             }
 
-            const comesFromEstimate = (estimateResult.data?.length ?? 0) > 0;
+            const estimateOrigin =
+                (estimateResult.data?.[0] ||
+                    null) as CommercialEstimateOrigin | null;
+
+            const comesFromEstimate = estimateOrigin !== null;
             const comesFromCustomerRequest =
                 (customerRequestResult.data?.length ?? 0) > 0;
 
+            setCommercialEstimateOrigin(estimateOrigin);
             setHasCommercialOrigin(
                 comesFromEstimate || comesFromCustomerRequest,
             );
@@ -1272,6 +1285,70 @@ export default function WorkOrderDetailPage() {
                     showForm={showForm}
                     onToggleForm={() => setShowForm((s) => !s)}
                 />
+
+                {commercialEstimateOrigin ? (
+                    <section
+                        style={{
+                            marginTop: 12,
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: 12,
+                            flexWrap: "wrap",
+                            padding: "12px 14px",
+                            border: "1px solid #bfdbfe",
+                            borderRadius: MR_THEME.radius.card,
+                            background: "#eff6ff",
+                        }}
+                    >
+                        <div>
+                            <div
+                                style={{
+                                    color: "#1d4ed8",
+                                    fontSize: 11,
+                                    fontWeight: 900,
+                                    letterSpacing: 0.7,
+                                    textTransform: "uppercase",
+                                }}
+                            >
+                                Commercial origin
+                            </div>
+
+                            <div
+                                style={{
+                                    marginTop: 3,
+                                    color: MR_THEME.colors.textPrimary,
+                                    fontWeight: 850,
+                                }}
+                            >
+                                Created from Estimate{" "}
+                                {commercialEstimateOrigin.estimate_number}
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() =>
+                                router.push(
+                                    `/estimates/${encodeURIComponent(
+                                        commercialEstimateOrigin.estimate_id,
+                                    )}`,
+                                )
+                            }
+                            style={{
+                                border: "1px solid #93c5fd",
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBg,
+                                color: "#1d4ed8",
+                                fontWeight: 900,
+                                padding: "8px 12px",
+                                cursor: "pointer",
+                            }}
+                        >
+                            Open Estimate
+                        </button>
+                    </section>
+                ) : null}
 
                 {loading ? <div style={{ marginTop: 10 }}>Loading...</div> : null}
 
