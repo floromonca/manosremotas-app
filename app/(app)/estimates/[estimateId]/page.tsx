@@ -1208,21 +1208,58 @@ export default function EstimateDetailPage() {
             )}
 
             {canApproveOrReject && (
-              <textarea
-                value={rejectionReason}
-                onChange={(event) => setRejectionReason(event.target.value)}
-                placeholder="Rejection reason, required only when rejecting."
-                rows={3}
-                disabled={!canUpdateEstimates}
+              <div
                 style={{
+                  display: "grid",
+                  gap: 10,
+                  padding: 12,
                   border: `1px solid ${MR_THEME.colors.border}`,
                   borderRadius: MR_THEME.radius.control,
-                  padding: "10px 12px",
-                  background: MR_THEME.colors.cardBg,
-                  color: MR_THEME.colors.textPrimary,
-                  resize: "vertical",
+                  background: MR_THEME.colors.cardBgSoft,
                 }}
-              />
+              >
+                <div>
+                  <div
+                    style={{
+                      color: MR_THEME.colors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: 900,
+                    }}
+                  >
+                    Administrative response
+                  </div>
+
+                  <div
+                    style={{
+                      marginTop: 4,
+                      color: MR_THEME.colors.textSecondary,
+                      fontSize: 12,
+                      lineHeight: "18px",
+                    }}
+                  >
+                    Use these actions only when the customer responded outside
+                    the secure review portal, such as by phone or direct email.
+                  </div>
+                </div>
+
+                <textarea
+                  value={rejectionReason}
+                  onChange={(event) =>
+                    setRejectionReason(event.target.value)
+                  }
+                  placeholder="Reason required only when recording a rejection."
+                  rows={3}
+                  disabled={!canUpdateEstimates}
+                  style={{
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderRadius: MR_THEME.radius.control,
+                    padding: "10px 12px",
+                    background: MR_THEME.colors.cardBg,
+                    color: MR_THEME.colors.textPrimary,
+                    resize: "vertical",
+                  }}
+                />
+              </div>
             )}
 
             <div style={{ display: "grid", gap: 8 }}>
@@ -1332,17 +1369,19 @@ export default function EstimateDetailPage() {
                     onClick={() => void handleStatusUpdate("approved")}
                     disabled={!canUpdateEstimates || !canApproveOrReject || savingStatus !== null}
                     style={{
-                      border: "none",
                       borderRadius: MR_THEME.radius.control,
-                      background: MR_THEME.colors.success,
-                      color: "white",
+                      background: MR_THEME.colors.cardBg,
+                      color: MR_THEME.colors.success,
+                      border: `1px solid ${MR_THEME.colors.success}`,
                       fontWeight: 900,
                       padding: "10px 14px",
                       cursor: !canUpdateEstimates || !canApproveOrReject || savingStatus ? "not-allowed" : "pointer",
                       opacity: !canUpdateEstimates || !canApproveOrReject || savingStatus ? 0.7 : 1,
                     }}
                   >
-                    {savingStatus === "approved" ? "Approving..." : "Approve Estimate"}
+                    {savingStatus === "approved"
+                      ? "Recording approval..."
+                      : "Record Approval"}
                   </button>
 
                   <button
@@ -1350,17 +1389,19 @@ export default function EstimateDetailPage() {
                     onClick={() => void handleStatusUpdate("rejected")}
                     disabled={!canUpdateEstimates || !canApproveOrReject || savingStatus !== null}
                     style={{
-                      border: "none",
                       borderRadius: MR_THEME.radius.control,
-                      background: MR_THEME.colors.danger,
-                      color: "white",
+                      background: MR_THEME.colors.cardBg,
+                      color: MR_THEME.colors.danger,
+                      border: `1px solid ${MR_THEME.colors.danger}`,
                       fontWeight: 900,
                       padding: "10px 14px",
                       cursor: !canUpdateEstimates || !canApproveOrReject || savingStatus ? "not-allowed" : "pointer",
                       opacity: !canUpdateEstimates || !canApproveOrReject || savingStatus ? 0.7 : 1,
                     }}
                   >
-                    {savingStatus === "rejected" ? "Rejecting..." : "Reject Estimate"}
+                    {savingStatus === "rejected"
+                      ? "Recording rejection..."
+                      : "Record Rejection"}
                   </button>
                     </>
                   )}
