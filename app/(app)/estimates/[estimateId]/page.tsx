@@ -137,6 +137,7 @@ export default function EstimateDetailPage() {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [creatingWorkOrder, setCreatingWorkOrder] = useState(false);
   const [isCompactDesktop, setIsCompactDesktop] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
 
   const [newItemDescription, setNewItemDescription] = useState("");
   const [newItemQuantity, setNewItemQuantity] = useState("1");
@@ -149,6 +150,8 @@ export default function EstimateDetailPage() {
   const [catalogItems, setCatalogItems] = useState<ServiceCatalogItem[]>([]);
   const [showCatalogSuggestions, setShowCatalogSuggestions] = useState(false);
   const catalogWrapperRef = useRef<HTMLDivElement | null>(null);
+  const itemFormRef = useRef<HTMLElement | null>(null);
+  const itemDescriptionInputRef = useRef<HTMLInputElement | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
 
   const canAccessEstimates = useMemo(() => {
@@ -264,6 +267,7 @@ export default function EstimateDetailPage() {
   useEffect(() => {
     const checkViewport = () => {
       setIsCompactDesktop(window.innerWidth >= 900);
+      setIsMobile(window.innerWidth < 768);
     };
 
     checkViewport();
@@ -506,9 +510,15 @@ export default function EstimateDetailPage() {
     setNewItemNotes(item.notes || "");
     setShowCatalogSuggestions(false);
 
-    window.scrollTo({
-      top: document.body.scrollHeight,
-      behavior: "smooth",
+    window.requestAnimationFrame(() => {
+      itemFormRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+
+      window.setTimeout(() => {
+        itemDescriptionInputRef.current?.focus();
+      }, 350);
     });
   }
 
@@ -1424,7 +1434,9 @@ export default function EstimateDetailPage() {
 
         {canEditItems ? (
         <section
+          ref={itemFormRef}
           style={{
+            scrollMarginTop: 88,
             background: MR_THEME.colors.cardBg,
             border: `1px solid ${MR_THEME.colors.border}`,
             borderRadius: MR_THEME.radius.card,
@@ -1485,6 +1497,7 @@ export default function EstimateDetailPage() {
                   Description
                 </span>
                 <input
+                  ref={itemDescriptionInputRef}
                   value={newItemDescription}
                   onChange={(event) => {
                     setNewItemDescription(event.target.value);
@@ -1799,6 +1812,174 @@ export default function EstimateDetailPage() {
             >
               No items yet.
             </div>
+          ) : isMobile ? (
+            <div
+              style={{
+                display: "grid",
+                gap: 12,
+                padding: 16,
+              }}
+            >
+              {estimateItems.map((item) => (
+                <article
+                  key={item.estimate_item_id}
+                  style={{
+                    display: "grid",
+                    gap: 12,
+                    padding: 14,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderRadius: MR_THEME.radius.card,
+                    background: MR_THEME.colors.cardBg,
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: 900,
+                        lineHeight: "21px",
+                      }}
+                    >
+                      {item.description}
+                      {item.unit ? (
+                        <span
+                          style={{
+                            color: MR_THEME.colors.textMuted,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {" "}({item.unit})
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {item.notes ? (
+                      <div
+                        style={{
+                          marginTop: 5,
+                          color: MR_THEME.colors.textMuted,
+                          fontSize: 12,
+                          lineHeight: "18px",
+                          whiteSpace: "pre-wrap",
+                        }}
+                      >
+                        {item.notes}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: 8,
+                    }}
+                  >
+                    {[
+                      ["Quantity", String(item.quantity)],
+                      ["Unit price", formatMoney(item.unit_price)],
+                      ["Tax", formatMoney(item.tax_amount)],
+                      ["Total", formatMoney(item.total_amount)],
+                    ].map(([label, value]) => (
+                      <div
+                        key={label}
+                        style={{
+                          padding: "9px 10px",
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          borderRadius: MR_THEME.radius.control,
+                          background: MR_THEME.colors.cardBgSoft,
+                        }}
+                      >
+                        <div
+                          style={{
+                            color: MR_THEME.colors.textMuted,
+                            fontSize: 10,
+                            fontWeight: 900,
+                            letterSpacing: 0.6,
+                            textTransform: "uppercase",
+                          }}
+                        >
+                          {label}
+                        </div>
+
+                        <div
+                          style={{
+                            marginTop: 3,
+                            color:
+                              label === "Total"
+                                ? MR_THEME.colors.primary
+                                : MR_THEME.colors.textPrimary,
+                            fontSize: label === "Total" ? 15 : 13,
+                            fontWeight: 900,
+                          }}
+                        >
+                          {value}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {canEditItems ? (
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: 8,
+                        paddingTop: 10,
+                        borderTop: `1px solid ${MR_THEME.colors.border}`,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditItem(item)}
+                        disabled={savingItem || deletingItemId !== null}
+                        style={{
+                          minHeight: 42,
+                          border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                          borderRadius: MR_THEME.radius.control,
+                          background: MR_THEME.colors.cardBg,
+                          padding: "9px 10px",
+                          color: MR_THEME.colors.primary,
+                          fontSize: 13,
+                          fontWeight: 850,
+                          cursor:
+                            savingItem || deletingItemId !== null
+                              ? "not-allowed"
+                              : "pointer",
+                        }}
+                      >
+                        Edit item
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteItem(item)}
+                        disabled={savingItem || deletingItemId !== null}
+                        style={{
+                          minHeight: 42,
+                          border: "1px solid rgba(220, 38, 38, 0.28)",
+                          borderRadius: MR_THEME.radius.control,
+                          background: "rgba(220, 38, 38, 0.06)",
+                          padding: "9px 10px",
+                          color: MR_THEME.colors.danger,
+                          fontSize: 13,
+                          fontWeight: 850,
+                          cursor:
+                            savingItem || deletingItemId !== null
+                              ? "not-allowed"
+                              : "pointer",
+                        }}
+                      >
+                        {deletingItemId === item.estimate_item_id
+                          ? "Deleting..."
+                          : "Delete item"}
+                      </button>
+                    </div>
+                  ) : null}
+                </article>
+              ))}
+            </div>
           ) : (
             <div style={{ overflowX: "auto" }}>
               <table
@@ -1912,7 +2093,7 @@ export default function EstimateDetailPage() {
                                     : "pointer",
                               }}
                             >
-                              Edit
+                              Edit item
                             </button>
 
                             <button
@@ -1940,7 +2121,7 @@ export default function EstimateDetailPage() {
                             >
                               {deletingItemId === item.estimate_item_id
                                 ? "Deleting..."
-                                : "Delete"}
+                                : "Delete item"}
                             </button>
                           </div>
                         </td>
