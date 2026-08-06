@@ -75,7 +75,7 @@ export default function WorkOrdersList({
     AuditPanel,
 }: Props) {
     return (
-        <div style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "grid", gap: 10 }}>
             {rows.map((wo) => (
                 <WorkOrderCard
                     key={wo.work_order_id}

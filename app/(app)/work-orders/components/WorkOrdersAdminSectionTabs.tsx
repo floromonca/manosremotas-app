@@ -41,7 +41,7 @@ export default function WorkOrdersAdminSectionTabs({
             },
             {
                 key: "ready_to_invoice",
-                label: "Ready to Invoice",
+                label: "Billing",
                 count: counts.readyToInvoice,
             },
             {

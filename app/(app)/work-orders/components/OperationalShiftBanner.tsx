@@ -82,7 +82,7 @@ export default function OperationalShiftBanner({
                             boxShadow: MR_THEME.shadows.cardSoft,
                         }}
                     >
-                        Go to check-in →
+                        Go to start shift →
                     </button>
                 ) : null}
             </div>

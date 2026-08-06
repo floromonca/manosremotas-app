@@ -15,6 +15,12 @@ export const INVOICE_MANAGER_ROLES: CompanyRole[] = [
 
 export const COMPANY_ADMIN_ROLES: CompanyRole[] = ["owner", "admin"];
 
+export const ESTIMATE_MANAGER_ROLES: CompanyRole[] = [
+  "owner",
+  "admin",
+  "office_staff",
+];
+
 export function roleIn(
   role: string | null | undefined,
   allowedRoles: readonly string[]
@@ -24,6 +30,10 @@ export function roleIn(
 
 export function canManageInvoices(role: string | null | undefined) {
   return roleIn(role, INVOICE_MANAGER_ROLES);
+}
+
+export function canManageEstimates(role: string | null | undefined) {
+  return roleIn(role, ESTIMATE_MANAGER_ROLES);
 }
 
 export function canAdminCompany(role: string | null | undefined) {

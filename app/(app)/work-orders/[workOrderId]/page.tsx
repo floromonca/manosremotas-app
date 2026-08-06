@@ -22,6 +22,8 @@ import {
     canChangeWorkOrderStatus,
 } from "../../../../lib/work-orders/policies";
 import WorkOrderDetailHeader from "../components/WorkOrderDetailHeader";
+import WorkOrderPartnerAssignmentCard from "../components/WorkOrderPartnerAssignmentCard";
+import WorkOrderChildWorkOrderCard from "../components/WorkOrderChildWorkOrderCard";
 import WorkOrderPhotosSection from "../components/WorkOrderPhotosSection";
 import WorkOrderSiteReportSection from "../components/WorkOrderSiteReportSection";
 import PhotoPreviewModal from "../components/PhotoPreviewModal";
@@ -70,6 +72,16 @@ type WorkOrderItem = {
     pricing_status?: string | null;
     tech_note?: string | null;
     uom: string | null;
+};
+
+type CommercialEstimateOrigin = {
+    estimate_id: string;
+    estimate_number: string;
+};
+
+type CommercialCustomerRequestOrigin = {
+    customer_request_id: string;
+    request_title: string;
 };
 
 type WorkOrderCheckIn = {
@@ -168,6 +180,13 @@ export default function WorkOrderDetailPage() {
         isAdmin &&
         hasPlanFeature(companyPlan, "work_report");
     const [wo, setWo] = useState<WorkOrder | null>(null);
+    const [isChildWorkOrder, setIsChildWorkOrder] = useState(false);
+    const [hasCommercialOrigin, setHasCommercialOrigin] = useState(false);
+    const [commercialEstimateOrigin, setCommercialEstimateOrigin] =
+        useState<CommercialEstimateOrigin | null>(null);
+    const [commercialCustomerRequestOrigin, setCommercialCustomerRequestOrigin] =
+        useState<CommercialCustomerRequestOrigin | null>(null);
+    const [hasActivePartnerAssignment, setHasActivePartnerAssignment] = useState(false);
     const [checkIns, setCheckIns] = useState<WorkOrderCheckIn[]>([]);
     const {
         photos,
@@ -237,6 +256,71 @@ export default function WorkOrderDetailPage() {
     useEffect(() => {
         woRef.current = wo;
     }, [wo]);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadCommercialOrigin() {
+            if (!workOrderId) {
+                setHasCommercialOrigin(false);
+                setCommercialEstimateOrigin(null);
+                setCommercialCustomerRequestOrigin(null);
+                return;
+            }
+
+            const [estimateResult, customerRequestResult] = await Promise.all([
+                supabase
+                    .from("estimates")
+                    .select("estimate_id, estimate_number")
+                    .eq("converted_work_order_id", workOrderId)
+                    .limit(1),
+                supabase
+                    .from("customer_requests")
+                    .select("customer_request_id, request_title")
+                    .eq("converted_work_order_id", workOrderId)
+                    .limit(1),
+            ]);
+
+            if (cancelled) return;
+
+            if (estimateResult.error) {
+                console.log(
+                    "Error checking Work Order estimate origin:",
+                    estimateResult.error,
+                );
+            }
+
+            if (customerRequestResult.error) {
+                console.log(
+                    "Error checking Work Order customer request origin:",
+                    customerRequestResult.error,
+                );
+            }
+
+            const estimateOrigin =
+                (estimateResult.data?.[0] ||
+                    null) as CommercialEstimateOrigin | null;
+
+            const customerRequestOrigin =
+                (customerRequestResult.data?.[0] ||
+                    null) as CommercialCustomerRequestOrigin | null;
+
+            const comesFromEstimate = estimateOrigin !== null;
+            const comesFromCustomerRequest = customerRequestOrigin !== null;
+
+            setCommercialEstimateOrigin(estimateOrigin);
+            setCommercialCustomerRequestOrigin(customerRequestOrigin);
+            setHasCommercialOrigin(
+                comesFromEstimate || comesFromCustomerRequest,
+            );
+        }
+
+        loadCommercialOrigin();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [workOrderId]);
 
     const [items, setItems] = useState<WorkOrderItem[]>([]);
     const [siteReportDraft, setSiteReportDraft] = useState("");
@@ -543,6 +627,7 @@ export default function WorkOrderDetailPage() {
                 }
             } else {
                 setAssignedTechName(null);
+            setIsChildWorkOrder(false);
             }
             setCustomerForm({
                 customer_name: mapped.customer_name ?? "",
@@ -556,6 +641,19 @@ export default function WorkOrderDetailPage() {
             const itemRows = await loadItemsForWorkOrder();
             setItems(itemRows);
 
+            const { data: childLinkRow, error: childLinkError } = await supabase
+                .from("work_order_child_links")
+                .select("link_id")
+                .eq("child_work_order_id", workOrderId)
+                .maybeSingle();
+
+            if (childLinkError) {
+                console.log("DEBUG child work order lookup error:", childLinkError);
+                setIsChildWorkOrder(false);
+            } else {
+                setIsChildWorkOrder(!!childLinkRow?.link_id);
+            }
+
             const checkInRows = await loadCheckIns();
             setCheckIns(checkInRows);
             const photoRows = await loadPhotos();
@@ -568,6 +666,7 @@ export default function WorkOrderDetailPage() {
             setPhotos([]);
             setInvoiceStatus(null);
             setAssignedTechName(null);
+            setIsChildWorkOrder(false);
         } finally {
             setLoading(false);
         }
@@ -639,6 +738,26 @@ export default function WorkOrderDetailPage() {
             setSavingSiteReport(false);
         }
     }, [workOrderId, wo?.company_id, myRole, siteReportDraft, loadWorkOrder]);
+    const canManageItemExecution =
+        isAdmin ||
+        (
+            myRole === "tech" &&
+            canOperate &&
+            wo?.assigned_to === myUserId
+        );
+
+    const itemExecutionBlockedReason =
+        isAdmin || canManageItemExecution
+            ? null
+            : myRole === "viewer"
+              ? "You have read-only access to work order items."
+              : myRole === "tech" &&
+                  wo?.assigned_to !== myUserId
+                ? "This work order must be assigned to you before you can update completed quantities, notes, or extras."
+                : myRole === "tech" && !canOperate
+                  ? "Start your shift in My Day before updating completed quantities, notes, or extra items."
+                  : "You do not have permission to update work order items.";
+
     const refreshItemsOnly = useCallback(async () => {
         if (!workOrderId) return;
 
@@ -656,6 +775,15 @@ export default function WorkOrderDetailPage() {
 
     const updateQtyDone = useCallback(
         async (itemId: string, newQtyDone: number | null) => {
+            if (!isAdmin && !canManageItemExecution) {
+                const message =
+                    itemExecutionBlockedReason ??
+                    "You do not have permission to update completed quantities.";
+
+                window.alert(message);
+                return;
+            }
+
             const current = items.find((x) => x.item_id === itemId);
 
             const hasPlanned =
@@ -688,10 +816,26 @@ export default function WorkOrderDetailPage() {
 
             await syncDraftInvoiceIfNeeded();
         },
-        [items, isAdmin, refreshItemsOnly, syncDraftInvoiceIfNeeded]
+        [
+            items,
+            isAdmin,
+            canManageItemExecution,
+            itemExecutionBlockedReason,
+            refreshItemsOnly,
+            syncDraftInvoiceIfNeeded,
+        ]
     );
     const updateTechNote = useCallback(
         async (itemId: string, note: string) => {
+            if (!isAdmin && !canManageItemExecution) {
+                const message =
+                    itemExecutionBlockedReason ??
+                    "You do not have permission to update item notes.";
+
+                window.alert(message);
+                return;
+            }
+
             const { error } = await supabase
                 .from("work_order_items")
                 .update({ tech_note: note })
@@ -704,7 +848,12 @@ export default function WorkOrderDetailPage() {
 
             await refreshItemsOnly();
         },
-        [refreshItemsOnly]
+        [
+            isAdmin,
+            canManageItemExecution,
+            itemExecutionBlockedReason,
+            refreshItemsOnly,
+        ]
     );
     const priceItem = useCallback(
         async (itemId: string) => {
@@ -821,7 +970,7 @@ export default function WorkOrderDetailPage() {
                 userId: myUserId,
                 isAdminOrOwner: isAdmin,
                 role: myRole,
-                canOperate: true,
+                canOperate,
                 assignedTo: wo.assigned_to,
             });
 
@@ -843,7 +992,7 @@ export default function WorkOrderDetailPage() {
 
             await loadWorkOrder();
         },
-        [wo, myUserId, isAdmin, myRole, loadWorkOrder]
+        [wo, myUserId, isAdmin, myRole, canOperate, loadWorkOrder]
     );
     const handleAssignTech = useCallback(
         async (techId: string) => {
@@ -921,7 +1070,14 @@ export default function WorkOrderDetailPage() {
         }
 
         if (!myRole) {
-            setErr("No pude determinar tu rol (owner/admin/tech). Reintenta.");
+            setErr("We could not determine your role. Please refresh and try again.");
+            return;
+        }
+
+        if (!isAdmin && !canOperate) {
+            const message = "Start your shift in My Day before adding an extra item.";
+            setErr(message);
+            window.alert(message);
             return;
         }
 
@@ -990,12 +1146,116 @@ export default function WorkOrderDetailPage() {
             });
             setShowForm(false);
         } catch (e: unknown) {
-            setErr(e instanceof Error ? e.message : "Error creando item");
+            const error =
+                e && typeof e === "object"
+                    ? (e as {
+                        message?: string;
+                        details?: string;
+                        hint?: string;
+                        code?: string;
+                    })
+                    : null;
+
+            const message =
+                error?.code === "42501"
+                    ? !isAdmin && !canOperate
+                        ? "Start your shift in My Day before adding an extra item."
+                        : "You do not have permission to add this item."
+                    : error?.message ||
+                      error?.details ||
+                      error?.hint ||
+                      "The extra item could not be added. Please try again.";
+
+            setErr(message);
+            window.alert(message);
         } finally {
             setSavingItem(false);
         }
-    }, [roleLoading, myRole, newItem, wo, isAdmin, workOrderId, refreshItemsOnly, syncDraftInvoiceIfNeeded]);
+    }, [
+        roleLoading,
+        myRole,
+        newItem,
+        wo,
+        isAdmin,
+        canOperate,
+        workOrderId,
+        refreshItemsOnly,
+        syncDraftInvoiceIfNeeded,
+    ]);
 
+
+    const canManagePhotoEvidence =
+        isAdmin ||
+        (
+            myRole === "tech" &&
+            canOperate &&
+            wo?.assigned_to === myUserId
+        );
+
+    const photoManagementBlockedReason =
+        isAdmin || canManagePhotoEvidence
+            ? null
+            : myRole === "viewer"
+              ? "You have read-only access to photo evidence."
+              : myRole === "tech" &&
+                  wo?.assigned_to !== myUserId
+                ? "This work order must be assigned to you before you can add or delete photos."
+                : myRole === "tech" && !canOperate
+                  ? "Start your shift in My Day before adding or deleting photo evidence."
+                  : "You do not have permission to manage photo evidence.";
+
+    const uploadWorkOrderPhoto = useCallback(
+        (
+            file: File | null,
+            category: "before" | "during" | "after"
+        ) => {
+            if (!canManagePhotoEvidence) {
+                const message =
+                    photoManagementBlockedReason ??
+                    "You do not have permission to upload photos.";
+
+                setPhotoError(message);
+                window.alert(message);
+                return;
+            }
+
+            void handlePhotoUpload(file, category);
+        },
+        [
+            canManagePhotoEvidence,
+            photoManagementBlockedReason,
+            handlePhotoUpload,
+            setPhotoError,
+        ]
+    );
+
+    const deleteWorkOrderPhoto = useCallback(
+        (photo: {
+            photo_id: string;
+            category: "before" | "during" | "after";
+            file_url: string;
+            created_at?: string | null;
+            uploaded_by?: string | null;
+        }) => {
+            if (!canManagePhotoEvidence) {
+                const message =
+                    photoManagementBlockedReason ??
+                    "You do not have permission to delete photos.";
+
+                setPhotoError(message);
+                window.alert(message);
+                return;
+            }
+
+            void handleDeletePhoto(photo);
+        },
+        [
+            canManagePhotoEvidence,
+            photoManagementBlockedReason,
+            handleDeletePhoto,
+            setPhotoError,
+        ]
+    );
 
     return (
         <div
@@ -1038,6 +1298,84 @@ export default function WorkOrderDetailPage() {
                     onToggleForm={() => setShowForm((s) => !s)}
                 />
 
+                {commercialEstimateOrigin || commercialCustomerRequestOrigin ? (
+                    <section
+                        style={{
+                            marginTop: 12,
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: 12,
+                            flexWrap: "wrap",
+                            padding: "12px 14px",
+                            border: "1px solid #bfdbfe",
+                            borderRadius: MR_THEME.radius.card,
+                            background: "#eff6ff",
+                        }}
+                    >
+                        <div>
+                            <div
+                                style={{
+                                    color: "#1d4ed8",
+                                    fontSize: 11,
+                                    fontWeight: 900,
+                                    letterSpacing: 0.7,
+                                    textTransform: "uppercase",
+                                }}
+                            >
+                                Commercial origin
+                            </div>
+
+                            <div
+                                style={{
+                                    marginTop: 3,
+                                    color: MR_THEME.colors.textPrimary,
+                                    fontWeight: 850,
+                                }}
+                            >
+                                {commercialEstimateOrigin
+                                    ? `Created from Estimate ${commercialEstimateOrigin.estimate_number}`
+                                    : `Created directly from Customer Request: ${commercialCustomerRequestOrigin?.request_title}`}
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (commercialEstimateOrigin) {
+                                    router.push(
+                                        `/estimates/${encodeURIComponent(
+                                            commercialEstimateOrigin.estimate_id,
+                                        )}`,
+                                    );
+                                    return;
+                                }
+
+                                if (commercialCustomerRequestOrigin) {
+                                    router.push(
+                                        `/customer-requests/${encodeURIComponent(
+                                            commercialCustomerRequestOrigin.customer_request_id,
+                                        )}`,
+                                    );
+                                }
+                            }}
+                            style={{
+                                border: "1px solid #93c5fd",
+                                borderRadius: MR_THEME.radius.control,
+                                background: MR_THEME.colors.cardBg,
+                                color: "#1d4ed8",
+                                fontWeight: 900,
+                                padding: "8px 12px",
+                                cursor: "pointer",
+                            }}
+                        >
+                            {commercialEstimateOrigin
+                                ? "Open Estimate"
+                                : "Open Customer Request"}
+                        </button>
+                    </section>
+                ) : null}
+
                 {loading ? <div style={{ marginTop: 10 }}>Loading...</div> : null}
 
                 {err ? (
@@ -1069,15 +1407,36 @@ export default function WorkOrderDetailPage() {
                                 gap: 10,
                             }}
                         >
+                            {isChildWorkOrder ? (
+                                <section
+                                    style={{
+                                        background: MR_THEME.colors.cardBg,
+                                        border: `1px solid ${MR_THEME.colors.border}`,
+                                        borderRadius: MR_THEME.radius.card,
+                                        padding: 16,
+                                        color: MR_THEME.colors.textSecondary,
+                                        lineHeight: "21px",
+                                        fontWeight: 750,
+                                    }}
+                                >
+                                    This Work Order was created from a parent Work Order in a connected company.
+                                    Execution is managed inside this company workspace. Parent pricing, invoice values,
+                                    margins, and internal billing details are not shared here.
+                                </section>
+                            ) : null}
+
                             <WorkOrderCheckInBar
                                 wo={wo}
                                 checkIns={checkIns}
                                 myUserId={myUserId}
+                                canOperate={canOperate}
+                                shiftLoading={shiftLoading}
                                 onCheckInRecorded={async () => {
                                     const rows = await loadCheckIns();
                                     setCheckIns(rows);
                                 }}
                             />
+
                             <WorkOrderSummarySection
                                 wo={wo}
                                 checkIns={checkIns}
@@ -1112,6 +1471,37 @@ export default function WorkOrderDetailPage() {
                                 }
                                 assignedTechName={assignedTechName}
                             />
+
+                            {!isChildWorkOrder &&
+                            hasCommercialOrigin &&
+                            isAdmin &&
+                            wo.company_id ? (
+                                <section
+                                    style={{
+                                        display: "grid",
+                                        gridTemplateColumns:
+                                            "repeat(auto-fit, minmax(min(100%, 460px), 1fr))",
+                                        gap: 12,
+                                        alignItems: "start",
+                                    }}
+                                >
+                                    <WorkOrderPartnerAssignmentCard
+                                        providerCompanyId={wo.company_id}
+                                        workOrderId={workOrderId}
+                                        isAdmin={isAdmin}
+                                        onActiveAssignmentChange={setHasActivePartnerAssignment}
+                                    />
+
+                                    <WorkOrderChildWorkOrderCard
+                                        parentCompanyId={wo.company_id}
+                                        parentWorkOrderId={workOrderId}
+                                        parentWorkOrder={wo}
+                                        parentItems={items}
+                                        createdBy={myUserId}
+                                        isAdmin={isAdmin}
+                                    />
+                                </section>
+                            ) : null}
                             {isAdmin ? (
                                 <WorkOrderCustomerSection
                                     customerForm={customerForm}
@@ -1128,7 +1518,15 @@ export default function WorkOrderDetailPage() {
                                     itemsCount={items.length}
                                     showForm={showForm}
                                     setShowForm={setShowForm}
-                                    invoiceIsLocked={invoiceIsLocked}
+                                    invoiceIsLocked={
+                                        invoiceIsLocked
+                                    }
+                                    canAddItem={
+                                        canManageItemExecution
+                                    }
+                                    blockedReason={
+                                        itemExecutionBlockedReason
+                                    }
                                 />
 
                                 {showForm ? (
@@ -1157,19 +1555,84 @@ export default function WorkOrderDetailPage() {
                                     updateTechNote={updateTechNote}
                                     priceItem={priceItem}
                                     updateWorkOrderItem={updateWorkOrderItem}
-                                    invoiceIsLocked={invoiceIsLocked}
+                                    invoiceIsLocked={
+                                        invoiceIsLocked
+                                    }
                                     hasInvoice={hasInvoice}
                                     invoiceStatus={invoiceStatus}
+                                    canUpdateExecution={
+                                        canManageItemExecution
+                                    }
+                                    executionBlockedReason={
+                                        itemExecutionBlockedReason
+                                    }
                                 />
                             </div>
+                            {hasActivePartnerAssignment ? (
+                                <section
+                                    style={{
+                                        border: `1px solid ${MR_THEME.colors.border}`,
+                                        borderRadius: 18,
+                                        background: "#f8fafc",
+                                        padding: 16,
+                                        boxShadow: "0 10px 24px rgba(15, 23, 42, 0.04)",
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            fontSize: 12,
+                                            fontWeight: 900,
+                                            color: MR_THEME.colors.textMuted,
+                                            textTransform: "uppercase",
+                                            letterSpacing: "0.08em",
+                                            marginBottom: 6,
+                                        }}
+                                    >
+                                        Partner execution active
+                                    </div>
+                                    <h2
+                                        style={{
+                                            margin: "0 0 6px",
+                                            fontSize: 17,
+                                            fontWeight: 900,
+                                            color: MR_THEME.colors.textPrimary,
+                                        }}
+                                    >
+                                        Review the partner package above
+                                    </h2>
+                                    <p
+                                        style={{
+                                            margin: 0,
+                                            color: MR_THEME.colors.textSecondary,
+                                            fontSize: 13,
+                                            lineHeight: 1.45,
+                                            maxWidth: 760,
+                                        }}
+                                    >
+                                        This Work Order is being executed by a partner. Partner report,
+                                        partner photo evidence, and approval are managed in Current
+                                        partner assignments. The normal provider photo evidence and
+                                        site report are not required for this partner-executed work.
+                                    </p>
+                                </section>
+                            ) : (
+                                <>
                             <WorkOrderPhotosSection
                                 photos={photos}
                                 activePhotoTab={activePhotoTab}
                                 setActivePhotoTab={setActivePhotoTab}
-                                onUploadPhoto={handlePhotoUpload}
-                                onDeletePhoto={handleDeletePhoto}
+                                onUploadPhoto={uploadWorkOrderPhoto}
+                                onDeletePhoto={deleteWorkOrderPhoto}
                                 onOpenPhoto={setSelectedPhotoId}
-                                maxPhotosPerWorkOrder={maxPhotosPerWorkOrder}
+                                maxPhotosPerWorkOrder={
+                                    maxPhotosPerWorkOrder
+                                }
+                                canManagePhotos={
+                                    canManagePhotoEvidence
+                                }
+                                managementBlockedReason={
+                                    photoManagementBlockedReason
+                                }
                             />
                             {photoError ? (
                                 <div
@@ -1353,6 +1816,8 @@ export default function WorkOrderDetailPage() {
                                 onChangeDraft={setSiteReportDraft}
                                 onSave={saveSiteReport}
                             />
+                                </>
+                            )}
 
 
                             <WorkOrderCheckInsSection checkIns={checkIns} />

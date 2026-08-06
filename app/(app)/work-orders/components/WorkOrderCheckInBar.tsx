@@ -14,6 +14,8 @@ type WorkOrderCheckInBarProps = {
     };
     checkIns: any[];
     myUserId: string | null;
+    canOperate: boolean;
+    shiftLoading: boolean;
     onCheckInRecorded: () => Promise<void>;
 };
 
@@ -21,6 +23,8 @@ export default function WorkOrderCheckInBar({
     wo,
     checkIns = [],
     myUserId,
+    canOperate,
+    shiftLoading,
     onCheckInRecorded,
 }: WorkOrderCheckInBarProps) {
     const [checkingIn, setCheckingIn] = useState(false);
@@ -41,18 +45,52 @@ export default function WorkOrderCheckInBar({
 
     const handleCheckIn = async () => {
         setCheckInMessage(null);
+
+        if (shiftLoading) {
+            setCheckInMessage(
+                "Checking your active shift. Please try again."
+            );
+            return;
+        }
+
+        if (!canOperate) {
+            setCheckInMessage(
+                "Start your shift in My Day before checking in on site."
+            );
+            return;
+        }
+
         setCheckingIn(true);
 
         if (!wo.company_id || !myUserId) {
-            setCheckInMessage("Missing company or user for shift validation.");
+            setCheckInMessage(
+                "Missing company or user for shift validation."
+            );
             setCheckingIn(false);
             return;
         }
 
-        const openShift = await getOpenShiftForUser(wo.company_id, myUserId);
+        const {
+            data: openShift,
+            error: openShiftError,
+        } = await getOpenShiftForUser(
+            wo.company_id,
+            myUserId
+        );
 
-        if (!openShift) {
-            setCheckInMessage("You must start your shift in My Day before checking in.");
+        if (openShiftError) {
+            setCheckInMessage(
+                openShiftError.message ||
+                    "Could not validate your active shift."
+            );
+            setCheckingIn(false);
+            return;
+        }
+
+        if (!openShift?.shift_id) {
+            setCheckInMessage(
+                "Start your shift in My Day before checking in on site."
+            );
             setCheckingIn(false);
             return;
         }
@@ -222,6 +260,29 @@ export default function WorkOrderCheckInBar({
                 </div>
             </div>
 
+            {!hasAnyCheckIn &&
+            !shiftLoading &&
+            !canOperate ? (
+                <div
+                    style={{
+                        width: "100%",
+                        padding: "8px 10px",
+                        borderRadius:
+                            MR_THEME.radius.control,
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        background:
+                            MR_THEME.colors.cardBg,
+                        color:
+                            MR_THEME.colors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: 800,
+                        lineHeight: 1.4,
+                    }}
+                >
+                    Start your shift in My Day before checking in on site.
+                </div>
+            ) : null}
+
             {hasAnyCheckIn && !hasCheckedOut ? (
                 <button
                     type="button"
@@ -229,13 +290,17 @@ export default function WorkOrderCheckInBar({
                     disabled={checkingIn}
                     style={{
                         padding: "8px 12px",
-                        borderRadius: MR_THEME.radius.control,
+                        borderRadius:
+                            MR_THEME.radius.control,
                         border: `1px solid ${MR_THEME.colors.primary}`,
-                        background: MR_THEME.colors.primary,
+                        background:
+                            MR_THEME.colors.primary,
                         color: "white",
                         fontWeight: 900,
                         fontSize: 12,
-                        cursor: checkingIn ? "not-allowed" : "pointer",
+                        cursor: checkingIn
+                            ? "not-allowed"
+                            : "pointer",
                         opacity: checkingIn ? 0.7 : 1,
                         whiteSpace: "nowrap",
                     }}
@@ -246,21 +311,51 @@ export default function WorkOrderCheckInBar({
                 <button
                     type="button"
                     onClick={handleCheckIn}
-                    disabled={checkingIn}
+                    disabled={
+                        checkingIn ||
+                        shiftLoading ||
+                        !canOperate
+                    }
+                    title={
+                        !canOperate
+                            ? "Start your shift in My Day first."
+                            : undefined
+                    }
                     style={{
                         padding: "8px 12px",
-                        borderRadius: MR_THEME.radius.control,
-                        border: `1px solid ${MR_THEME.colors.primary}`,
-                        background: MR_THEME.colors.primary,
-                        color: "white",
+                        borderRadius:
+                            MR_THEME.radius.control,
+                        border: `1px solid ${
+                            canOperate
+                                ? MR_THEME.colors.primary
+                                : MR_THEME.colors.borderStrong
+                        }`,
+                        background: canOperate
+                            ? MR_THEME.colors.primary
+                            : MR_THEME.colors.cardBgSoft,
+                        color: canOperate
+                            ? "#ffffff"
+                            : MR_THEME.colors.textMuted,
                         fontWeight: 900,
                         fontSize: 12,
-                        cursor: checkingIn ? "not-allowed" : "pointer",
-                        opacity: checkingIn ? 0.7 : 1,
+                        cursor:
+                            checkingIn ||
+                            shiftLoading ||
+                            !canOperate
+                                ? "not-allowed"
+                                : "pointer",
+                        opacity:
+                            checkingIn ||
+                            shiftLoading ||
+                            !canOperate
+                                ? 0.7
+                                : 1,
                         whiteSpace: "nowrap",
                     }}
                 >
-                    {checkingIn ? "..." : "Check In"}
+                    {checkingIn || shiftLoading
+                        ? "..."
+                        : "Check In"}
                 </button>
             ) : (
                 <div

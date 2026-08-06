@@ -268,6 +268,29 @@ export async function getLastShift(companyId: string) {
     .maybeSingle();
 }
 
+export async function getRecentShifts(
+  companyId: string,
+  limit = 5
+) {
+  if (!companyId) {
+    throw new Error("companyId requerido");
+  }
+
+  const uid = await getCurrentUserId();
+  const safeLimit = Math.min(
+    Math.max(Math.floor(limit), 1),
+    20
+  );
+
+  return await supabase
+    .from("shifts")
+    .select(SHIFT_SELECT)
+    .eq("company_id", companyId)
+    .eq("user_id", uid)
+    .order("check_in_at", { ascending: false })
+    .limit(safeLimit);
+}
+
 export async function getShiftsBetween(
   companyId: string,
   startIso: string,
@@ -320,17 +343,19 @@ export async function checkIn(companyId: string, note?: string) {
 
   const { data: existing, error: existingErr } = await supabase
     .from("shifts")
-    .select("shift_id")
-    .eq("company_id", companyId)
+    .select("shift_id, company_id")
     .eq("user_id", uid)
     .is("check_out_at", null)
+    .limit(1)
     .maybeSingle();
 
   if (existingErr) throw existingErr;
 
   if (existing) {
     throw new Error(
-      "Ya tienes una jornada activa. Debes hacer check-out primero."
+      existing.company_id === companyId
+        ? "You already have an active shift. End it before starting another one."
+        : "You already have an active shift in another company. End it before starting a new shift."
     );
   }
 
@@ -345,12 +370,26 @@ export async function checkIn(companyId: string, note?: string) {
     .single();
 }
 
-export async function checkOut(shiftId: string) {
+export async function checkOut(
+  shiftId: string,
+  note?: string | null
+) {
   if (!shiftId) throw new Error("shiftId requerido");
+
+  const updatePayload: {
+    check_out_at: string;
+    note?: string | null;
+  } = {
+    check_out_at: new Date().toISOString(),
+  };
+
+  if (note !== undefined) {
+    updatePayload.note = note;
+  }
 
   return await supabase
     .from("shifts")
-    .update({ check_out_at: new Date().toISOString() })
+    .update(updatePayload)
     .eq("shift_id", shiftId)
     .select(SHIFT_SELECT)
     .single();

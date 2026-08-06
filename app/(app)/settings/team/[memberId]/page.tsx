@@ -15,10 +15,6 @@ import MemberHeader from "./components/MemberHeader";
 import MemberBasicInfoCard from "./components/MemberBasicInfoCard";
 import MemberWorkSummaryCard from "./components/MemberWorkSummaryCard";
 import MemberAttendanceCard from "./components/MemberAttendanceCard";
-import MemberHoursPayCard from "./components/MemberHoursPayCard";
-import MemberHoursStats from "./components/MemberHoursStats";
-import MemberPayRateCard from "./components/MemberPayRateCard";
-import MemberShiftHistoryCard from "./components/MemberShiftHistoryCard";
 
 import {
     getLastShiftForUser,
@@ -29,69 +25,14 @@ import {
     type ShiftRow,
     type ShiftSummary,
 } from "../../../../../lib/supabase/shifts";
-import {
-    formatDateTime,
-    formatShortDate,
-    formatDateInput,
-    formatTime,
-    formatHours,
-    formatMoney,
-    humanRole,
-    isOvernightShift,
-} from "./memberDetailUtils";
-import {
-    cardStyle,
-    sectionTitleStyle,
-    sectionTitleStyleNoMargin,
-    mutedTextStyle,
-    statsGridStyle,
-    historyGridStyle,
-    runningBadgeStyle,
-    overnightBadgeStyle,
-    compactRunningBadgeStyle,
-    compactClosedBadgeStyle,
-    inputStyle,
-} from "./memberDetailStyles";
+import { formatDateTime } from "./memberDetailUtils";
 
 type MemberProfileRow = {
     full_name: string | null;
     email: string | null;
-    role: "owner" | "admin" | "tech" | "viewer";
+    role: "owner" | "admin" | "office_staff" | "tech" | "viewer";
 };
 
-type MemberHoursSummaryRow = {
-    total_shifts: number | null;
-    closed_hours: number | null;
-    running_hours: number | null;
-    display_hours: number | null;
-    hourly_rate: number | null;
-    currency_code: string | null;
-    estimated_pay_closed: number | null;
-    estimated_pay_display: number | null;
-};
-
-type MemberShiftDetailRow = {
-    shift_id: string;
-    check_in_at: string | null;
-    check_out_at: string | null;
-    closed_hours: number | null;
-    running_hours: number | null;
-    display_hours: number | null;
-    hourly_rate: number | null;
-    currency_code: string | null;
-    estimated_pay_display: number | null;
-    note: string | null;
-};
-
-type MemberPayRateRow = {
-    company_id: string;
-    user_id: string;
-    hourly_rate: number | null;
-    currency_code: string | null;
-    effective_from: string | null;
-    effective_to: string | null;
-    created_at: string | null;
-};
 
 
 
@@ -110,7 +51,7 @@ export default function TeamMemberDetailPage() {
     const [isEditingBasicInfo, setIsEditingBasicInfo] = useState(false);
     const [fullNameInput, setFullNameInput] = useState("");
     const [roleInput, setRoleInput] = useState<
-        "owner" | "admin" | "tech" | "viewer"
+        "owner" | "admin" | "office_staff" | "tech" | "viewer"
     >("tech");
     const [savingBasicInfo, setSavingBasicInfo] = useState(false);
     const [successMsg, setSuccessMsg] = useState("");
@@ -125,23 +66,6 @@ export default function TeamMemberDetailPage() {
     const [weekSummary, setWeekSummary] = useState<ShiftSummary | null>(null);
     const [sendingReset, setSendingReset] = useState(false);
 
-    const [hoursSummary, setHoursSummary] =
-        useState<MemberHoursSummaryRow | null>(null);
-    const [shiftHistory, setShiftHistory] = useState<MemberShiftDetailRow[]>([]);
-    const [loadingHoursPay, setLoadingHoursPay] = useState(true);
-
-    const [activePayRate, setActivePayRate] = useState<MemberPayRateRow | null>(
-        null
-    );
-    const [loadingPayRate, setLoadingPayRate] = useState(true);
-    const [payRateInput, setPayRateInput] = useState("");
-    const [currencyInput, setCurrencyInput] = useState("CAD");
-    const [effectiveFromInput, setEffectiveFromInput] = useState(
-        new Date().toISOString().slice(0, 10)
-    );
-    const [savingPayRate, setSavingPayRate] = useState(false);
-
-    const canEditPayRate = myRole === "owner" || myRole === "admin";
 
     const refreshData = useCallback(async (cid: string, uid: string) => {
         const [
@@ -188,7 +112,7 @@ export default function TeamMemberDetailPage() {
         setMemberProfile(profileRow);
         setFullNameInput(profileRow?.full_name ?? "");
         setRoleInput(
-            (profileRow?.role ?? "tech") as "owner" | "admin" | "tech" | "viewer"
+            (profileRow?.role ?? "tech") as "owner" | "admin" | "office_staff" | "tech" | "viewer"
         );
 
         setOpenShift((openShiftRes.data as ShiftRow | null) ?? null);
@@ -202,82 +126,6 @@ export default function TeamMemberDetailPage() {
             "—";
 
         setMemberEmail(resolvedEmail);
-    }, []);
-
-    const refreshHoursPay = useCallback(async (cid: string, uid: string) => {
-        setLoadingHoursPay(true);
-
-        try {
-            const startDate = "2000-01-01";
-            const endDate = new Date().toISOString().slice(0, 10);
-
-            const [summaryRes, detailsRes] = await Promise.all([
-                supabase.rpc("get_member_hours_summary", {
-                    p_company_id: cid,
-                    p_user_id: uid,
-                    p_start_date: startDate,
-                    p_end_date: endDate,
-                }),
-                supabase.rpc("get_member_shift_details", {
-                    p_company_id: cid,
-                    p_user_id: uid,
-                    p_start_date: startDate,
-                    p_end_date: endDate,
-                }),
-            ]);
-
-            if (summaryRes.error) throw summaryRes.error;
-            if (detailsRes.error) throw detailsRes.error;
-
-            const summaryRow = Array.isArray(summaryRes.data)
-                ? ((summaryRes.data[0] as MemberHoursSummaryRow | undefined) ??
-                    null)
-                : ((summaryRes.data as MemberHoursSummaryRow | null) ?? null);
-
-            const detailRows = Array.isArray(detailsRes.data)
-                ? (detailsRes.data as MemberShiftDetailRow[])
-                : [];
-
-            setHoursSummary(summaryRow);
-            setShiftHistory(detailRows);
-        } finally {
-            setLoadingHoursPay(false);
-        }
-    }, []);
-
-    const refreshPayRate = useCallback(async (cid: string, uid: string) => {
-        setLoadingPayRate(true);
-
-        try {
-            const { data, error } = await supabase
-                .from("member_pay_rates")
-                .select(
-                    "company_id, user_id, hourly_rate, currency_code, effective_from, effective_to, created_at"
-                )
-                .eq("company_id", cid)
-                .eq("user_id", uid)
-                .is("effective_to", null)
-                .order("effective_from", { ascending: false })
-                .limit(1)
-                .maybeSingle();
-
-            if (error) throw error;
-
-            const row = (data as MemberPayRateRow | null) ?? null;
-
-            setActivePayRate(row);
-            setPayRateInput(
-                row?.hourly_rate != null ? String(row.hourly_rate) : ""
-            );
-            setCurrencyInput(row?.currency_code?.trim() || "CAD");
-            setEffectiveFromInput(
-                formatDateInput(row?.effective_from) !== "—"
-                    ? formatDateInput(row?.effective_from)
-                    : new Date().toISOString().slice(0, 10)
-            );
-        } finally {
-            setLoadingPayRate(false);
-        }
     }, []);
 
     const saveBasicInfo = useCallback(async () => {
@@ -389,97 +237,17 @@ export default function TeamMemberDetailPage() {
         }
     }, [companyId, memberId, router]);
 
-    const savePayRate = useCallback(async () => {
-        if (!companyId || !memberId || !canEditPayRate) return;
-
-        setSavingPayRate(true);
-        setErrorMsg("");
-        setSuccessMsg("");
-
-        try {
-            const parsedHourlyRate = Number(payRateInput);
-
-            if (!Number.isFinite(parsedHourlyRate) || parsedHourlyRate <= 0) {
-                throw new Error("Enter a valid hourly rate greater than 0.");
-            }
-
-            const nextCurrency = currencyInput.trim().toUpperCase();
-            if (!nextCurrency || nextCurrency.length !== 3) {
-                throw new Error("Currency must be a 3-letter code like CAD.");
-            }
-
-            if (!effectiveFromInput) {
-                throw new Error("Effective from date is required.");
-            }
-
-            if (activePayRate) {
-                const previousEndDate = new Date(`${effectiveFromInput}T00:00:00`);
-                previousEndDate.setDate(previousEndDate.getDate() - 1);
-                const previousEndDateStr = previousEndDate.toISOString().slice(0, 10);
-
-                const { error: closePreviousError } = await supabase
-                    .from("member_pay_rates")
-                    .update({
-                        effective_to: previousEndDateStr,
-                    })
-                    .eq("company_id", companyId)
-                    .eq("user_id", memberId)
-                    .is("effective_to", null);
-
-                if (closePreviousError) throw closePreviousError;
-            }
-
-            const { error: insertError } = await supabase
-                .from("member_pay_rates")
-                .insert({
-                    company_id: companyId,
-                    user_id: memberId,
-                    hourly_rate: parsedHourlyRate,
-                    currency_code: nextCurrency,
-                    effective_from: effectiveFromInput,
-                    effective_to: null,
-                });
-
-            if (insertError) throw insertError;
-
-            await Promise.all([
-                refreshPayRate(companyId, memberId),
-                refreshHoursPay(companyId, memberId),
-            ]);
-
-            setSuccessMsg("Pay rate saved successfully.");
-        } catch (e: any) {
-            setErrorMsg(e?.message ?? "Could not save pay rate.");
-        } finally {
-            setSavingPayRate(false);
-        }
-    }, [
-        companyId,
-        memberId,
-        canEditPayRate,
-        payRateInput,
-        currencyInput,
-        effectiveFromInput,
-        activePayRate,
-        refreshPayRate,
-        refreshHoursPay,
-    ]);
-
     useEffect(() => {
         if (authLoading || isLoadingCompany) return;
 
         if (!user || !companyId || !memberId) {
             setLoading(false);
-            setLoadingHoursPay(false);
-            setLoadingPayRate(false);
             return;
         }
 
         if (myRole !== "owner" && myRole !== "admin") {
             setErrorMsg("You do not have access to this page.");
             setLoading(false);
-            setLoadingHoursPay(false);
-            setLoadingPayRate(false);
             return;
         }
 
@@ -490,11 +258,7 @@ export default function TeamMemberDetailPage() {
             setErrorMsg("");
 
             try {
-                await Promise.all([
-                    refreshData(companyId, memberId),
-                    refreshHoursPay(companyId, memberId),
-                    refreshPayRate(companyId, memberId),
-                ]);
+                await refreshData(companyId, memberId);
             } catch (e: any) {
                 if (!cancelled) {
                     setErrorMsg(e?.message ?? String(e));
@@ -515,8 +279,6 @@ export default function TeamMemberDetailPage() {
         memberId,
         myRole,
         refreshData,
-        refreshHoursPay,
-        refreshPayRate,
     ]);
 
     const workedTodayLabel = useMemo(() => {
@@ -536,10 +298,6 @@ export default function TeamMemberDetailPage() {
 
     const displayName = memberProfile?.full_name?.trim() || "Team member";
 
-    const currencyCode =
-        activePayRate?.currency_code?.trim() ||
-        hoursSummary?.currency_code?.trim() ||
-        "CAD";
 
     return (
         <div style={{ padding: 24, maxWidth: 980 }}>
@@ -596,7 +354,7 @@ export default function TeamMemberDetailPage() {
                         setSuccessMsg("");
                         setIsEditingBasicInfo(true);
                         setFullNameInput(memberProfile?.full_name ?? "");
-                        setRoleInput((memberProfile?.role ?? "tech") as "owner" | "admin" | "tech" | "viewer");
+                        setRoleInput((memberProfile?.role ?? "tech") as "owner" | "admin" | "office_staff" | "tech" | "viewer");
                     }}
                     onFullNameChange={setFullNameInput}
                     onRoleChange={setRoleInput}
@@ -604,7 +362,7 @@ export default function TeamMemberDetailPage() {
                     onCancelEdit={() => {
                         setIsEditingBasicInfo(false);
                         setFullNameInput(memberProfile?.full_name ?? "");
-                        setRoleInput((memberProfile?.role ?? "tech") as "owner" | "admin" | "tech" | "viewer");
+                        setRoleInput((memberProfile?.role ?? "tech") as "owner" | "admin" | "office_staff" | "tech" | "viewer");
                         setSuccessMsg("");
                     }}
                     onSendResetPassword={sendResetPassword}
@@ -628,35 +386,6 @@ export default function TeamMemberDetailPage() {
                     lastCheckOutLabel={lastCheckOutLabel}
                     shiftsTodayCount={todaySummary?.shiftCount ?? 0}
                     shiftsWeekCount={weekSummary?.shiftCount ?? 0}
-                />
-                <MemberHoursPayCard loadingHoursPay={loadingHoursPay}>
-                    <div style={{ display: "grid", gap: 16 }}>
-                        <MemberHoursStats
-                            hoursSummary={hoursSummary}
-                            currencyCode={currencyCode}
-                        />
-
-                        <MemberPayRateCard
-                            loadingPayRate={loadingPayRate}
-                            activePayRate={activePayRate}
-                            payRateInput={payRateInput}
-                            currencyInput={currencyInput}
-                            effectiveFromInput={effectiveFromInput}
-                            canEditPayRate={canEditPayRate}
-                            savingPayRate={savingPayRate}
-                            onPayRateInputChange={setPayRateInput}
-                            onCurrencyInputChange={setCurrencyInput}
-                            onEffectiveFromInputChange={setEffectiveFromInput}
-                            onSavePayRate={savePayRate}
-                        />
-
-                    </div>
-                </MemberHoursPayCard>
-
-                <MemberShiftHistoryCard
-                    loading={loadingHoursPay}
-                    shiftHistory={shiftHistory}
-                    currencyCode={currencyCode}
                 />
             </div>
         </div>

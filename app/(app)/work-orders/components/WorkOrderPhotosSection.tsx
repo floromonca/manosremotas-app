@@ -22,6 +22,8 @@ type Props = {
     onDeletePhoto: (photo: WorkOrderPhoto) => void;
     onOpenPhoto: (photoId: string) => void;
     maxPhotosPerWorkOrder: number;
+    canManagePhotos: boolean;
+    managementBlockedReason: string | null;
 };
 
 const PHOTO_TABS: PhotoCategory[] = ["before", "during", "after"];
@@ -138,10 +140,12 @@ function PhotoGrid({
     photos,
     onDeletePhoto,
     onOpenPhoto,
+    canDeletePhotos,
 }: {
     photos: WorkOrderPhoto[];
     onDeletePhoto: (photo: WorkOrderPhoto) => void;
     onOpenPhoto: (photoId: string) => void;
+    canDeletePhotos: boolean;
 }) {
     if (photos.length === 0) return null;
 
@@ -192,35 +196,39 @@ function PhotoGrid({
                         />
                     </button>
 
-                    <button
-                        type="button"
-                        aria-label="Delete photo"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onDeletePhoto(photo);
-                        }}
-                        style={{
-                            position: "absolute",
-                            top: 8,
-                            right: 8,
-                            width: 28,
-                            height: 28,
-                            borderRadius: 999,
-                            border: "none",
-                            background: "rgba(15, 23, 42, 0.75)",
-                            color: "#ffffff",
-                            fontSize: 16,
-                            fontWeight: 900,
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            lineHeight: 1,
-                            boxShadow: "0 6px 14px rgba(15, 23, 42, 0.18)",
-                        }}
-                    >
-                        ×
-                    </button>
+                    {canDeletePhotos ? (
+                        <button
+                            type="button"
+                            aria-label="Delete photo"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onDeletePhoto(photo);
+                            }}
+                            style={{
+                                position: "absolute",
+                                top: 8,
+                                right: 8,
+                                width: 28,
+                                height: 28,
+                                borderRadius: 999,
+                                border: "none",
+                                background:
+                                    "rgba(15, 23, 42, 0.75)",
+                                color: "#ffffff",
+                                fontSize: 16,
+                                fontWeight: 900,
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                lineHeight: 1,
+                                boxShadow:
+                                    "0 6px 14px rgba(15, 23, 42, 0.18)",
+                            }}
+                        >
+                            ×
+                        </button>
+                    ) : null}
                 </div>
             ))}
         </div>
@@ -235,6 +243,8 @@ export default function WorkOrderPhotosSection({
     onDeletePhoto,
     onOpenPhoto,
     maxPhotosPerWorkOrder,
+    canManagePhotos,
+    managementBlockedReason,
 }: Props) {
     const totalPhotos = photos.length;
     const limitReached =
@@ -246,8 +256,6 @@ export default function WorkOrderPhotosSection({
 
     const activePhotos = getCategoryPhotos(photos, activePhotoTab);
     const activeLabel = formatCategory(activePhotoTab);
-
-    const missingBeforeOrAfter = beforeCount === 0 || afterCount === 0;
 
     const tabCounts: Record<PhotoCategory, number> = {
         before: beforeCount,
@@ -295,7 +303,7 @@ export default function WorkOrderPhotosSection({
                                 lineHeight: 1.45,
                             }}
                         >
-                            Add before, progress, and after photos from the job.
+                            Add photo evidence when it helps document the work performed.
                         </div>
                     </div>
 
@@ -318,6 +326,27 @@ export default function WorkOrderPhotosSection({
                         {totalPhotos} / {maxPhotosPerWorkOrder} photos
                     </div>
                 </div>
+
+                {!canManagePhotos &&
+                managementBlockedReason ? (
+                    <div
+                        style={{
+                            padding: "10px 12px",
+                            borderRadius:
+                                MR_THEME.radius.control,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            background:
+                                MR_THEME.colors.cardBgSoft,
+                            color:
+                                MR_THEME.colors.textSecondary,
+                            fontSize: 13,
+                            fontWeight: 800,
+                            lineHeight: 1.4,
+                        }}
+                    >
+                        {managementBlockedReason}
+                    </div>
+                ) : null}
 
                 <div
                     style={{
@@ -404,21 +433,6 @@ export default function WorkOrderPhotosSection({
                     >
                         Maximum {maxPhotosPerWorkOrder} photos reached for this work order.
                     </div>
-                ) : missingBeforeOrAfter ? (
-                    <div
-                        style={{
-                            padding: "10px 12px",
-                            borderRadius: MR_THEME.radius.control,
-                            background: "#fff7ed",
-                            border: "1px solid #fed7aa",
-                            color: "#9a3412",
-                            fontSize: 13,
-                            fontWeight: 800,
-                            lineHeight: 1.4,
-                        }}
-                    >
-                        Add at least 1 Before photo and 1 After photo.
-                    </div>
                 ) : null}
 
                 <div
@@ -430,7 +444,10 @@ export default function WorkOrderPhotosSection({
                     }}
                 >
                     <AddPhotoButton
-                        disabled={limitReached}
+                        disabled={
+                            limitReached ||
+                            !canManagePhotos
+                        }
                         category={activePhotoTab}
                         onUploadPhoto={onUploadPhoto}
                     />
@@ -457,6 +474,9 @@ export default function WorkOrderPhotosSection({
                             photos={activePhotos}
                             onDeletePhoto={onDeletePhoto}
                             onOpenPhoto={onOpenPhoto}
+                            canDeletePhotos={
+                                canManagePhotos
+                            }
                         />
                     )}
                 </div>
@@ -469,7 +489,7 @@ export default function WorkOrderPhotosSection({
                         lineHeight: 1.35,
                     }}
                 >
-                    Before and After photos are required.
+                    Photo evidence is optional. Use Before, During, and After categories when they are useful.
                 </div>
             </div>
         </section>

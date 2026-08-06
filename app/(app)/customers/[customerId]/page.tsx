@@ -281,13 +281,19 @@ export default function CustomerDetailPage() {
         const phone = prompt("Phone", customer.phone ?? "") ?? "";
         const billingAddress = prompt("Billing address", customer.billing_address ?? "") ?? "";
 
+        const cleanName = name.trim();
+        const cleanEmail = email.trim() || null;
+        const cleanPhone = phone.trim() || null;
+        const cleanBillingAddress = billingAddress.trim() || null;
+        const updatedAt = new Date().toISOString();
+
         const { error } = await supabase
             .from("customers")
             .update({
-                name: name.trim(),
-                email: email.trim() || null,
-                phone: phone.trim() || null,
-                billing_address: billingAddress.trim() || null,
+                name: cleanName,
+                email: cleanEmail,
+                phone: cleanPhone,
+                billing_address: cleanBillingAddress,
             })
             .eq("company_id", companyId)
             .eq("customer_id", customer.customer_id);
@@ -295,6 +301,32 @@ export default function CustomerDetailPage() {
         if (error) {
             console.error("Error updating customer:", error);
             alert(error.message || "Error updating customer");
+            return;
+        }
+
+        const { error: estimateSyncError } = await supabase
+            .from("estimates")
+            .update({
+                customer_name: cleanName,
+                customer_email: cleanEmail,
+                customer_phone: cleanPhone,
+                updated_at: updatedAt,
+            })
+            .eq("company_id", companyId)
+            .eq("customer_id", customer.customer_id)
+            .in("status", ["draft", "sent"]);
+
+        if (estimateSyncError) {
+            console.error(
+                "Customer updated but Estimate synchronization failed:",
+                estimateSyncError
+            );
+
+            alert(
+                "Customer updated, but linked Draft and Sent Estimates could not be synchronized."
+            );
+
+            await loadCustomer();
             return;
         }
 

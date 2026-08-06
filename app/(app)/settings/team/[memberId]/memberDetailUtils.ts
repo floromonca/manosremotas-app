@@ -53,6 +53,7 @@ export function humanRole(role: string | null | undefined) {
     if (!role) return "—";
     if (role === "owner") return "Owner";
     if (role === "admin") return "Admin";
+    if (role === "office_staff") return "Office staff";
     if (role === "tech") return "Technician";
     if (role === "viewer") return "Viewer";
     return role;

@@ -16,11 +16,7 @@ type Props = {
     currentWork: WorkOrder | null;
     currentWorkMessage: string;
     openShift: boolean;
-    shiftBusy: boolean;
-    loading: boolean;
-    companyId: string | null;
     onResumeWork: (workOrderId: string) => void;
-    onStartShift: () => void;
 };
 
 export default function CurrentWorkCard({
@@ -28,15 +24,13 @@ export default function CurrentWorkCard({
     currentWork,
     currentWorkMessage,
     openShift,
-    shiftBusy,
-    loading,
-    companyId,
     onResumeWork,
-    onStartShift,
 }: Props) {
     return (
         <div
             style={{
+                height: "100%",
+                boxSizing: "border-box",
                 border: `1px solid ${MR_THEME.colors.border}`,
                 borderRadius: MR_THEME.radius.card,
                 background: MR_THEME.colors.cardBg,
@@ -76,7 +70,11 @@ export default function CurrentWorkCard({
                     lineHeight: 1.5,
                 }}
             >
-                {currentWorkMessage}
+                {currentWork
+                    ? currentWorkMessage
+                    : openShift
+                        ? "No work order is active right now. Open Work Orders to review your assignments."
+                        : "Start your shift from the Current Shift card above to begin working."}
             </div>
 
             {currentWork ? (
@@ -120,37 +118,29 @@ export default function CurrentWorkCard({
                 </div>
             ) : null}
 
-            <div style={{ display: "flex", gap: compactDesktop ? 8 : 10, flexWrap: "wrap" }}>
-                {currentWork ? (
+            {currentWork ? (
+                <div
+                    style={{
+                        display: "flex",
+                        gap: compactDesktop ? 8 : 10,
+                        flexWrap: "wrap",
+                    }}
+                >
                     <button
-                        onClick={() => onResumeWork(currentWork.work_order_id)}
+                        onClick={() =>
+                            onResumeWork(currentWork.work_order_id)
+                        }
                         style={{
                             ...primaryButton,
-                            padding: compactDesktop ? "8px 12px" : primaryButton.padding,
+                            padding: compactDesktop
+                                ? "8px 12px"
+                                : primaryButton.padding,
                         }}
                     >
                         Open work order
                     </button>
-                ) : null}
-
-                {!openShift && (
-                    <button
-                        onClick={onStartShift}
-                        disabled={shiftBusy || loading || !companyId}
-                        style={{
-                            ...secondaryButton,
-                            padding: compactDesktop ? "8px 12px" : secondaryButton.padding,
-                            opacity: shiftBusy || loading || !companyId ? 0.7 : 1,
-                            cursor:
-                                shiftBusy || loading || !companyId
-                                    ? "not-allowed"
-                                    : "pointer",
-                        }}
-                    >
-                        Start shift
-                    </button>
-                )}
-            </div>
+                </div>
+            ) : null}
         </div>
     );
 }
@@ -161,16 +151,6 @@ const primaryButton: React.CSSProperties = {
     border: `1px solid ${MR_THEME.colors.primary}`,
     background: MR_THEME.colors.primary,
     color: "#ffffff",
-    fontWeight: 800,
-    cursor: "pointer",
-};
-
-const secondaryButton: React.CSSProperties = {
-    padding: "10px 14px",
-    borderRadius: MR_THEME.radius.control,
-    border: `1px solid ${MR_THEME.colors.borderStrong}`,
-    background: MR_THEME.colors.cardBg,
-    color: MR_THEME.colors.textPrimary,
     fontWeight: 800,
     cursor: "pointer",
 };

@@ -503,7 +503,16 @@ function joinCompanyAddress(company?: InvoiceHtmlData["company"]) {
 function dateHtml(date: string | null | undefined) {
   if (!date) return "—";
 
-  const d = new Date(date);
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+
+  const d = dateOnlyMatch
+    ? new Date(
+        Number(dateOnlyMatch[1]),
+        Number(dateOnlyMatch[2]) - 1,
+        Number(dateOnlyMatch[3]),
+      )
+    : new Date(date);
+
   if (Number.isNaN(d.getTime())) return escHtml(date);
 
   return d.toLocaleDateString("en-CA", {

@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabaseClient";
 import { useActiveCompany } from "../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../hooks/useAuthState";
 import { MR_THEME } from "@/lib/theme";
+import {
+    getCompanyDateRangeBounds,
+} from "@/lib/companyTime";
 import { canManagePayroll } from "@/lib/security/roles";
 import { hasPlanFeature } from "@/lib/features/entitlements";
 import LockedFeatureCard from "@/app/components/LockedFeatureCard";
@@ -17,6 +20,7 @@ import {
     type PayrollV1Flag,
     type PayrollV1Row,
     type PayrollV1Status,
+    type WorkTimeMode,
 } from "@/lib/payroll/calculations";
 import styles from "./payroll.module.css";
 
@@ -32,6 +36,7 @@ type MemberRow = {
     user_id: string;
     full_name: string | null;
     role: string | null;
+    work_time_mode: WorkTimeMode;
 };
 
 type PayRateRow = {
@@ -40,6 +45,27 @@ type PayRateRow = {
     currency_code: string | null;
     effective_from: string | null;
     created_at: string | null;
+};
+
+type EmployeePaymentStatus =
+    | "not_approved"
+    | "approved"
+    | "partially_paid"
+    | "paid";
+
+type PaymentBalanceRow = {
+    employee_user_id: string;
+    approved_amount: number;
+    amount_paid: number;
+    balance_due: number;
+    payment_status: "draft" | "approved" | "partially_paid" | "paid";
+};
+
+type PayrollListRow = PayrollV1Row & {
+    employee_payment_status: EmployeePaymentStatus;
+    approved_amount: number | null;
+    amount_paid: number;
+    balance_due: number;
 };
 
 type PeriodPreset = "this_week" | "last_week" | "this_month" | "custom";
@@ -91,23 +117,38 @@ function getPresetRange(preset: PeriodPreset) {
         };
     }
 
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+
     return {
         startDate: toDateInputValue(monday),
-        endDate: toDateInputValue(today),
+        endDate: toDateInputValue(sunday),
     };
 }
 
-function getRangeBounds(startDate: string, endDate: string) {
-    const start = startOfLocalDay(new Date(`${startDate}T00:00:00`));
-    const endExclusive = startOfLocalDay(new Date(`${endDate}T00:00:00`));
-    endExclusive.setDate(endExclusive.getDate() + 1);
+function isValidPaymentRange(
+    startDate: string | null,
+    endDate: string | null
+) {
+    if (!startDate || !endDate) return false;
 
-    return {
-        start,
-        endExclusive,
-        startIso: start.toISOString(),
-        endIso: endExclusive.toISOString(),
-    };
+    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+    if (
+        !datePattern.test(startDate) ||
+        !datePattern.test(endDate)
+    ) {
+        return false;
+    }
+
+    const startTime = new Date(`${startDate}T00:00:00`).getTime();
+    const endTime = new Date(`${endDate}T00:00:00`).getTime();
+
+    return (
+        !Number.isNaN(startTime) &&
+        !Number.isNaN(endTime) &&
+        endTime >= startTime
+    );
 }
 
 function formatHours(value: number | null | undefined) {
@@ -139,6 +180,13 @@ function humanRole(role: string | null | undefined) {
     return role;
 }
 
+function employeePaymentStatusLabel(status: EmployeePaymentStatus) {
+    if (status === "partially_paid") return "Partially paid";
+    if (status === "not_approved") return "Not approved";
+    if (status === "approved") return "Approved";
+    return "Paid";
+}
+
 function rangeLabel(startDate: string, endDate: string) {
     const start = new Date(`${startDate}T00:00:00`);
     const end = new Date(`${endDate}T00:00:00`);
@@ -160,24 +208,64 @@ function payrollFlagsFor(row: PayrollV1Row): PayrollFlag[] {
 
 function payrollFlagTone(flag: PayrollV1Flag): PayrollFlag["tone"] {
     if (flag === "Open shift") return "info";
-    if (flag === "Missing rate" || flag === "Missing schedule") return "warning";
-    if (flag === "Over scheduled hours" || flag === "Under scheduled hours") return "warning";
+    if (flag === "Long shift") return "danger";
+    if (
+        flag === "Missing rate" ||
+        flag === "Missing schedule" ||
+        flag === "Additional time pending review"
+    ) {
+        return "warning";
+    }
+    if (
+        flag === "Over scheduled hours" ||
+        flag === "Under scheduled hours"
+    ) {
+        return "warning";
+    }
     return "neutral";
 }
 
-export default function PayrollPage() {
+function PayrollPageContent() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { user, authLoading } = useAuthState();
-    const { companyId, companyName, companyPlan, myRole, isLoadingCompany } = useActiveCompany();
+    const {
+        companyId,
+        companyName,
+        companyPlan,
+        companyTimezone,
+        myRole,
+        isLoadingCompany,
+    } = useActiveCompany();
     const canAccessPayroll =
         canManagePayroll(myRole) &&
         hasPlanFeature(companyPlan, "payroll");
 
-    const initialRange = useMemo(() => getPresetRange("this_week"), []);
-    const [preset, setPreset] = useState<PeriodPreset>("this_week");
+    const initialRange = useMemo(() => {
+        const fallbackRange = getPresetRange("this_week");
+        const queryStartDate = searchParams.get("start");
+        const queryEndDate = searchParams.get("end");
+
+        if (!isValidPaymentRange(queryStartDate, queryEndDate)) {
+            return {
+                ...fallbackRange,
+                fromQuery: false,
+            };
+        }
+
+        return {
+            startDate: queryStartDate as string,
+            endDate: queryEndDate as string,
+            fromQuery: true,
+        };
+    }, [searchParams]);
+
+    const [preset, setPreset] = useState<PeriodPreset>(
+        initialRange.fromQuery ? "custom" : "this_week"
+    );
     const [startDate, setStartDate] = useState(initialRange.startDate);
     const [endDate, setEndDate] = useState(initialRange.endDate);
-    const [rows, setRows] = useState<PayrollV1Row[]>([]);
+    const [rows, setRows] = useState<PayrollListRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState("");
 
@@ -216,20 +304,32 @@ export default function PayrollPage() {
         setErrorMsg("");
 
         try {
-            const bounds = getRangeBounds(startDate, endDate);
+            if (!companyTimezone) {
+                throw new Error(
+                    "Configure the company timezone before reviewing employee payments."
+                );
+            }
+
+            const bounds = getCompanyDateRangeBounds(
+                startDate,
+                endDate,
+                companyTimezone
+            );
 
             const [
                 { data: members, error: membersError },
                 { data: shifts, error: shiftsError },
                 { data: rates, error: ratesError },
                 { data: schedules, error: schedulesError },
+                { data: paymentBalances, error: paymentBalancesError },
             ] =
                 await Promise.all([
                     supabase
                         .from("company_members")
-                        .select("user_id, full_name, role")
+                        .select("user_id, full_name, role, work_time_mode")
                         .eq("company_id", companyId)
-                        .eq("active", true),
+                        .eq("active", true)
+                        .eq("include_in_employee_payments", true),
                     supabase
                         .from("shifts")
                         .select("user_id, check_in_at, check_out_at")
@@ -246,12 +346,22 @@ export default function PayrollPage() {
                         .from("member_work_schedules")
                         .select("user_id, day_of_week, is_working_day, start_time, end_time, unpaid_break_minutes")
                         .eq("company_id", companyId),
+                    supabase
+                        .from("employee_payment_period_balances")
+                        .select(
+                            "employee_user_id, approved_amount, amount_paid, balance_due, payment_status"
+                        )
+                        .eq("company_id", companyId)
+                        .gte("period_start", startDate)
+                        .lte("period_end", endDate)
+                        .eq("approval_status", "approved"),
                 ]);
 
             if (membersError) throw membersError;
             if (shiftsError) throw shiftsError;
             if (ratesError) throw ratesError;
             if (schedulesError) throw schedulesError;
+            if (paymentBalancesError) throw paymentBalancesError;
 
             const shiftsByUser = new Map<string, ShiftRow[]>();
             ((shifts ?? []) as ShiftRow[]).forEach((shift) => {
@@ -283,25 +393,104 @@ export default function PayrollPage() {
                 }
             });
 
-            const nextRows = ((members ?? []) as MemberRow[]).map((member) => {
-                const payRate = rateByUser.get(member.user_id);
-                const hourlyRate =
-                    payRate?.hourly_rate != null ? Number(payRate.hourly_rate) : null;
+            const paymentBalanceByUser = new Map<string, PaymentBalanceRow>();
 
-                return buildPayrollV1Row({
-                    user_id: member.user_id,
-                    full_name: member.full_name,
-                    role: member.role,
-                    scheduleRows: schedulesByUser.get(member.user_id) ?? [],
-                    shifts: shiftsByUser.get(member.user_id) ?? [],
-                    rate: {
-                        hourly_rate: hourlyRate,
-                        currency_code: payRate?.currency_code ?? "CAD",
-                    },
-                    startDate,
-                    endDate,
+            ((paymentBalances ?? []) as PaymentBalanceRow[]).forEach(
+                (paymentBalance) => {
+                    const current = paymentBalanceByUser.get(
+                        paymentBalance.employee_user_id
+                    );
+
+                    const approvedAmount =
+                        Number(current?.approved_amount ?? 0) +
+                        Number(paymentBalance.approved_amount);
+
+                    const amountPaid =
+                        Number(current?.amount_paid ?? 0) +
+                        Number(paymentBalance.amount_paid);
+
+                    const balanceDue =
+                        Number(current?.balance_due ?? 0) +
+                        Number(paymentBalance.balance_due);
+
+                    const paymentStatus:
+                        | "approved"
+                        | "partially_paid"
+                        | "paid" =
+                        balanceDue <= 0
+                            ? "paid"
+                            : amountPaid > 0
+                                ? "partially_paid"
+                                : "approved";
+
+                    paymentBalanceByUser.set(
+                        paymentBalance.employee_user_id,
+                        {
+                            employee_user_id:
+                                paymentBalance.employee_user_id,
+                            approved_amount: Number(
+                                approvedAmount.toFixed(2)
+                            ),
+                            amount_paid: Number(
+                                amountPaid.toFixed(2)
+                            ),
+                            balance_due: Number(
+                                balanceDue.toFixed(2)
+                            ),
+                            payment_status: paymentStatus,
+                        }
+                    );
+                }
+            );
+
+            const nextRows: PayrollListRow[] =
+                ((members ?? []) as MemberRow[]).map((member) => {
+                    const payRate = rateByUser.get(member.user_id);
+                    const paymentBalance =
+                        paymentBalanceByUser.get(member.user_id);
+
+                    const hourlyRate =
+                        payRate?.hourly_rate != null
+                            ? Number(payRate.hourly_rate)
+                            : null;
+
+                    const payrollRow = buildPayrollV1Row({
+                        user_id: member.user_id,
+                        full_name: member.full_name,
+                        role: member.role,
+                        workTimeMode: member.work_time_mode,
+                        scheduleRows:
+                            schedulesByUser.get(member.user_id) ?? [],
+                        shifts: shiftsByUser.get(member.user_id) ?? [],
+                        rate: {
+                            hourly_rate: hourlyRate,
+                            currency_code:
+                                payRate?.currency_code ?? "CAD",
+                        },
+                        startDate,
+                        endDate,
+                        companyTimezone,
+                    });
+
+                    return {
+                        ...payrollRow,
+                        employee_payment_status: paymentBalance
+                            ? paymentBalance.payment_status === "draft"
+                                ? "not_approved"
+                                : paymentBalance.payment_status
+                            : "not_approved",
+                        approved_amount:
+                            paymentBalance?.approved_amount != null
+                                ? Number(paymentBalance.approved_amount)
+                                : null,
+                        amount_paid: Number(
+                            paymentBalance?.amount_paid ?? 0
+                        ),
+                        balance_due: Number(
+                            paymentBalance?.balance_due ?? 0
+                        ),
+                    };
                 });
-            });
 
             setRows(nextRows);
         } catch (e: any) {
@@ -310,7 +499,14 @@ export default function PayrollPage() {
         } finally {
             setLoading(false);
         }
-    }, [canAccessPayroll, companyId, endDate, startDate, user]);
+    }, [
+        canAccessPayroll,
+        companyId,
+        companyTimezone,
+        endDate,
+        startDate,
+        user,
+    ]);
 
     useEffect(() => {
         if (authLoading || isLoadingCompany) return;
@@ -318,6 +514,20 @@ export default function PayrollPage() {
         if (!canAccessPayroll) return;
         loadPayroll();
     }, [authLoading, canAccessPayroll, companyId, isLoadingCompany, loadPayroll, user]);
+
+    const openMemberPayrollProfile = useCallback(
+        (employeeUserId: string) => {
+            const query = new URLSearchParams({
+                start: startDate,
+                end: endDate,
+            });
+
+            router.push(
+                `/payroll/members/${employeeUserId}?${query.toString()}`
+            );
+        },
+        [endDate, router, startDate]
+    );
 
     const sortedRows = useMemo(() => {
         return [...rows].sort((a, b) => Number(b.worked_hours ?? 0) - Number(a.worked_hours ?? 0));
@@ -328,11 +538,25 @@ export default function PayrollPage() {
             (acc, row) => {
                 acc.scheduled += Number(row.scheduled_hours ?? 0);
                 acc.worked += Number(row.worked_hours ?? 0);
+                acc.standardPayable += Number(
+                    row.standard_payable_hours ?? 0
+                );
+                acc.extra += Number(row.extra_hours ?? 0);
+                acc.unpaidBreaks += Number(
+                    row.unpaid_break_hours ?? 0
+                );
                 acc.difference += Number(row.difference_hours ?? 0);
-                acc.pay += row.estimated_pay == null ? 0 : Number(row.estimated_pay ?? 0);
+                acc.pay += row.estimated_pay == null
+                    ? 0
+                    : Number(row.estimated_pay ?? 0);
                 if (row.flags.includes("Missing rate")) acc.missingRates += 1;
                 if (row.flags.includes("Open shift")) acc.openShifts += 1;
-                if (row.status === "Needs Review" || row.status === "Missing Rate" || row.status === "Missing Schedule") {
+                if (
+                    row.status === "Needs Review" ||
+                    row.status === "Open Shift" ||
+                    row.status === "Missing Rate" ||
+                    row.status === "Missing Schedule"
+                ) {
                     acc.needsReview += 1;
                 }
                 return acc;
@@ -340,6 +564,9 @@ export default function PayrollPage() {
             {
                 scheduled: 0,
                 worked: 0,
+                standardPayable: 0,
+                extra: 0,
+                unpaidBreaks: 0,
                 difference: 0,
                 pay: 0,
                 missingRates: 0,
@@ -355,28 +582,40 @@ export default function PayrollPage() {
         const headers = [
             "Employee",
             "Role",
+            "Work Time Mode",
             "Scheduled Hours",
             "Recorded Hours",
+            "Standard Payable Hours",
+            "Additional Hours",
+            "Unpaid Break Hours",
             "Difference Hours",
             "Hourly Rate",
             "Currency",
-            "Estimated Labor Cost",
-            "Flags",
-            "Status",
+            "Estimated Payment",
+            "Issues",
+            "Payment Status",
         ];
 
         const csvRows = sortedRows.map((row) => {
             return [
                 row.full_name?.trim() || "Unnamed member",
                 humanRole(row.role),
+                row.work_time_mode === "scheduled"
+                    ? "Scheduled"
+                    : "Flexible hourly",
                 Number(row.scheduled_hours ?? 0).toFixed(2),
                 Number(row.worked_hours ?? 0).toFixed(2),
+                Number(row.standard_payable_hours ?? 0).toFixed(2),
+                Number(row.extra_hours ?? 0).toFixed(2),
+                Number(row.unpaid_break_hours ?? 0).toFixed(2),
                 Number(row.difference_hours ?? 0).toFixed(2),
                 row.hourly_rate != null ? Number(row.hourly_rate).toFixed(2) : "Rate not set",
                 row.currency_code,
                 row.estimated_pay != null ? formatMoney(row.estimated_pay, row.currency_code) : "Rate not set",
                 payrollFlagsFor(row).map((flag) => flag.label).join("; "),
-                row.status,
+                employeePaymentStatusLabel(
+                    row.employee_payment_status
+                ),
             ];
         });
 
@@ -396,20 +635,20 @@ export default function PayrollPage() {
     }
 
     if (authLoading || isLoadingCompany) {
-        return <PageState title="Payroll" message="Loading payroll access..." />;
+        return <PageState title="Employee Payments" message="Loading employee payment access..." />;
     }
 
     if (!user) {
-        return <PageState title="Payroll" message="You must sign in to access payroll." />;
+        return <PageState title="Employee Payments" message="You must sign in to access employee payments." />;
     }
 
     if (!canAccessPayroll) {
         return (
             <div style={pageStyle}>
                 <LockedFeatureCard
-                    eyebrow="Payroll"
-                    title="Track labor cost and payroll with confidence."
-                    description="Payroll is available on the Business plan. Upgrade to review recorded hours, scheduled hours, pay rates, estimated labor cost, and time exceptions in one place."
+                    eyebrow="Employee Payments"
+                    title="Track employee hours and payments with confidence."
+                    description="Employee Payments is available on the Business plan. Upgrade to review recorded hours, hourly rates, estimated employee payments, and items that need attention in one place."
                     ctaLabel="View current plan"
                     ctaHref="/settings/company"
                 />
@@ -421,10 +660,10 @@ export default function PayrollPage() {
         <div style={pageStyle}>
             <header style={headerStyle}>
                 <div>
-                    <div style={eyebrowStyle}>Operations / Payroll</div>
-                    <h1 style={titleStyle}>Payroll</h1>
+                    <div style={eyebrowStyle}>Operations / Employee Payments</div>
+                    <h1 style={titleStyle}>Employee Payments</h1>
                     <p style={subtitleStyle}>
-                        {`Review recorded technician time, pay rates, and estimated labor cost for ${companyName || "your company"}.`}
+                        {`Review employee hours, hourly rates, and estimated payments for ${companyName || "your company"}.`}
                     </p>
                 </div>
 
@@ -507,22 +746,34 @@ export default function PayrollPage() {
                     lineHeight: 1.45,
                 }}
             >
-                Recorded shift time is used for labor cost estimates. Final payable hours should be reviewed before preparing payroll.
+                Recorded shift time is used to estimate employee payments. Review hours before deciding what should be paid.
             </div>
 
             <section style={statsGridStyle}>
-                <StatCard label="Estimated labor cost" value={formatMoney(totals.pay, "CAD")} detail="Based on recorded hours" />
-                <StatCard label="Recorded hours" value={formatHours(totals.worked)} detail={`Scheduled: ${formatHours(totals.scheduled)}`} />
-                <StatCard label="Needs attention" value={String(totals.needsReview)} detail={`${totals.missingRates} missing rates`} />
+                <StatCard
+                    label="Estimated payment"
+                    value={formatMoney(totals.pay, "CAD")}
+                    detail="Based on valid recorded hours"
+                />
+                <StatCard
+                    label="Within schedule"
+                    value={formatHours(totals.standardPayable)}
+                    detail={`Recorded: ${formatHours(totals.worked)} · Scheduled: ${formatHours(totals.scheduled)}`}
+                />
+                <StatCard
+                    label="Needs attention"
+                    value={String(totals.needsReview)}
+                    detail={`${formatHours(totals.extra)} additional · ${totals.missingRates} missing rates`}
+                />
                 <StatCard label="Open shifts" value={String(totals.openShifts)} detail="May affect totals" />
             </section>
 
             <section style={cardStyle}>
                 <div style={sectionHeaderStyle}>
                     <div>
-                        <h2 style={sectionTitleStyle}>Technician time & labor cost</h2>
+                        <h2 style={sectionTitleStyle}>Employee hours & estimated payments</h2>
                         <p style={sectionTextStyle}>
-                            Review scheduled hours, recorded shift hours, estimated labor cost, and items that need attention before preparing payroll.
+                            Review recorded hours, hourly rates, estimated employee payments, and items that need attention before paying employees.
                         </p>
                     </div>
 
@@ -544,11 +795,12 @@ export default function PayrollPage() {
                                     <th style={thStyle}>Role</th>
                                     <th style={thStyleRight}>Scheduled</th>
                                     <th style={thStyleRight}>Recorded</th>
-                                    <th style={thStyleRight}>Variance</th>
+                                    <th style={thStyleRight}>Within schedule</th>
+                                    <th style={thStyleRight}>Additional</th>
                                     <th style={thStyleRight}>Rate</th>
-                                    <th style={thStyleRight}>Est. Labor Cost</th>
-                                    <th style={thStyle}>Flags</th>
-                                    <th style={thStyle}>Status</th>
+                                    <th style={thStyleRight}>Est. Payment</th>
+                                    <th style={thStyle}>Issues</th>
+                                    <th style={thStyle}>Payment status</th>
                                 </tr>
                             </thead>
 
@@ -563,7 +815,7 @@ export default function PayrollPage() {
                                             <td style={tdStyle}>
                                                 <button
                                                     type="button"
-                                                    onClick={() => router.push(`/payroll/members/${row.user_id}`)}
+                                                    onClick={() => openMemberPayrollProfile(row.user_id)}
                                                     style={linkButtonStyle}
                                                 >
                                                     {memberName}
@@ -572,9 +824,32 @@ export default function PayrollPage() {
                                             <td style={tdStyle}>
                                                 <span style={roleBadgeStyle}>{humanRole(row.role)}</span>
                                             </td>
-                                            <td style={tdStyleNumeric}>{formatHours(row.scheduled_hours)}</td>
-                                            <td style={tdStyleNumeric}>{formatHours(row.worked_hours)}</td>
-                                            <td style={tdStyleNumeric}>{formatHours(row.difference_hours)}</td>
+                                            <td style={tdStyleNumeric}>
+                                                {row.work_time_mode === "scheduled"
+                                                    ? formatHours(row.scheduled_hours)
+                                                    : "Flexible"}
+                                            </td>
+                                            <td style={tdStyleNumeric}>
+                                                {formatHours(row.worked_hours)}
+                                            </td>
+                                            <td style={tdStyleNumeric}>
+                                                {formatHours(row.standard_payable_hours)}
+                                            </td>
+                                            <td
+                                                style={{
+                                                    ...tdStyleNumeric,
+                                                    color:
+                                                        row.extra_hours > 0
+                                                            ? "#92400e"
+                                                            : undefined,
+                                                    fontWeight:
+                                                        row.extra_hours > 0
+                                                            ? 800
+                                                            : undefined,
+                                                }}
+                                            >
+                                                {formatHours(row.extra_hours)}
+                                            </td>
                                             <td style={tdStyleNumeric}>
                                                 {row.hourly_rate == null ? (
                                                     <span style={warningBadgeStyle}>Rate not set</span>
@@ -592,18 +867,45 @@ export default function PayrollPage() {
                                             <td style={tdStyle}>
                                                 {flags.length > 0 ? (
                                                     <div style={flagListStyle}>
-                                                        {flags.map((flag) => (
-                                                            <span key={flag.label} style={flagBadgeStyle(flag.tone)}>
-                                                                {flag.label}
-                                                            </span>
-                                                        ))}
+                                                        {flags.map((flag) =>
+                                                            flag.label === "Open shift" ? (
+                                                                <button
+                                                                    key={flag.label}
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        router.push(
+                                                                            `/payroll/members/${row.user_id}#shift-history`
+                                                                        )
+                                                                    }
+                                                                    style={openShiftButtonStyle}
+                                                                    title="Review the open shift"
+                                                                >
+                                                                    Open shift
+                                                                </button>
+                                                            ) : (
+                                                                <span
+                                                                    key={flag.label}
+                                                                    style={flagBadgeStyle(flag.tone)}
+                                                                >
+                                                                    {flag.label}
+                                                                </span>
+                                                            )
+                                                        )}
                                                     </div>
                                                 ) : (
                                                     <span style={microTextStyle}>-</span>
                                                 )}
                                             </td>
                                             <td style={tdStyle}>
-                                                <span style={statusBadgeStyle(status)}>{status}</span>
+                                                <span
+                                                    style={employeePaymentStatusBadgeStyle(
+                                                        row.employee_payment_status
+                                                    )}
+                                                >
+                                                    {employeePaymentStatusLabel(
+                                                        row.employee_payment_status
+                                                    )}
+                                                </span>
                                             </td>
                                         </tr>
                                     );
@@ -626,7 +928,7 @@ export default function PayrollPage() {
                                         <div style={{ minWidth: 0 }}>
                                             <button
                                                 type="button"
-                                                onClick={() => router.push(`/payroll/members/${row.user_id}`)}
+                                                onClick={() => openMemberPayrollProfile(row.user_id)}
                                                 style={{
                                                     ...mobileNameButtonStyle,
                                                     cursor: "pointer",
@@ -638,31 +940,82 @@ export default function PayrollPage() {
                                             <div style={mobileSubheadStyle}>{humanRole(row.role)}</div>
                                         </div>
 
-                                        <span style={statusBadgeStyle(status)}>{status}</span>
+                                        <span
+                                            style={employeePaymentStatusBadgeStyle(
+                                                row.employee_payment_status
+                                            )}
+                                        >
+                                            {employeePaymentStatusLabel(
+                                                row.employee_payment_status
+                                            )}
+                                        </span>
                                     </div>
 
                                     <div style={mobileMetricGridStyle}>
-                                        <MobileMetric label="Scheduled Hours" value={formatHours(row.scheduled_hours)} />
-                                        <MobileMetric label="Recorded Hours" value={formatHours(row.worked_hours)} />
-                                        <MobileMetric label="Variance" value={formatHours(row.difference_hours)} />
+                                        <MobileMetric
+                                            label="Scheduled"
+                                            value={
+                                                row.work_time_mode === "scheduled"
+                                                    ? formatHours(row.scheduled_hours)
+                                                    : "Flexible"
+                                            }
+                                        />
+                                        <MobileMetric
+                                            label="Recorded"
+                                            value={formatHours(row.worked_hours)}
+                                        />
+                                        <MobileMetric
+                                            label="Within schedule"
+                                            value={formatHours(
+                                                row.standard_payable_hours
+                                            )}
+                                        />
+                                        <MobileMetric
+                                            label="Additional"
+                                            value={formatHours(row.extra_hours)}
+                                        />
                                         <MobileMetric
                                             label="Rate"
                                             value={row.hourly_rate == null ? "Not set" : formatMoney(row.hourly_rate, row.currency_code)}
                                         />
                                         <MobileMetric
-                                            label="Est. Labor Cost"
+                                            label="Est. Payment"
                                             value={row.estimated_pay == null ? "Not set" : formatMoney(row.estimated_pay, row.currency_code)}
                                             emphasis
+                                        />
+                                        <MobileMetric
+                                            label="Payment Status"
+                                            value={employeePaymentStatusLabel(
+                                                row.employee_payment_status
+                                            )}
                                         />
                                     </div>
 
                                     {flags.length > 0 ? (
                                         <div style={mobileFlagsStyle}>
-                                            {flags.map((flag) => (
-                                                <span key={flag.label} style={flagBadgeStyle(flag.tone)}>
-                                                    {flag.label}
-                                                </span>
-                                            ))}
+                                            {flags.map((flag) =>
+                                                flag.label === "Open shift" ? (
+                                                    <button
+                                                        key={flag.label}
+                                                        type="button"
+                                                        onClick={() =>
+                                                            router.push(
+                                                                `/payroll/members/${row.user_id}#shift-history`
+                                                            )
+                                                        }
+                                                        style={openShiftButtonStyle}
+                                                    >
+                                                        Open shift
+                                                    </button>
+                                                ) : (
+                                                    <span
+                                                        key={flag.label}
+                                                        style={flagBadgeStyle(flag.tone)}
+                                                    >
+                                                        {flag.label}
+                                                    </span>
+                                                )
+                                            )}
                                         </div>
                                     ) : null}
                                 </article>
@@ -720,6 +1073,21 @@ function StatCard({ label, value, detail }: { label: string; value: string; deta
             <div style={statValueStyle}>{value}</div>
             {detail ? <div style={statDetailStyle}>{detail}</div> : null}
         </div>
+    );
+}
+
+export default function PayrollPage() {
+    return (
+        <Suspense
+            fallback={
+                <PageState
+                    title="Employee Payments"
+                    message="Loading employee payment period..."
+                />
+            }
+        >
+            <PayrollPageContent />
+        </Suspense>
     );
 }
 
@@ -1141,6 +1509,54 @@ function flagBadgeStyle(tone: PayrollFlag["tone"]): CSSProperties {
         fontWeight: 900,
         lineHeight: 1,
         whiteSpace: "nowrap",
+    };
+}
+
+const openShiftButtonStyle: CSSProperties = {
+    ...warningBadgeStyle,
+    background: "#eff6ff",
+    border: "1px solid #93c5fd",
+    color: "#1d4ed8",
+    cursor: "pointer",
+    textDecoration: "underline",
+    textUnderlineOffset: 2,
+};
+
+function employeePaymentStatusBadgeStyle(
+    status: EmployeePaymentStatus
+): CSSProperties {
+    if (status === "paid") {
+        return {
+            ...warningBadgeStyle,
+            background: "#ecfdf5",
+            border: "1px solid #bbf7d0",
+            color: "#047857",
+        };
+    }
+
+    if (status === "partially_paid") {
+        return {
+            ...warningBadgeStyle,
+            background: "#eff6ff",
+            border: "1px solid #bfdbfe",
+            color: "#1d4ed8",
+        };
+    }
+
+    if (status === "approved") {
+        return {
+            ...warningBadgeStyle,
+            background: "#f0fdf4",
+            border: "1px solid #bbf7d0",
+            color: "#166534",
+        };
+    }
+
+    return {
+        ...warningBadgeStyle,
+        background: "#f3f4f6",
+        border: "1px solid #e5e7eb",
+        color: "#4b5563",
     };
 }
 

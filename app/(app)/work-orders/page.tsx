@@ -41,6 +41,10 @@ import {
     insertWorkOrder,
     type WorkOrderStatus,
 } from "../../../lib/supabase/workOrders";
+import {
+    fetchPartnerVisibleWorkOrders,
+    type PartnerVisibleWorkOrderRow,
+} from "../../../lib/supabase/partnerWorkOrders";
 
 // ✅ BLOQUEO OPERATIVO (Jornada)
 import { getOpenShift } from "../../../lib/supabase/shifts";
@@ -141,7 +145,9 @@ function WorkOrdersPageInner() {
     const adminSectionParam = searchParams.get("section");
 
     const [rows, setRows] = useState<WorkOrder[]>([]);
+    const [partnerWorkRows, setPartnerWorkRows] = useState<PartnerVisibleWorkOrderRow[]>([]);
     const [loadingWO, setLoadingWO] = useState(false);
+    const [loadingPartnerWork, setLoadingPartnerWork] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
     const [workOrderSearch, setWorkOrderSearch] = useState("");
     const [workOrderCustomerFilter, setWorkOrderCustomerFilter] = useState("all");
@@ -241,7 +247,7 @@ function WorkOrdersPageInner() {
     const [openShiftId, setOpenShiftId] = useState<string | null>(null);
     const [shiftLoading, setShiftLoading] = useState(false);
 
-    const canOperate = true;
+    const canOperate = openShiftId !== null;
 
     const refreshShift = useCallback(async (cid: string) => {
         setShiftLoading(true);
@@ -253,6 +259,21 @@ function WorkOrdersPageInner() {
             setOpenShiftId(null);
         } finally {
             setShiftLoading(false);
+        }
+    }, []);
+
+    const refreshPartnerWork = useCallback(async (cid: string) => {
+        setLoadingPartnerWork(true);
+        try {
+            const { data, error } = await fetchPartnerVisibleWorkOrders(cid);
+            if (error) throw error;
+
+            setPartnerWorkRows((data ?? []) as PartnerVisibleWorkOrderRow[]);
+        } catch (e: any) {
+            console.warn("refreshPartnerWork ERROR:", e?.message ?? e);
+            setPartnerWorkRows([]);
+        } finally {
+            setLoadingPartnerWork(false);
         }
     }, []);
 
@@ -637,6 +658,13 @@ function WorkOrdersPageInner() {
         refreshMembers(companyId);
     }, [companyId, refreshMembers, user]);
 
+    useEffect(() => {
+        if (!user) return;
+        if (!companyId) return;
+
+        refreshPartnerWork(companyId);
+    }, [companyId, refreshPartnerWork, user]);
+
     const filtered = useMemo(() => {
         const now = Date.now();
         const myUserId = user?.id ?? null;
@@ -676,6 +704,18 @@ function WorkOrdersPageInner() {
         if (!isTechView || !currentUserId) return [];
         return rows.filter((w) => w.assigned_to === currentUserId);
     }, [rows, isTechView, currentUserId]);
+
+    const techPartnerWorkRows = useMemo(() => {
+        if (!isTechView || !currentUserId) return [];
+
+        return partnerWorkRows
+            .filter((row) => row.assigned_technician_id === currentUserId)
+            .sort((a, b) => {
+                const aTime = new Date(a.scheduled_for ?? a.assignment_created_at).getTime();
+                const bTime = new Date(b.scheduled_for ?? b.assignment_created_at).getTime();
+                return bTime - aTime;
+            });
+    }, [currentUserId, isTechView, partnerWorkRows]);
 
     const visibleRows = isTechView ? techRows : filtered;
 
@@ -850,14 +890,24 @@ function WorkOrdersPageInner() {
         const hasMore = !hasWorkOrderFilters && sectionRows.length > 5;
 
         return (
-            <section style={{ marginTop: 20 }}>
+            <section
+                style={{
+                    marginTop: 12,
+                    border: `1px solid ${MR_THEME.colors.border}`,
+                    borderRadius: MR_THEME.radius.card,
+                    background: MR_THEME.colors.cardBg,
+                    boxShadow: MR_THEME.shadows.card,
+                    overflow: "hidden",
+                }}
+            >
                 <div
                     style={{
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
                         gap: 12,
-                        marginBottom: 10,
+                        padding: "15px 17px",
+                        borderBottom: `1px solid ${MR_THEME.colors.border}`,
                         flexWrap: "wrap",
                     }}
                 >
@@ -869,15 +919,30 @@ function WorkOrdersPageInner() {
                             flexWrap: "wrap",
                         }}
                     >
-                        <div
-                            style={{
-                                fontSize: 23,
-                                fontWeight: 900,
-                                color: "#0f172a",
-                                letterSpacing: "-0.03em",
-                            }}
-                        >
-                            {title}
+                        <div>
+                            <div
+                                style={{
+                                    fontSize: 10,
+                                    fontWeight: 900,
+                                    textTransform: "uppercase",
+                                    letterSpacing: "0.08em",
+                                    color: MR_THEME.colors.textMuted,
+                                    marginBottom: 3,
+                                }}
+                            >
+                                Current queue
+                            </div>
+
+                            <div
+                                style={{
+                                    fontSize: 20,
+                                    fontWeight: 950,
+                                    color: MR_THEME.colors.textPrimary,
+                                    letterSpacing: "-0.02em",
+                                }}
+                            >
+                                {title}
+                            </div>
                         </div>
 
                         <div
@@ -905,10 +970,11 @@ function WorkOrdersPageInner() {
                                 }))
                             }
                             style={{
-                                padding: "8px 12px",
-                                borderRadius: 10,
-                                border: "1px solid #d1d5db",
-                                background: "white",
+                                minHeight: 34,
+                                padding: "7px 11px",
+                                borderRadius: MR_THEME.radius.control,
+                                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                background: MR_THEME.colors.cardBg,
                                 cursor: "pointer",
                                 fontSize: 12,
                                 fontWeight: 800,
@@ -922,18 +988,25 @@ function WorkOrdersPageInner() {
                 {sectionRows.length === 0 ? (
                     <div
                         style={{
-                            padding: "14px 2px",
-                            color: "#6b7280",
-                            fontSize: 14,
+                            margin: 16,
+                            padding: "20px 18px",
+                            borderRadius: MR_THEME.radius.control,
+                            border: `1px dashed ${MR_THEME.colors.borderStrong}`,
+                            background: MR_THEME.colors.cardBgSoft,
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 13,
+                            lineHeight: 1.5,
+                            fontWeight: 700,
                         }}
                     >
                         {hasWorkOrderFilters
-                            ? "No work orders match the current filters in this section."
+                            ? "No work orders match the current filters in this queue."
                             : emptyMessage}
                     </div>
                 ) : (
-                    <WorkOrdersList
-                        rows={visibleRows}
+                    <div style={{ padding: 14 }}>
+                        <WorkOrdersList
+                            rows={visibleRows}
                         companyId={companyId}
                         isAdminOrOwner={isAdminOrOwner}
                         techMembers={techMembers}
@@ -956,8 +1029,9 @@ function WorkOrdersPageInner() {
                                 alert("Error creando factura: " + (e?.message ?? e));
                             }
                         }}
-                        AuditPanel={WorkOrderAuditPanel}
-                    />
+                            AuditPanel={WorkOrderAuditPanel}
+                        />
+                    </div>
                 )}
             </section>
         );
@@ -1169,6 +1243,166 @@ function WorkOrdersPageInner() {
                     }}
                     AuditPanel={WorkOrderAuditPanel}
                 />
+            )}
+        </section>
+    );
+
+    const renderPartnerTechSection = (
+        title: string,
+        sectionRows: PartnerVisibleWorkOrderRow[]
+    ) => (
+        <section style={{ marginTop: 18 }}>
+            <div
+                style={{
+                    marginBottom: 10,
+                    fontSize: 20,
+                    fontWeight: 900,
+                    color: "#111827",
+                    letterSpacing: "-0.02em",
+                }}
+            >
+                {title}
+            </div>
+
+            {loadingPartnerWork ? (
+                <div
+                    style={{
+                        padding: "14px 2px",
+                        color: "#6b7280",
+                        fontSize: 14,
+                    }}
+                >
+                    Loading partner work...
+                </div>
+            ) : sectionRows.length === 0 ? (
+                <div
+                    style={{
+                        padding: "14px 2px",
+                        color: "#6b7280",
+                        fontSize: 14,
+                    }}
+                >
+                    No partner work assigned to you.
+                </div>
+            ) : (
+                <div style={{ display: "grid", gap: 12 }}>
+                    {sectionRows.map((row) => (
+                        <div
+                            key={row.partner_assignment_id}
+                            style={{
+                                border: `1px solid ${MR_THEME.colors.border}`,
+                                borderRadius: MR_THEME.radius.card,
+                                background: MR_THEME.colors.cardBg,
+                                padding: isCompactDesktop ? 14 : 16,
+                                boxShadow: MR_THEME.shadows.card,
+                                display: "grid",
+                                gap: 10,
+                            }}
+                        >
+                            <div
+                                style={{
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    gap: 12,
+                                    alignItems: "flex-start",
+                                    flexWrap: "wrap",
+                                }}
+                            >
+                                <div style={{ minWidth: 0 }}>
+                                    <div
+                                        style={{
+                                            display: "flex",
+                                            gap: 8,
+                                            flexWrap: "wrap",
+                                            alignItems: "center",
+                                            marginBottom: 6,
+                                        }}
+                                    >
+                                        <span
+                                            style={{
+                                                padding: "4px 9px",
+                                                borderRadius: 999,
+                                                background: MR_THEME.colors.primarySoft,
+                                                color: MR_THEME.colors.primary,
+                                                fontSize: 11,
+                                                fontWeight: 900,
+                                                textTransform: "uppercase",
+                                                letterSpacing: "0.04em",
+                                            }}
+                                        >
+                                            Partner Work
+                                        </span>
+
+                                        <span
+                                            style={{
+                                                padding: "4px 9px",
+                                                borderRadius: 999,
+                                                background: MR_THEME.colors.cardBgSoft,
+                                                color: MR_THEME.colors.textSecondary,
+                                                fontSize: 11,
+                                                fontWeight: 900,
+                                                textTransform: "uppercase",
+                                            }}
+                                        >
+                                            {row.assignment_status.replace("_", " ")}
+                                        </span>
+                                    </div>
+
+                                    <div
+                                        style={{
+                                            fontSize: 18,
+                                            fontWeight: 900,
+                                            color: MR_THEME.colors.textPrimary,
+                                            marginBottom: 4,
+                                        }}
+                                    >
+                                        {row.work_order_number || "Partner work"}
+                                    </div>
+
+                                    <div
+                                        style={{
+                                            color: MR_THEME.colors.textSecondary,
+                                            fontSize: 14,
+                                            lineHeight: 1.45,
+                                        }}
+                                    >
+                                        {row.job_type || "Assigned partner work"}
+                                    </div>
+
+                                    <div
+                                        style={{
+                                            marginTop: 4,
+                                            color: MR_THEME.colors.textMuted,
+                                            fontSize: 13,
+                                        }}
+                                    >
+                                        {row.service_address || "No address provided"}
+                                    </div>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.push(
+                                            `/work-orders/partner-assigned/${row.partner_assignment_id}`
+                                        )
+                                    }
+                                    style={{
+                                        padding: "8px 12px",
+                                        borderRadius: MR_THEME.radius.control,
+                                        border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                        background: MR_THEME.colors.cardBg,
+                                        color: MR_THEME.colors.textPrimary,
+                                        fontWeight: 850,
+                                        cursor: "pointer",
+                                    }}
+                                >
+                                    Open
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
             )}
         </section>
     );
@@ -1401,6 +1635,13 @@ function WorkOrdersPageInner() {
                                 isTechView={isTechView}
                                 companyName={companyName}
                                 compactDesktop={isCompactDesktop}
+                                counts={{
+                                    total: rows.length,
+                                    needsAttention: adminNeedsAttentionRows.length,
+                                    activeWork: adminActiveRows.length,
+                                    readyToInvoice: adminReadyToInvoiceRows.length,
+                                    history: adminHistoryRows.length,
+                                }}
                             />
 
                             {cameFromControlCenter ? (
@@ -1432,91 +1673,174 @@ function WorkOrdersPageInner() {
                         </header>
 
                         {!isTechView ? (
-                            <div
+                            <section
                                 style={{
-                                    display: "grid",
-                                    gridTemplateColumns: isCompactDesktop
-                                        ? "auto minmax(260px, 1fr) minmax(190px, 260px) auto"
-                                        : "1fr",
-                                    alignItems: isCompactDesktop ? "center" : undefined,
-                                    gap: isCompactDesktop ? 10 : MR_THEME.spacing.sm,
-                                    width: "100%",
-                                    maxWidth: "100%",
                                     marginBottom: isCompactDesktop ? 10 : MR_THEME.spacing.md,
+                                    border: `1px solid ${MR_THEME.colors.border}`,
+                                    borderRadius: MR_THEME.radius.card,
+                                    background: MR_THEME.colors.cardBg,
+                                    boxShadow: MR_THEME.shadows.card,
                                     overflow: "hidden",
                                 }}
                             >
-                                <WorkOrdersAdminSectionTabs
-                                    adminActiveSection={adminActiveSection}
-                                    setAdminActiveSection={setAdminActiveSection}
-                                    counts={{
-                                        needsAttention: adminNeedsAttentionRows.length,
-                                        activeWork: adminActiveRows.length,
-                                        readyToInvoice: adminReadyToInvoiceRows.length,
-                                        history: adminHistoryRows.length,
+                                <div
+                                    style={{
+                                        padding: "16px 18px",
+                                        borderBottom: `1px solid ${MR_THEME.colors.border}`,
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "center",
+                                        gap: 14,
+                                        flexWrap: "wrap",
                                     }}
-                                    compactDesktop={isCompactDesktop}
-                                />
+                                >
+                                    <div>
+                                        <div
+                                            style={{
+                                                fontSize: 11,
+                                                fontWeight: 900,
+                                                letterSpacing: "0.08em",
+                                                textTransform: "uppercase",
+                                                color: MR_THEME.colors.textMuted,
+                                                marginBottom: 4,
+                                            }}
+                                        >
+                                            Operations pipeline
+                                        </div>
 
-                                {isCompactDesktop ? (
-                                    <input
-                                        value={workOrderSearch}
-                                        onChange={(event) => setWorkOrderSearch(event.target.value)}
-                                        placeholder="Search work orders"
-                                        style={{
-                                            width: "100%",
-                                            minHeight: 36,
-                                            padding: "0 12px",
-                                            borderRadius: MR_THEME.radius.control,
-                                            border: `1px solid ${MR_THEME.colors.borderStrong}`,
-                                            background: MR_THEME.colors.cardBg,
-                                            color: MR_THEME.colors.textPrimary,
-                                            fontSize: 13,
-                                            fontWeight: 650,
-                                            outline: "none",
-                                            boxSizing: "border-box",
-                                        }}
-                                    />
-                                ) : null}
+                                        <div
+                                            style={{
+                                                color: MR_THEME.colors.textPrimary,
+                                                fontSize: 20,
+                                                fontWeight: 950,
+                                                letterSpacing: "-0.015em",
+                                            }}
+                                        >
+                                            Work Order register
+                                        </div>
 
-                                {isCompactDesktop ? (
-                                    <select
-                                        value={workOrderCustomerFilter}
-                                        onChange={(event) => setWorkOrderCustomerFilter(event.target.value)}
+                                        <div
+                                            style={{
+                                                marginTop: 5,
+                                                color: MR_THEME.colors.textSecondary,
+                                                fontSize: 13,
+                                                lineHeight: 1.45,
+                                            }}
+                                        >
+                                            Review assignments, execution status, completion, and invoice readiness.
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div
+                                    style={{
+                                        display: "grid",
+                                        gridTemplateColumns: isCompactDesktop
+                                            ? "minmax(260px, 1fr) minmax(190px, 260px) auto"
+                                            : "1fr",
+                                        alignItems: "center",
+                                        gap: isCompactDesktop ? 10 : MR_THEME.spacing.sm,
+                                        padding: "14px 16px",
+                                        background: MR_THEME.colors.cardBgSoft,
+                                    }}
+                                >
+                                    <div
                                         style={{
-                                            width: "100%",
-                                            minHeight: 36,
-                                            padding: "0 12px",
-                                            borderRadius: MR_THEME.radius.control,
-                                            border: `1px solid ${MR_THEME.colors.borderStrong}`,
-                                            background: MR_THEME.colors.cardBg,
-                                            color: MR_THEME.colors.textPrimary,
-                                            fontSize: 13,
-                                            fontWeight: 650,
-                                            outline: "none",
-                                            boxSizing: "border-box",
+                                            gridColumn: "1 / -1",
+                                            minWidth: 0,
+                                            overflow: "hidden",
                                         }}
                                     >
-                                        <option value="all">All customers</option>
-                                        {workOrderCustomerOptions.map((name) => (
-                                            <option key={name} value={name}>
-                                                {name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                ) : null}
+                                        <WorkOrdersAdminSectionTabs
+                                            adminActiveSection={adminActiveSection}
+                                            setAdminActiveSection={setAdminActiveSection}
+                                            counts={{
+                                                needsAttention: adminNeedsAttentionRows.length,
+                                                activeWork: adminActiveRows.length,
+                                                readyToInvoice: adminReadyToInvoiceRows.length,
+                                                history: adminHistoryRows.length,
+                                            }}
+                                            compactDesktop={isCompactDesktop}
+                                        />
+                                    </div>
 
-                                <WorkOrdersAdminActions
-                                    showNewWO={showNewWO}
-                                    onToggleNewWO={handleToggleNewWorkOrder}
-                                    onRefresh={() => {
-                                        if (companyId) loadOrders(companyId);
+                                    {isCompactDesktop ? (
+                                        <input
+                                            value={workOrderSearch}
+                                            onChange={(event) => setWorkOrderSearch(event.target.value)}
+                                            placeholder="Search work orders"
+                                            style={{
+                                                width: "100%",
+                                                minHeight: 40,
+                                                padding: "0 12px",
+                                                borderRadius: MR_THEME.radius.control,
+                                                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                                background: MR_THEME.colors.cardBg,
+                                                color: MR_THEME.colors.textPrimary,
+                                                fontSize: 13,
+                                                fontWeight: 650,
+                                                outline: "none",
+                                                boxSizing: "border-box",
+                                            }}
+                                        />
+                                    ) : null}
+
+                                    {isCompactDesktop ? (
+                                        <select
+                                            value={workOrderCustomerFilter}
+                                            onChange={(event) => setWorkOrderCustomerFilter(event.target.value)}
+                                            style={{
+                                                width: "100%",
+                                                minHeight: 40,
+                                                padding: "0 12px",
+                                                borderRadius: MR_THEME.radius.control,
+                                                border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                                background: MR_THEME.colors.cardBg,
+                                                color: MR_THEME.colors.textPrimary,
+                                                fontSize: 13,
+                                                fontWeight: 650,
+                                                outline: "none",
+                                                boxSizing: "border-box",
+                                            }}
+                                        >
+                                            <option value="all">All customers</option>
+                                            {workOrderCustomerOptions.map((name) => (
+                                                <option key={name} value={name}>
+                                                    {name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    ) : null}
+
+                                    <WorkOrdersAdminActions
+                                        showNewWO={showNewWO}
+                                        onToggleNewWO={handleToggleNewWorkOrder}
+                                        onRefresh={() => {
+                                            if (companyId) loadOrders(companyId);
+                                        }}
+                                        compactDesktop={isCompactDesktop}
+                                        layout={isCompactDesktop ? "inline" : "stacked"}
+                                        canCreateWorkOrders={canCreateWorkOrders}
+                                    />
+                                </div>
+
+                                <div
+                                    style={{
+                                        padding: "0 16px 14px",
+                                        background: MR_THEME.colors.cardBgSoft,
                                     }}
-                                    compactDesktop={isCompactDesktop}
-                                    layout={isCompactDesktop ? "inline" : "stacked"}
-                                    canCreateWorkOrders={canCreateWorkOrders}
-                                />
-                            </div>
+                                >
+                                    <OperationalShiftBanner
+                                        shiftLoading={shiftLoading}
+                                        canOperate={canOperate}
+                                        onRefreshShift={() => {
+                                            if (companyId) refreshShift(companyId);
+                                        }}
+                                        onGoCheckIn={() => router.push("/my-day")}
+                                        compactDesktop={isCompactDesktop}
+                                    />
+                                </div>
+                            </section>
                         ) : null}
                         {isAdminOrOwner && subscriptionInfo && !canCreateWorkOrders ? (
                             <div
@@ -2121,18 +2445,6 @@ function WorkOrdersPageInner() {
                             </section>
                         ) : null}
 
-                        <div style={{ marginBottom: isCompactDesktop ? 14 : 18 }}>
-                            {/* ✅ BLOQUEO OPERATIVO: Banner (Jornada) */}
-                            <OperationalShiftBanner
-                                shiftLoading={shiftLoading}
-                                canOperate={canOperate}
-                                onRefreshShift={() => {
-                                    if (companyId) refreshShift(companyId);
-                                }}
-                                onGoCheckIn={() => router.replace("/control-center")}
-                                compactDesktop={isCompactDesktop}
-                            />
-                        </div>
 
                         {errorMessage ? (
                             <div
@@ -2153,12 +2465,13 @@ function WorkOrdersPageInner() {
                         {loadingWO ? (
                             <div style={{ opacity: 0.7 }}>Loading work orders...</div>
                         ) : isTechView ? (
-                            visibleRows.length === 0 ? (
+                            visibleRows.length === 0 && techPartnerWorkRows.length === 0 ? (
                                 <div style={{ opacity: 0.6 }}>No assigned work orders.</div>
                             ) : (
                                 <>
                                     {renderTechSection("My Active Work", searchedTechInProgressRows)}
                                     {renderTechSection("My Assigned Work", searchedTechAssignedRows)}
+                                    {renderPartnerTechSection("Partner Work Assigned to Me", techPartnerWorkRows)}
                                     {renderTechSection("Recent Completed", searchedTechCompletedRows)}
                                 </>
                             )
@@ -2181,9 +2494,9 @@ function WorkOrdersPageInner() {
                         ) : adminActiveSection === "ready_to_invoice" ? (
                             renderAdminSection(
                                 "ready_to_invoice",
-                                "Ready to Invoice",
+                                "Billing",
                                 searchedAdminReadyToInvoiceRows,
-                                "No work orders ready to invoice."
+                                "No completed work orders are waiting for billing follow-up."
                             )
                         ) : (
                             renderAdminSection(

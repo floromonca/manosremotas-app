@@ -8,7 +8,7 @@ import {
 } from "../memberDetailStyles";
 import { humanRole } from "../memberDetailUtils";
 
-type MemberRole = "owner" | "admin" | "tech" | "viewer";
+type MemberRole = "owner" | "admin" | "office_staff" | "tech" | "viewer";
 
 type MemberProfile = {
     full_name: string | null;
@@ -118,17 +118,19 @@ export default function MemberBasicInfoCard({
                                 }
                                 style={inputStyle}
                             >
-                                <option value="owner">owner</option>
-                                <option value="admin">admin</option>
-                                <option value="tech">tech</option>
-                                <option value="viewer">viewer</option>
+                                <option value="owner">Owner</option>
+                                <option value="admin">Administrator</option>
+                                <option value="office_staff">Office staff</option>
+                                <option value="tech">Technician</option>
+                                <option value="viewer">Viewer</option>
                             </select>
                         </label>
+
                     </div>
 
                     <div style={statsGridStyle}>
                         <InfoCard label="Email" value={memberEmail} />
-                        <InfoCard label="Company" value={companyName || "—"} />
+                       <InfoCard label="Company" value={companyName || "—"} />
                     </div>
 
                     <div style={buttonRowStyle}>
@@ -309,3 +311,4 @@ const emailValueStyle: CSSProperties = {
     wordBreak: "break-word",
     lineHeight: 1.25,
 };
+

@@ -45,6 +45,8 @@ type Props = {
     invoiceIsLocked: boolean;
     hasInvoice: boolean;
     invoiceStatus: string | null;
+    canUpdateExecution: boolean;
+    executionBlockedReason: string | null;
 };
 
 function money(value: number) {
@@ -69,7 +71,12 @@ export default function WorkOrderItemsTable({
     invoiceIsLocked,
     hasInvoice,
     invoiceStatus,
+    canUpdateExecution,
+    executionBlockedReason,
 }: Props) {
+    const executionDisabled =
+        invoiceIsLocked ||
+        (!isAdmin && !canUpdateExecution);
     const [openNoteItemId, setOpenNoteItemId] = React.useState<string | null>(null);
     const [editingItemId, setEditingItemId] = React.useState<string | null>(null);
     const [editDraft, setEditDraft] = React.useState<EditItemDraft | null>(null);
@@ -281,6 +288,9 @@ export default function WorkOrderItemsTable({
                                         <input
                                             type="text"
                                             inputMode="numeric"
+                                            disabled={
+                                                executionDisabled
+                                            }
                                             pattern="[0-9]*"
                                             value={localQtyDone[it.item_id] ?? (qtyDone ?? "").toString()}
                                             placeholder="0"
@@ -292,9 +302,25 @@ export default function WorkOrderItemsTable({
                                                 fontWeight: 700,
                                                 fontSize: 15,
                                                 textAlign: "center",
-                                                background: MR_THEME.colors.cardBg,
-                                                color: "#0f172a",
-                                                WebkitTextFillColor: "#0f172a",
+                                                background:
+                                                    executionDisabled
+                                                        ? MR_THEME.colors.cardBgSoft
+                                                        : MR_THEME.colors.cardBg,
+                                                color: executionDisabled
+                                                    ? MR_THEME.colors.textMuted
+                                                    : "#0f172a",
+                                                WebkitTextFillColor:
+                                                    executionDisabled
+                                                        ? MR_THEME.colors.textMuted
+                                                        : "#0f172a",
+                                                cursor:
+                                                    executionDisabled
+                                                        ? "not-allowed"
+                                                        : "text",
+                                                opacity:
+                                                    executionDisabled
+                                                        ? 0.7
+                                                        : 1,
                                             }}
                                             onChange={(e) => {
                                                 setLocalQtyDone((prev) => ({
@@ -400,14 +426,30 @@ export default function WorkOrderItemsTable({
 
                                     <button
                                         type="button"
+                                        disabled={
+                                            executionDisabled
+                                        }
+                                        title={
+                                            executionDisabled
+                                                ? executionBlockedReason ??
+                                                  "Work execution is currently locked."
+                                                : undefined
+                                        }
                                         style={{
                                             border: "none",
                                             background: "transparent",
                                             padding: 0,
-                                            color: MR_THEME.colors.primary,
+                                            color: executionDisabled
+                                                ? MR_THEME.colors.textMuted
+                                                : MR_THEME.colors.primary,
                                             fontSize: 13,
                                             fontWeight: 700,
-                                            cursor: "pointer",
+                                            cursor: executionDisabled
+                                                ? "not-allowed"
+                                                : "pointer",
+                                            opacity: executionDisabled
+                                                ? 0.65
+                                                : 1,
                                             whiteSpace: "nowrap",
                                         }}
                                         onClick={() =>
@@ -963,7 +1005,9 @@ export default function WorkOrderItemsTable({
                                         ) : (
                                             <input
                                                 type="number"
-                                                disabled={invoiceIsLocked}
+                                                disabled={
+                                                    executionDisabled
+                                                }
                                                 value={localQtyDone[it.item_id] ?? (qtyDone ?? "").toString()}
                                                 placeholder="0"
                                                 style={{
@@ -1317,7 +1361,9 @@ export default function WorkOrderItemsTable({
                                         ) : null}
                                         {openNoteItemId === it.item_id ? (
                                             <textarea
-                                                disabled={invoiceIsLocked}
+                                                disabled={
+                                                    executionDisabled
+                                                }
                                                 defaultValue={it.tech_note ?? ""}
                                                 placeholder="Tech note: describe what happened, what was done, or what is pending..."
                                                 onBlur={(e) => {
@@ -1367,17 +1413,38 @@ export default function WorkOrderItemsTable({
                                                 ) : null}
                                                 <button
                                                     type="button"
-                                                    disabled={invoiceIsLocked}
-                                                    onClick={() => setOpenNoteItemId(it.item_id)}
+                                                    disabled={
+                                                        executionDisabled
+                                                    }
+                                                    title={
+                                                        executionDisabled
+                                                            ? executionBlockedReason ??
+                                                              "Work execution is currently locked."
+                                                            : undefined
+                                                    }
+                                                    onClick={() =>
+                                                        setOpenNoteItemId(
+                                                            it.item_id
+                                                        )
+                                                    }
                                                     style={{
                                                         background: "transparent",
                                                         border: "none",
                                                         padding: 0,
                                                         fontSize: 12,
                                                         fontWeight: 700,
-                                                        color: MR_THEME.colors.primary,
-                                                        cursor: invoiceIsLocked ? "not-allowed" : "pointer",
-                                                        opacity: invoiceIsLocked ? 0.6 : 1,
+                                                        color:
+                                                            executionDisabled
+                                                                ? MR_THEME.colors.textMuted
+                                                                : MR_THEME.colors.primary,
+                                                        cursor:
+                                                            executionDisabled
+                                                                ? "not-allowed"
+                                                                : "pointer",
+                                                        opacity:
+                                                            executionDisabled
+                                                                ? 0.6
+                                                                : 1,
                                                         alignSelf: "flex-start",
                                                         marginTop: 2,
                                                     }}

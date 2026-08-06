@@ -60,7 +60,11 @@ export async function POST(req: Request) {
             );
         }
 
-        if (role !== "tech" && role !== "admin") {
+        if (
+            role !== "tech" &&
+            role !== "office_staff" &&
+            role !== "admin"
+        ) {
             return NextResponse.json(
                 { ok: false, error: "Invalid role for invite." },
                 { status: 400 }
