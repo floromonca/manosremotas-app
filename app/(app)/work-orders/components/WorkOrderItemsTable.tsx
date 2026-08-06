@@ -16,6 +16,18 @@ type WorkOrderItem = {
     tech_note?: string | null;
     uom: string | null;
 };
+type WorkOrderItemNote = {
+    note_id: string;
+    company_id: string;
+    work_order_id: string;
+    item_id: string;
+    author_user_id: string | null;
+    author_name: string;
+    author_role: string;
+    note: string;
+    created_at: string;
+};
+
 type EditItemDraft = {
     description: string;
     uom: string;
@@ -30,7 +42,8 @@ type Props = {
     setPriceDraft: React.Dispatch<React.SetStateAction<Record<string, number>>>;
     savingPrice: Record<string, boolean>;
     updateQtyDone: (itemId: string, newQtyDone: number | null) => void | Promise<void>;
-    updateTechNote: (itemId: string, note: string) => void | Promise<void>;
+    itemNotes: WorkOrderItemNote[];
+    saveItemNote: (itemId: string, note: string) => void | Promise<void>;
     priceItem: (itemId: string) => void | Promise<void>;
     updateWorkOrderItem: (
         itemId: string,
@@ -65,7 +78,8 @@ export default function WorkOrderItemsTable({
     setPriceDraft,
     savingPrice,
     updateQtyDone,
-    updateTechNote,
+    itemNotes,
+    saveItemNote,
     priceItem,
     updateWorkOrderItem,
     invoiceIsLocked,
@@ -78,6 +92,10 @@ export default function WorkOrderItemsTable({
         invoiceIsLocked ||
         (!isAdmin && !canUpdateExecution);
     const [openNoteItemId, setOpenNoteItemId] = React.useState<string | null>(null);
+    const [noteDrafts, setNoteDrafts] = React.useState<Record<string, string>>({});
+    const [savingNoteItemId, setSavingNoteItemId] = React.useState<string | null>(null);
+    const [savedNoteItemId, setSavedNoteItemId] = React.useState<string | null>(null);
+    const [noteErrors, setNoteErrors] = React.useState<Record<string, string>>({});
     const [editingItemId, setEditingItemId] = React.useState<string | null>(null);
     const [editDraft, setEditDraft] = React.useState<EditItemDraft | null>(null);
     const [savingEditItemId, setSavingEditItemId] = React.useState<string | null>(null);
@@ -168,6 +186,339 @@ export default function WorkOrderItemsTable({
             setSavingEditItemId(null);
         }
     }
+    function startNoteEditor(itemId: string) {
+        setOpenNoteItemId(itemId);
+        setSavedNoteItemId(null);
+        setNoteErrors((current) => ({
+            ...current,
+            [itemId]: "",
+        }));
+        setNoteDrafts((current) => ({
+            ...current,
+            [itemId]: current[itemId] ?? "",
+        }));
+    }
+
+    function cancelNoteEditor() {
+        setOpenNoteItemId(null);
+    }
+
+    async function submitItemNote(itemId: string) {
+        const draft = noteDrafts[itemId] ?? "";
+        const cleanNote = draft.trim();
+
+        if (!cleanNote) {
+            setNoteErrors((current) => ({
+                ...current,
+                [itemId]: "Write a note before saving.",
+            }));
+            return;
+        }
+
+        setSavingNoteItemId(itemId);
+        setSavedNoteItemId(null);
+        setNoteErrors((current) => ({
+            ...current,
+            [itemId]: "",
+        }));
+
+        try {
+            await saveItemNote(itemId, cleanNote);
+
+            setNoteDrafts((current) => ({
+                ...current,
+                [itemId]: "",
+            }));
+            setOpenNoteItemId(null);
+            setSavedNoteItemId(itemId);
+
+            window.setTimeout(() => {
+                setSavedNoteItemId((current) =>
+                    current === itemId ? null : current
+                );
+            }, 2500);
+        } catch (error: unknown) {
+            setNoteErrors((current) => ({
+                ...current,
+                [itemId]:
+                    error instanceof Error
+                        ? error.message
+                        : "Could not save the note.",
+            }));
+        } finally {
+            setSavingNoteItemId(null);
+        }
+    }
+
+    function formatNoteRole(role: string) {
+        if (role === "owner") return "Owner";
+        if (role === "admin") return "Admin";
+        if (role === "tech") return "Technician";
+        if (role === "legacy") return "Legacy";
+        return role.replaceAll("_", " ");
+    }
+
+    function formatNoteDate(value: string) {
+        const date = new Date(value);
+
+        if (Number.isNaN(date.getTime())) return "";
+
+        return new Intl.DateTimeFormat("en-CA", {
+            dateStyle: "medium",
+            timeStyle: "short",
+        }).format(date);
+    }
+
+    function renderNoteSection(
+        item: WorkOrderItem,
+        showAddButton = true
+    ) {
+        const notes = itemNotes.filter(
+            (entry) => entry.item_id === item.item_id
+        );
+        const isOpen = openNoteItemId === item.item_id;
+        const isSaving = savingNoteItemId === item.item_id;
+        const draft = noteDrafts[item.item_id] ?? "";
+        const error = noteErrors[item.item_id] ?? "";
+
+        return (
+            <div
+                style={{
+                    display: "grid",
+                    gap: 8,
+                    marginTop: 6,
+                }}
+            >
+                {notes.length > 0 ? (
+                    <div style={{ display: "grid", gap: 6 }}>
+                        {notes.map((entry) => (
+                            <div
+                                key={entry.note_id}
+                                style={{
+                                    padding: "8px 10px",
+                                    borderRadius: MR_THEME.radius.control,
+                                    border: `1px solid ${MR_THEME.colors.border}`,
+                                    background: MR_THEME.colors.cardBgSoft,
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        gap: 5,
+                                        flexWrap: "wrap",
+                                        alignItems: "center",
+                                        marginBottom: 4,
+                                        fontSize: 10,
+                                        lineHeight: 1.3,
+                                        color: MR_THEME.colors.textMuted,
+                                    }}
+                                >
+                                    <strong
+                                        style={{
+                                            color: MR_THEME.colors.textPrimary,
+                                            fontSize: 11,
+                                        }}
+                                    >
+                                        {entry.author_name}
+                                    </strong>
+                                    <span>·</span>
+                                    <span>{formatNoteRole(entry.author_role)}</span>
+                                    <span>·</span>
+                                    <span>{formatNoteDate(entry.created_at)}</span>
+                                </div>
+
+                                <div
+                                    style={{
+                                        whiteSpace: "pre-wrap",
+                                        overflowWrap: "anywhere",
+                                        fontSize: 12,
+                                        lineHeight: 1.45,
+                                        color: MR_THEME.colors.textSecondary,
+                                    }}
+                                >
+                                    {entry.note}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                ) : null}
+
+                {isOpen ? (
+                    <div
+                        style={{
+                            display: "grid",
+                            gap: 8,
+                            padding: 10,
+                            borderRadius: 12,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            background: MR_THEME.colors.cardBg,
+                        }}
+                    >
+                        <textarea
+                            disabled={executionDisabled || isSaving}
+                            value={draft}
+                            placeholder="Describe what happened, what was done, or what is pending..."
+                            onChange={(event) => {
+                                const value = event.target.value;
+
+                                setNoteDrafts((current) => ({
+                                    ...current,
+                                    [item.item_id]: value,
+                                }));
+
+                                if (noteErrors[item.item_id]) {
+                                    setNoteErrors((current) => ({
+                                        ...current,
+                                        [item.item_id]: "",
+                                    }));
+                                }
+                            }}
+                            style={{
+                                width: "100%",
+                                minHeight: 76,
+                                padding: "9px 10px",
+                                borderRadius: 10,
+                                border: `1px solid ${
+                                    error
+                                        ? "#dc2626"
+                                        : MR_THEME.colors.borderStrong
+                                }`,
+                                fontSize: 12,
+                                lineHeight: 1.45,
+                                resize: "vertical",
+                                boxSizing: "border-box",
+                                color: MR_THEME.colors.textPrimary,
+                                background: MR_THEME.colors.cardBg,
+                                opacity: isSaving ? 0.75 : 1,
+                            }}
+                        />
+
+                        {error ? (
+                            <div
+                                role="alert"
+                                style={{
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    color: "#b91c1c",
+                                }}
+                            >
+                                {error}
+                            </div>
+                        ) : null}
+
+                        <div
+                            style={{
+                                display: "flex",
+                                gap: 8,
+                                flexWrap: "wrap",
+                            }}
+                        >
+                            <button
+                                type="button"
+                                disabled={
+                                    executionDisabled ||
+                                    isSaving ||
+                                    draft.trim().length === 0
+                                }
+                                onClick={() => submitItemNote(item.item_id)}
+                                style={{
+                                    padding: "8px 12px",
+                                    borderRadius: 10,
+                                    border: `1px solid ${MR_THEME.colors.primary}`,
+                                    background: MR_THEME.colors.primary,
+                                    color: "#ffffff",
+                                    fontSize: 12,
+                                    fontWeight: 900,
+                                    cursor:
+                                        executionDisabled ||
+                                        isSaving ||
+                                        draft.trim().length === 0
+                                            ? "not-allowed"
+                                            : "pointer",
+                                    opacity:
+                                        executionDisabled ||
+                                        isSaving ||
+                                        draft.trim().length === 0
+                                            ? 0.65
+                                            : 1,
+                                }}
+                            >
+                                {isSaving ? "Saving..." : "Save note"}
+                            </button>
+
+                            <button
+                                type="button"
+                                disabled={isSaving}
+                                onClick={cancelNoteEditor}
+                                style={{
+                                    padding: "8px 12px",
+                                    borderRadius: 10,
+                                    border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                                    background: MR_THEME.colors.cardBg,
+                                    color: MR_THEME.colors.textPrimary,
+                                    fontSize: 12,
+                                    fontWeight: 900,
+                                    cursor: isSaving
+                                        ? "not-allowed"
+                                        : "pointer",
+                                    opacity: isSaving ? 0.65 : 1,
+                                }}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                ) : (
+                    <>
+                        {showAddButton ? (
+                            <button
+                                type="button"
+                                disabled={executionDisabled}
+                                title={
+                                    executionDisabled
+                                        ? executionBlockedReason ??
+                                          "Work execution is currently locked."
+                                        : undefined
+                                }
+                                onClick={() => startNoteEditor(item.item_id)}
+                                style={{
+                                    justifySelf: "start",
+                                    border: "none",
+                                    background: "transparent",
+                                    padding: 0,
+                                    color: executionDisabled
+                                        ? MR_THEME.colors.textMuted
+                                        : MR_THEME.colors.primary,
+                                    fontSize: 12,
+                                    fontWeight: 800,
+                                    cursor: executionDisabled
+                                        ? "not-allowed"
+                                        : "pointer",
+                                    opacity: executionDisabled ? 0.65 : 1,
+                                }}
+                            >
+                                {notes.length > 0 ? "Add another note" : "+ Add note"}
+                            </button>
+                        ) : null}
+
+                        {savedNoteItemId === item.item_id ? (
+                            <div
+                                role="status"
+                                style={{
+                                    fontSize: 11,
+                                    fontWeight: 800,
+                                    color: "#166534",
+                                }}
+                            >
+                                Note saved
+                            </div>
+                        ) : null}
+                    </>
+                )}
+            </div>
+        );
+    }
+
     if (items.length === 0) {
         return (
             <div style={{
@@ -452,13 +803,20 @@ export default function WorkOrderItemsTable({
                                                 : 1,
                                             whiteSpace: "nowrap",
                                         }}
-                                        onClick={() =>
-                                            setOpenNoteItemId(
-                                                openNoteItemId === it.item_id ? null : it.item_id
-                                            )
-                                        }
+                                        onClick={() => {
+                                            if (openNoteItemId === it.item_id) {
+                                                cancelNoteEditor();
+                                                return;
+                                            }
+
+                                            startNoteEditor(it.item_id);
+                                        }}
                                     >
-                                        {it.tech_note ? "Edit note" : "+ Add note"}
+                                        {itemNotes.some(
+                                            (note) => note.item_id === it.item_id
+                                        )
+                                            ? "Add note"
+                                            : "+ Add note"}
                                     </button>
                                 </div>
                             </div>
@@ -784,49 +1142,7 @@ export default function WorkOrderItemsTable({
                                     </button>
                                 </div>
                             )}
-                            {/* Tech note */}
-                            {openNoteItemId === it.item_id ? (
-                                <textarea
-                                    defaultValue={it.tech_note ?? ""}
-                                    placeholder="Tech note..."
-                                    onBlur={(e) => {
-                                        updateTechNote(it.item_id, e.target.value);
-                                        setOpenNoteItemId(null);
-                                    }}
-                                    style={{
-                                        width: "100%",
-                                        minHeight: 44,
-                                        padding: "8px 10px",
-                                        borderRadius: 10,
-                                        border: "1px solid #d1d5db",
-                                        fontSize: 12,
-                                        lineHeight: 1.4,
-                                        resize: "vertical",
-                                        boxSizing: "border-box",
-
-                                        // 🔥 FIX
-                                        color: MR_THEME.colors.textPrimary,
-                                        background: MR_THEME.colors.cardBg,
-                                    }}
-                                />
-                            ) : (
-                                <>
-                                    {it.tech_note ? (
-                                        <div
-                                            style={{
-                                                fontSize: 11,
-                                                color: MR_THEME.colors.textSecondary,
-                                                background: MR_THEME.colors.cardBgSoft,
-                                                border: `1px solid ${MR_THEME.colors.border}`,
-                                                borderRadius: MR_THEME.radius.control,
-                                                padding: "6px 8px",
-                                            }}
-                                        >
-                                            {it.tech_note}
-                                        </div>
-                                    ) : null}
-                                </>
-                            )}
+                            {renderNoteSection(it, false)}
                         </div>
                     );
                 })}
@@ -1359,100 +1675,7 @@ export default function WorkOrderItemsTable({
                                                 </div>
                                             </div>
                                         ) : null}
-                                        {openNoteItemId === it.item_id ? (
-                                            <textarea
-                                                disabled={
-                                                    executionDisabled
-                                                }
-                                                defaultValue={it.tech_note ?? ""}
-                                                placeholder="Tech note: describe what happened, what was done, or what is pending..."
-                                                onBlur={(e) => {
-                                                    updateTechNote(it.item_id, e.target.value);
-                                                    setOpenNoteItemId(null);
-                                                }}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter" && !e.shiftKey) {
-                                                        e.preventDefault();
-                                                        const val = (e.target as HTMLTextAreaElement).value;
-                                                        updateTechNote(it.item_id, val);
-                                                        setOpenNoteItemId(null);
-                                                    }
-                                                }}
-                                                style={{
-                                                    width: "100%",
-                                                    minHeight: 44,
-                                                    padding: "8px 10px",
-                                                    borderRadius: 10,
-                                                    border: "1px solid #d1d5db",
-                                                    fontSize: 12,
-                                                    lineHeight: 1.4,
-                                                    resize: "vertical",
-                                                    boxSizing: "border-box",
-
-                                                    // 🔥 FIX
-                                                    color: MR_THEME.colors.textPrimary,
-                                                    background: MR_THEME.colors.cardBg,
-                                                }}
-                                            />
-                                        ) : (
-                                            <div style={{ display: "grid", gap: 6 }}>
-                                                {it.tech_note ? (
-                                                    <div
-                                                        style={{
-                                                            fontSize: 11,
-                                                            color: MR_THEME.colors.textSecondary,
-                                                            lineHeight: 1.35,
-                                                            background: MR_THEME.colors.cardBgSoft,
-                                                            border: `1px solid ${MR_THEME.colors.border}`,
-                                                            borderRadius: MR_THEME.radius.control,
-                                                            padding: "6px 8px",
-                                                        }}
-                                                    >
-                                                        {it.tech_note}
-                                                    </div>
-                                                ) : null}
-                                                <button
-                                                    type="button"
-                                                    disabled={
-                                                        executionDisabled
-                                                    }
-                                                    title={
-                                                        executionDisabled
-                                                            ? executionBlockedReason ??
-                                                              "Work execution is currently locked."
-                                                            : undefined
-                                                    }
-                                                    onClick={() =>
-                                                        setOpenNoteItemId(
-                                                            it.item_id
-                                                        )
-                                                    }
-                                                    style={{
-                                                        background: "transparent",
-                                                        border: "none",
-                                                        padding: 0,
-                                                        fontSize: 12,
-                                                        fontWeight: 700,
-                                                        color:
-                                                            executionDisabled
-                                                                ? MR_THEME.colors.textMuted
-                                                                : MR_THEME.colors.primary,
-                                                        cursor:
-                                                            executionDisabled
-                                                                ? "not-allowed"
-                                                                : "pointer",
-                                                        opacity:
-                                                            executionDisabled
-                                                                ? 0.6
-                                                                : 1,
-                                                        alignSelf: "flex-start",
-                                                        marginTop: 2,
-                                                    }}
-                                                >
-                                                    {it.tech_note ? "Edit note" : "+ Add note"}
-                                                </button>
-                                            </div>
-                                        )}
+                                        {renderNoteSection(it)}
                                     </td>
                                 </tr>
                             </React.Fragment>

@@ -74,6 +74,18 @@ type WorkOrderItem = {
     uom: string | null;
 };
 
+type WorkOrderItemNote = {
+    note_id: string;
+    company_id: string;
+    work_order_id: string;
+    item_id: string;
+    author_user_id: string | null;
+    author_name: string;
+    author_role: string;
+    note: string;
+    created_at: string;
+};
+
 type CommercialEstimateOrigin = {
     estimate_id: string;
     estimate_number: string;
@@ -323,6 +335,7 @@ export default function WorkOrderDetailPage() {
     }, [workOrderId]);
 
     const [items, setItems] = useState<WorkOrderItem[]>([]);
+    const [itemNotes, setItemNotes] = useState<WorkOrderItemNote[]>([]);
     const [siteReportDraft, setSiteReportDraft] = useState("");
     const [savingSiteReport, setSavingSiteReport] = useState(false);
     const [siteReportSavedAt, setSiteReportSavedAt] = useState<number | null>(null);
@@ -463,6 +476,22 @@ export default function WorkOrderDetailPage() {
         if (error) throw error;
 
         return (data ?? []) as WorkOrderItem[];
+    }, [workOrderId]);
+
+    const loadItemNotesForWorkOrder = useCallback(async () => {
+        if (!workOrderId) return [] as WorkOrderItemNote[];
+
+        const { data, error } = await supabase
+            .from("work_order_item_notes")
+            .select(
+                "note_id, company_id, work_order_id, item_id, author_user_id, author_name, author_role, note, created_at"
+            )
+            .eq("work_order_id", workOrderId)
+            .order("created_at", { ascending: true });
+
+        if (error) throw error;
+
+        return (data ?? []) as WorkOrderItemNote[];
     }, [workOrderId]);
 
     const loadCheckIns = useCallback(async () => {
@@ -641,6 +670,9 @@ export default function WorkOrderDetailPage() {
             const itemRows = await loadItemsForWorkOrder();
             setItems(itemRows);
 
+            const noteRows = await loadItemNotesForWorkOrder();
+            setItemNotes(noteRows);
+
             const { data: childLinkRow, error: childLinkError } = await supabase
                 .from("work_order_child_links")
                 .select("link_id")
@@ -662,6 +694,7 @@ export default function WorkOrderDetailPage() {
             setErr(e instanceof Error ? e.message : "Error loading work order");
             setWo(null);
             setItems([]);
+            setItemNotes([]);
             setCheckIns([]);
             setPhotos([]);
             setInvoiceStatus(null);
@@ -670,7 +703,15 @@ export default function WorkOrderDetailPage() {
         } finally {
             setLoading(false);
         }
-    }, [workOrderId, loadInvoiceStatus, loadItemsForWorkOrder, loadCheckIns, loadPhotos, setPhotos]);
+    }, [
+        workOrderId,
+        loadInvoiceStatus,
+        loadItemsForWorkOrder,
+        loadItemNotesForWorkOrder,
+        loadCheckIns,
+        loadPhotos,
+        setPhotos,
+    ]);
 
     useEffect(() => {
         loadRole();
@@ -702,6 +743,42 @@ export default function WorkOrderDetailPage() {
     useEffect(() => {
         loadWorkOrder();
     }, [loadWorkOrder]);
+
+    useEffect(() => {
+        if (!workOrderId) return;
+
+        const channel = supabase
+            .channel(`work-order-item-notes:${workOrderId}`)
+            .on(
+                "postgres_changes",
+                {
+                    event: "INSERT",
+                    schema: "public",
+                    table: "work_order_item_notes",
+                    filter: `work_order_id=eq.${workOrderId}`,
+                },
+                (payload) => {
+                    const newNote = payload.new as WorkOrderItemNote;
+
+                    setItemNotes((current) => {
+                        if (current.some((entry) => entry.note_id === newNote.note_id)) {
+                            return current;
+                        }
+
+                        return [...current, newNote].sort(
+                            (a, b) =>
+                                new Date(a.created_at).getTime() -
+                                new Date(b.created_at).getTime()
+                        );
+                    });
+                }
+            )
+            .subscribe();
+
+        return () => {
+            supabase.removeChannel(channel);
+        };
+    }, [workOrderId]);
 
     const googleMapsUrl = useMemo(() => {
         const addr = wo?.service_address?.trim();
@@ -825,36 +902,57 @@ export default function WorkOrderDetailPage() {
             syncDraftInvoiceIfNeeded,
         ]
     );
-    const updateTechNote = useCallback(
+    const saveItemNote = useCallback(
         async (itemId: string, note: string) => {
             if (!isAdmin && !canManageItemExecution) {
                 const message =
                     itemExecutionBlockedReason ??
-                    "You do not have permission to update item notes.";
+                    "You do not have permission to add item notes.";
 
-                window.alert(message);
-                return;
+                throw new Error(message);
             }
 
-            const { error } = await supabase
-                .from("work_order_items")
-                .update({ tech_note: note })
-                .eq("item_id", itemId);
+            const cleanNote = note.trim();
+
+            if (!cleanNote) {
+                throw new Error("Note cannot be empty.");
+            }
+
+            const { data, error } = await supabase.rpc(
+                "add_work_order_item_note",
+                {
+                    p_item_id: itemId,
+                    p_note: cleanNote,
+                }
+            );
 
             if (error) {
-                alert(`Could not save tech note: ${error.message}`);
-                return;
+                throw new Error(error.message);
             }
 
-            await refreshItemsOnly();
+            const createdNote = data as WorkOrderItemNote | null;
+
+            if (createdNote) {
+                setItemNotes((current) => {
+                    if (current.some((entry) => entry.note_id === createdNote.note_id)) {
+                        return current;
+                    }
+
+                    return [...current, createdNote].sort(
+                        (a, b) =>
+                            new Date(a.created_at).getTime() -
+                            new Date(b.created_at).getTime()
+                    );
+                });
+            }
         },
         [
             isAdmin,
             canManageItemExecution,
             itemExecutionBlockedReason,
-            refreshItemsOnly,
         ]
     );
+
     const priceItem = useCallback(
         async (itemId: string) => {
             const newPrice = Number(priceDraft[itemId] ?? 0);
@@ -1552,7 +1650,8 @@ export default function WorkOrderDetailPage() {
                                     setPriceDraft={setPriceDraft}
                                     savingPrice={savingPrice}
                                     updateQtyDone={updateQtyDone}
-                                    updateTechNote={updateTechNote}
+                                    itemNotes={itemNotes}
+                                    saveItemNote={saveItemNote}
                                     priceItem={priceItem}
                                     updateWorkOrderItem={updateWorkOrderItem}
                                     invoiceIsLocked={
