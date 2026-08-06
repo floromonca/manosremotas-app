@@ -1197,8 +1197,7 @@ export default function EstimateDetailPage() {
               </p>
             )}
 
-            {!isConvertedToWorkOrder &&
-              estimate?.status !== "changes_requested" && (
+            {canApproveOrReject && (
               <textarea
                 value={rejectionReason}
                 onChange={(event) => setRejectionReason(event.target.value)}
