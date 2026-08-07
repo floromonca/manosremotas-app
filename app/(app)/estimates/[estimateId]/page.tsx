@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../../hooks/useAuthState";
 import { MR_THEME } from "../../../../lib/theme";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import {
   convertEstimateToWorkOrder,
   fetchEstimateById,
@@ -176,6 +177,9 @@ export default function EstimateDetailPage() {
   const [newItemNotes, setNewItemNotes] = useState("");
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
+  const [pendingDeleteItemId, setPendingDeleteItemId] = useState<string | null>(null);
+  const [pendingDeleteItemDescription, setPendingDeleteItemDescription] =
+    useState("");
   const [catalogItems, setCatalogItems] = useState<ServiceCatalogItem[]>([]);
   const [showCatalogSuggestions, setShowCatalogSuggestions] = useState(false);
   const catalogWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -648,23 +652,24 @@ export default function EstimateDetailPage() {
     });
   }
 
-  async function handleDeleteItem(
+  function handleDeleteItem(
     item: (typeof estimateItems)[number],
   ) {
     if (!estimate || !canEditItems) return;
 
-    const confirmed = window.confirm(
-      `Delete "${item.description}" from this Estimate?`,
-    );
+    setPendingDeleteItemId(item.estimate_item_id);
+    setPendingDeleteItemDescription(item.description);
+  }
 
-    if (!confirmed) return;
+  async function handleConfirmDeleteItem() {
+    if (!estimate || !pendingDeleteItemId || !canEditItems) return;
 
-    setDeletingItemId(item.estimate_item_id);
+    const itemId = pendingDeleteItemId;
+
+    setDeletingItemId(itemId);
 
     try {
-      const { error } = await deleteEstimateItem(
-        item.estimate_item_id,
-      );
+      const { error } = await deleteEstimateItem(itemId);
 
       if (error) throw error;
 
@@ -673,9 +678,12 @@ export default function EstimateDetailPage() {
 
       if (recalcError) throw recalcError;
 
-      if (editingItemId === item.estimate_item_id) {
+      if (editingItemId === itemId) {
         resetItemForm();
       }
+
+      setPendingDeleteItemId(null);
+      setPendingDeleteItemDescription("");
 
       await loadEstimate();
     } catch (error: any) {
@@ -2412,6 +2420,25 @@ export default function EstimateDetailPage() {
           </div>
         </section>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteItemId)}
+        title="Delete Estimate Item?"
+        message={
+          pendingDeleteItemDescription
+            ? `Delete "${pendingDeleteItemDescription}" from this Estimate?`
+            : "Delete this item from the Estimate?"
+        }
+        confirmLabel="Delete Item"
+        variant="danger"
+        busy={Boolean(deletingItemId)}
+        onCancel={() => {
+          if (deletingItemId) return;
+          setPendingDeleteItemId(null);
+          setPendingDeleteItemDescription("");
+        }}
+        onConfirm={handleConfirmDeleteItem}
+      />
     </main>
   );
 }
