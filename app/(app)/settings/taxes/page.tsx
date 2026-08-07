@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../../../../lib/supabaseClient";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 type Tax = {
     tax_profile_id: string;
@@ -37,6 +38,10 @@ export default function TaxesPage() {
     const [saving, setSaving] = useState(false);
     const [errorMsg, setErrorMsg] = useState("");
     const [okMsg, setOkMsg] = useState("");
+    const [pendingTaxAction, setPendingTaxAction] = useState<{
+        type: "set_default" | "delete";
+        tax: Tax;
+    } | null>(null);
 
     const loadTaxes = async () => {
         if (!companyId) {
@@ -127,7 +132,8 @@ export default function TaxesPage() {
         }
 
         const cleanName = taxName.trim();
-        const parsedRate = Number(taxRate);
+        const cleanRate = taxRate.trim().replace(/%$/, "").trim();
+        const parsedRate = Number(cleanRate);
 
         if (!cleanName) {
             setErrorMsg("Tax Name is required.");
@@ -196,9 +202,6 @@ export default function TaxesPage() {
     const handleSetDefault = async (tax: Tax) => {
         if (!companyId || tax.is_default) return;
 
-        const confirmed = window.confirm(`Set "${tax.tax_name}" as the default tax profile?`);
-        if (!confirmed) return;
-
         setSaving(true);
         setErrorMsg("");
         setOkMsg("");
@@ -221,6 +224,7 @@ export default function TaxesPage() {
 
             await syncDefaultTax(tax);
             setOkMsg("Default tax updated successfully.");
+            setPendingTaxAction(null);
             await loadTaxes();
         } catch (e: any) {
             setErrorMsg(e?.message ?? String(e));
@@ -231,9 +235,6 @@ export default function TaxesPage() {
 
     const handleDelete = async (tax: Tax) => {
         if (!companyId) return;
-
-        const confirmed = window.confirm(`Delete "${tax.tax_name}"?`);
-        if (!confirmed) return;
 
         setSaving(true);
         setErrorMsg("");
@@ -268,6 +269,7 @@ export default function TaxesPage() {
             resetForm();
             setShowForm(false);
             setOkMsg("Tax deleted successfully.");
+            setPendingTaxAction(null);
             await loadTaxes();
         } catch (e: any) {
             setErrorMsg(e?.message ?? String(e));
@@ -493,8 +495,11 @@ export default function TaxesPage() {
                                 <Field
                                     label="Rate %"
                                     value={taxRate}
-                                    onChange={setTaxRate}
-                                    placeholder="e.g. 13"
+                                    onChange={(value) => {
+                                        setTaxRate(value);
+                                        if (errorMsg) setErrorMsg("");
+                                    }}
+                                    placeholder="e.g. 13 or 13%"
                                 />
                             </div>
 
@@ -658,7 +663,12 @@ export default function TaxesPage() {
 
                                         <button
                                             type="button"
-                                            onClick={() => handleSetDefault(tax)}
+                                            onClick={() =>
+                                                setPendingTaxAction({
+                                                    type: "set_default",
+                                                    tax,
+                                                })
+                                            }
                                             disabled={saving || tax.is_default}
                                             style={{
                                                 ...smallButtonStyle,
@@ -671,7 +681,12 @@ export default function TaxesPage() {
 
                                         <button
                                             type="button"
-                                            onClick={() => handleDelete(tax)}
+                                            onClick={() =>
+                                                setPendingTaxAction({
+                                                    type: "delete",
+                                                    tax,
+                                                })
+                                            }
                                             disabled={saving}
                                             style={{
                                                 ...smallButtonStyle,
@@ -688,6 +703,53 @@ export default function TaxesPage() {
                     )}
                 </SectionCard>
             </div>
+
+            <ConfirmDialog
+                open={pendingTaxAction !== null}
+                title={
+                    pendingTaxAction?.type === "delete"
+                        ? "Delete Tax Profile?"
+                        : "Set Default Tax?"
+                }
+                message={
+                    pendingTaxAction?.type === "delete"
+                        ? `Delete "${pendingTaxAction.tax.tax_name}"? ${
+                              pendingTaxAction.tax.is_default
+                                  ? "Because it is currently the default tax profile, another available profile will become the default if one exists."
+                                  : "This tax profile will be permanently removed."
+                          }`
+                        : pendingTaxAction
+                            ? `Set "${pendingTaxAction.tax.tax_name}" as the default tax profile for this company?`
+                            : ""
+                }
+                confirmLabel={
+                    pendingTaxAction?.type === "delete"
+                        ? "Delete Tax"
+                        : "Set as Default"
+                }
+                variant={
+                    pendingTaxAction?.type === "delete"
+                        ? "danger"
+                        : "default"
+                }
+                showIrreversibleWarning={
+                    pendingTaxAction?.type === "delete"
+                }
+                busy={saving}
+                onCancel={() => {
+                    if (saving) return;
+                    setPendingTaxAction(null);
+                }}
+                onConfirm={() => {
+                    if (!pendingTaxAction || saving) return;
+
+                    if (pendingTaxAction.type === "delete") {
+                        void handleDelete(pendingTaxAction.tax);
+                    } else {
+                        void handleSetDefault(pendingTaxAction.tax);
+                    }
+                }}
+            />
         </div>
     );
 }
