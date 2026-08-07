@@ -12,7 +12,9 @@ type MemberWorkTimeModeCardProps = {
   companyId: string;
   userId: string;
   workTimeMode: WorkTimeMode;
+  hasSavedSchedule: boolean;
   onWorkTimeModeSaved: (workTimeMode: WorkTimeMode) => void;
+  onConfigureSchedule: () => void;
 };
 
 function getErrorMessage(error: unknown) {
@@ -36,7 +38,9 @@ export default function MemberWorkTimeModeCard({
   companyId,
   userId,
   workTimeMode,
+  hasSavedSchedule,
   onWorkTimeModeSaved,
+  onConfigureSchedule,
 }: MemberWorkTimeModeCardProps) {
   const [selectedMode, setSelectedMode] =
     useState<WorkTimeMode>(workTimeMode);
@@ -110,6 +114,28 @@ export default function MemberWorkTimeModeCard({
       {errorMessage ? <div style={styles.error}>{errorMessage}</div> : null}
       {successMessage ? (
         <div style={styles.success}>{successMessage}</div>
+      ) : null}
+
+      {workTimeMode === "scheduled" && !hasSavedSchedule ? (
+        <div style={styles.scheduleNotice}>
+          <div>
+            <strong style={styles.scheduleNoticeTitle}>
+              Weekly schedule required
+            </strong>
+            <p style={styles.scheduleNoticeText}>
+              This employee is set to Scheduled, but their weekly schedule has
+              not been saved yet.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onConfigureSchedule}
+            style={styles.configureScheduleButton}
+          >
+            Configure Schedule
+          </button>
+        </div>
       ) : null}
 
       <div style={styles.options}>
@@ -206,6 +232,41 @@ const styles: Record<string, CSSProperties> = {
     boxShadow: MR_THEME.shadows.cardSoft,
     display: "grid",
     gap: 16,
+  },
+  scheduleNotice: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 16,
+    padding: "14px 16px",
+    borderRadius: MR_THEME.radius.control,
+    border: "1px solid #f5d08a",
+    background: "#fff8e8",
+    flexWrap: "wrap",
+  },
+  scheduleNoticeTitle: {
+    display: "block",
+    color: "#92400e",
+    fontSize: 14,
+    fontWeight: 850,
+  },
+  scheduleNoticeText: {
+    margin: "4px 0 0",
+    color: "#92400e",
+    fontSize: 13,
+    lineHeight: 1.5,
+  },
+  configureScheduleButton: {
+    minHeight: 38,
+    padding: "0 14px",
+    borderRadius: MR_THEME.radius.control,
+    border: `1px solid ${MR_THEME.colors.borderStrong}`,
+    background: MR_THEME.colors.cardBg,
+    color: MR_THEME.colors.textPrimary,
+    cursor: "pointer",
+    fontSize: 13,
+    fontWeight: 800,
+    whiteSpace: "nowrap",
   },
   header: {
     display: "flex",

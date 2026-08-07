@@ -213,7 +213,7 @@ export default function MemberWorkScheduleCard({
   }
 
   return (
-    <section style={styles.card}>
+    <section id="employee-weekly-schedule" style={styles.card}>
       <div style={styles.header}>
         <div>
           <p style={styles.eyebrow}>Weekly Schedule</p>

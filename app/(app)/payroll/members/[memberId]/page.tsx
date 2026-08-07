@@ -2509,6 +2509,7 @@ export default function PayrollMemberProfilePage() {
                   companyId={companyId}
                   userId={member.user_id}
                   workTimeMode={member.work_time_mode}
+                  hasSavedSchedule={schedule.length > 0}
                   onWorkTimeModeSaved={(workTimeMode) => {
                     setMember((current) =>
                       current
@@ -2518,6 +2519,25 @@ export default function PayrollMemberProfilePage() {
                           }
                         : current
                     );
+
+                    if (workTimeMode === "scheduled" && schedule.length === 0) {
+                      window.setTimeout(() => {
+                        document
+                          .getElementById("employee-weekly-schedule")
+                          ?.scrollIntoView({
+                            behavior: "smooth",
+                            block: "start",
+                          });
+                      }, 0);
+                    }
+                  }}
+                  onConfigureSchedule={() => {
+                    document
+                      .getElementById("employee-weekly-schedule")
+                      ?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                      });
                   }}
                 />
               </div>
