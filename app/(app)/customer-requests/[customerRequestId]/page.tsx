@@ -10,7 +10,6 @@ import { supabase } from "../../../../lib/supabaseClient";
 import {
   convertCustomerRequestToWorkOrder,
   fetchCustomerRequestById,
-  updateCustomerRequestStatus,
   type CustomerRequestRow,
   type CustomerRequestWorkOrderConversionResult,
   type CustomerRequestStatus,
@@ -26,6 +25,20 @@ type LinkedEstimateSummary = {
   status: string | null;
   total_amount: number | null;
   created_at: string | null;
+};
+
+type CustomerRequestActivity = {
+  activity_id: string;
+  company_id: string;
+  customer_request_id: string;
+  actor_user_id: string | null;
+  actor_name: string;
+  actor_role: string;
+  action: string;
+  from_status: string | null;
+  to_status: string | null;
+  message: string | null;
+  created_at: string;
 };
 
 function formatDateTime(value: string | null) {
@@ -52,6 +65,56 @@ function priorityLabel(priority: string) {
   return priority.toUpperCase();
 }
 
+function activityActionLabel(action: string) {
+  if (action === "note") return "Note";
+  if (action === "under_review") return "Marked Under Review";
+  if (action === "needs_more_info") return "Needs More Info";
+  if (action === "accepted") return "Accepted Request";
+  if (action === "rejected") return "Rejected / Closed";
+  if (action === "cancelled") return "Cancelled";
+  if (action === "legacy_provider_note") return "Previous provider note";
+  if (action === "legacy_rejection_reason") return "Previous rejection reason";
+  return action.replaceAll("_", " ");
+}
+
+function activityRoleLabel(role: string) {
+  if (role === "owner") return "Owner";
+  if (role === "admin") return "Admin";
+  if (role === "office_staff") return "Office staff";
+  if (role === "viewer") return "Viewer";
+  if (role === "legacy") return "Legacy";
+  return role.replaceAll("_", " ");
+}
+
+function actionEditorTitle(status: CustomerRequestStatus) {
+  if (status === "needs_more_info") return "Request more information";
+  if (status === "rejected") return "Reject / Close request";
+  if (status === "accepted") return "Accept request";
+  if (status === "under_review") return "Mark under review";
+  if (status === "cancelled") return "Cancel request";
+  return "Update request";
+}
+
+function actionEditorPlaceholder(status: CustomerRequestStatus) {
+  if (status === "needs_more_info") {
+    return "Describe exactly what information is missing...";
+  }
+
+  if (status === "rejected") {
+    return "Explain why this request is being rejected or closed...";
+  }
+
+  if (status === "accepted") {
+    return "Optional note about the acceptance...";
+  }
+
+  if (status === "under_review") {
+    return "Optional note about what is being reviewed...";
+  }
+
+  return "Add an optional note...";
+}
+
 export default function CustomerRequestDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -73,8 +136,15 @@ export default function CustomerRequestDetailPage() {
   const [creatingEstimate, setCreatingEstimate] = useState(false);
   const [convertedWorkOrderNumber, setConvertedWorkOrderNumber] = useState<string | null>(null);
   const [linkedEstimate, setLinkedEstimate] = useState<LinkedEstimateSummary | null>(null);
-  const [providerNotes, setProviderNotes] = useState("");
-  const [rejectionReason, setRejectionReason] = useState("");
+  const [activity, setActivity] = useState<CustomerRequestActivity[]>([]);
+  const [actionMessage, setActionMessage] = useState("");
+  const [pendingAction, setPendingAction] = useState<CustomerRequestStatus | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [showFullHistory, setShowFullHistory] = useState(false);
+  const [addingNote, setAddingNote] = useState(false);
+  const [noteMessage, setNoteMessage] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteError, setNoteError] = useState("");
   const [isCompactDesktop, setIsCompactDesktop] = useState(false);
 
   const canAccessCustomerRequests = useMemo(() => {
@@ -87,6 +157,36 @@ export default function CustomerRequestDetailPage() {
 
   const convertedWorkOrderLabel =
     convertedWorkOrderNumber || request?.converted_work_order_id || "—";
+
+  const activityNewestFirst = useMemo(
+    () =>
+      [...activity].sort(
+        (a, b) =>
+          new Date(b.created_at).getTime() -
+          new Date(a.created_at).getTime(),
+      ),
+    [activity],
+  );
+
+  const visibleActivity = showFullHistory
+    ? activityNewestFirst
+    : activityNewestFirst.slice(0, 3);
+
+  const loadActivity = useCallback(async () => {
+    if (!customerRequestId) return [] as CustomerRequestActivity[];
+
+    const { data, error } = await supabase
+      .from("customer_request_activity")
+      .select(
+        "activity_id, company_id, customer_request_id, actor_user_id, actor_name, actor_role, action, from_status, to_status, message, created_at",
+      )
+      .eq("customer_request_id", customerRequestId)
+      .order("created_at", { ascending: true });
+
+    if (error) throw error;
+
+    return (data || []) as CustomerRequestActivity[];
+  }, [customerRequestId]);
 
   const loadRequest = useCallback(async () => {
     if (!customerRequestId) return;
@@ -101,8 +201,9 @@ export default function CustomerRequestDetailPage() {
       const typedRequest = data as unknown as CustomerRequestRow;
 
       setRequest(typedRequest);
-      setProviderNotes(typedRequest.provider_notes || "");
-      setRejectionReason(typedRequest.rejection_reason || "");
+
+      const activityRows = await loadActivity();
+      setActivity(activityRows);
 
       const { data: estimateRows, error: estimateError } = await supabase
         .from("estimates")
@@ -138,11 +239,12 @@ export default function CustomerRequestDetailPage() {
       console.error("Error loading customer request:", error);
       alert(error.message || "Error loading customer request");
       setRequest(null);
+      setActivity([]);
       setLinkedEstimate(null);
     } finally {
       setLoading(false);
     }
-  }, [customerRequestId]);
+  }, [customerRequestId, loadActivity]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -170,6 +272,50 @@ export default function CustomerRequestDetailPage() {
   }, [customerRequestId, canAccessCustomerRequests, loadRequest]);
 
   useEffect(() => {
+    if (!customerRequestId) return;
+    if (!canAccessCustomerRequests) return;
+
+    const channel = supabase
+      .channel(`customer-request-activity:${customerRequestId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "customer_request_activity",
+          filter: `customer_request_id=eq.${customerRequestId}`,
+        },
+        (payload) => {
+          const newActivity = payload.new as CustomerRequestActivity;
+
+          setActivity((current) => {
+            if (
+              current.some(
+                (entry) =>
+                  entry.activity_id === newActivity.activity_id,
+              )
+            ) {
+              return current;
+            }
+
+            return [...current, newActivity].sort(
+              (a, b) =>
+                new Date(a.created_at).getTime() -
+                new Date(b.created_at).getTime(),
+            );
+          });
+
+          void loadRequest();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [customerRequestId, canAccessCustomerRequests, loadRequest]);
+
+  useEffect(() => {
     const checkViewport = () => {
       setIsCompactDesktop(window.innerWidth >= 900);
     };
@@ -182,32 +328,159 @@ export default function CustomerRequestDetailPage() {
     };
   }, []);
 
-  async function handleStatusUpdate(status: CustomerRequestStatus) {
+  function openStatusAction(status: CustomerRequestStatus) {
+    setAddingNote(false);
+    setNoteMessage("");
+    setNoteError("");
+    setPendingAction(status);
+    setActionMessage("");
+    setActionError("");
+  }
+
+  function closeStatusAction() {
+    if (savingStatus) return;
+
+    setPendingAction(null);
+    setActionMessage("");
+    setActionError("");
+  }
+
+  function openNoteEditor() {
+    setPendingAction(null);
+    setActionMessage("");
+    setActionError("");
+    setAddingNote(true);
+    setNoteMessage("");
+    setNoteError("");
+  }
+
+  function closeNoteEditor() {
+    if (savingNote) return;
+
+    setAddingNote(false);
+    setNoteMessage("");
+    setNoteError("");
+  }
+
+  async function handleAddNote() {
     if (!request) return;
 
-    setSavingStatus(status);
+    const cleanMessage = noteMessage.trim();
+
+    if (!cleanMessage) {
+      setNoteError("Write a note before saving.");
+      return;
+    }
+
+    setSavingNote(true);
+    setNoteError("");
 
     try {
-      const { data, error } = await updateCustomerRequestStatus(
-        request.customer_request_id,
-        status,
+      const { data, error } = await supabase.rpc(
+        "add_customer_request_note",
         {
-          reviewed_by: user?.id || null,
-          provider_notes: providerNotes.trim() || null,
-          rejection_reason:
-            status === "rejected" ? rejectionReason.trim() || null : null,
+          p_customer_request_id: request.customer_request_id,
+          p_message: cleanMessage,
         },
       );
 
       if (error) throw error;
 
-      const updatedRequest = data as unknown as CustomerRequestRow;
-      setRequest(updatedRequest);
-      setProviderNotes(updatedRequest.provider_notes || "");
-      setRejectionReason(updatedRequest.rejection_reason || "");
+      const createdActivity =
+        data as CustomerRequestActivity | null;
+
+      if (createdActivity) {
+        setActivity((current) => {
+          if (
+            current.some(
+              (entry) =>
+                entry.activity_id === createdActivity.activity_id,
+            )
+          ) {
+            return current;
+          }
+
+          return [...current, createdActivity];
+        });
+      }
+
+      setAddingNote(false);
+      setNoteMessage("");
+      setNoteError("");
     } catch (error: any) {
-      console.error("Error updating customer request status:", error);
-      alert(error.message || "Error updating customer request status");
+      console.error("Error adding Customer Request note:", error);
+      setNoteError(
+        error.message || "Could not save the note.",
+      );
+    } finally {
+      setSavingNote(false);
+    }
+  }
+
+  async function handleStatusUpdate(status: CustomerRequestStatus) {
+    if (!request) return;
+
+    const cleanMessage = actionMessage.trim();
+
+    if (status === "needs_more_info" && !cleanMessage) {
+      setActionError("Describe what information is needed.");
+      return;
+    }
+
+    if (status === "rejected" && !cleanMessage) {
+      setActionError("A rejection reason is required.");
+      return;
+    }
+
+    setSavingStatus(status);
+    setActionError("");
+
+    try {
+      const { data, error } = await supabase.rpc(
+        "transition_customer_request",
+        {
+          p_customer_request_id: request.customer_request_id,
+          p_status: status,
+          p_message: cleanMessage || null,
+        },
+      );
+
+      if (error) throw error;
+
+      const createdActivity =
+        data as CustomerRequestActivity | null;
+
+      if (createdActivity) {
+        setActivity((current) => {
+          if (
+            current.some(
+              (entry) =>
+                entry.activity_id === createdActivity.activity_id,
+            )
+          ) {
+            return current;
+          }
+
+          return [...current, createdActivity].sort(
+            (a, b) =>
+              new Date(a.created_at).getTime() -
+              new Date(b.created_at).getTime(),
+          );
+        });
+      }
+
+      await loadRequest();
+
+      setPendingAction(null);
+      setActionMessage("");
+    } catch (error: any) {
+      console.error(
+        "Error updating customer request status:",
+        error,
+      );
+      setActionError(
+        error.message || "Error updating customer request status",
+      );
     } finally {
       setSavingStatus(null);
     }
@@ -330,7 +603,7 @@ export default function CustomerRequestDetailPage() {
         site_label: request.locations?.label || request.site_label || null,
         service_address: serviceAddress,
         requested_for: request.requested_for || null,
-        internal_notes: providerNotes.trim() || null,
+        internal_notes: null,
       });
 
       if (createError) throw createError;
@@ -630,37 +903,497 @@ export default function CustomerRequestDetailPage() {
                   Provider Review
                 </h2>
 
-                <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
-                  Provider notes
-                  <textarea
-                    value={providerNotes}
-                    onChange={(event) => setProviderNotes(event.target.value)}
-                    rows={4}
-                    placeholder="Internal notes about this customer request..."
-                    style={{
-                      padding: 10,
-                      borderRadius: 10,
-                      border: `1px solid ${MR_THEME.colors.border}`,
-                      resize: "vertical",
-                    }}
-                  />
-                </label>
+                <div
+                  style={{
+                    display: "grid",
+                    gap: 10,
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 900,
+                        textTransform: "uppercase",
+                        letterSpacing: 0.7,
+                        color: MR_THEME.colors.textMuted,
+                        marginBottom: 4,
+                      }}
+                    >
+                      Request activity
+                    </div>
 
-                <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
-                  Rejection reason
-                  <textarea
-                    value={rejectionReason}
-                    onChange={(event) => setRejectionReason(event.target.value)}
-                    rows={3}
-                    placeholder="Only needed if the request is rejected..."
+                    <div
+                      style={{
+                        color: MR_THEME.colors.textSecondary,
+                        fontSize: 13,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      Review decisions and notes are recorded with the person and time they were made.
+                    </div>
+                  </div>
+
+                  {activity.length > 0 ? (
+                    <div
+                      style={{
+                        display: "grid",
+                        gap: 8,
+                      }}
+                    >
+                      {visibleActivity.map((entry) => (
+                        <div
+                          key={entry.activity_id}
+                          style={{
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            borderRadius: 12,
+                            background: "#F8FAFC",
+                            padding: "10px 12px",
+                            display: "grid",
+                            gap: 5,
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: 6,
+                              flexWrap: "wrap",
+                              alignItems: "center",
+                              fontSize: 11,
+                              color: MR_THEME.colors.textMuted,
+                            }}
+                          >
+                            <strong
+                              style={{
+                                color: MR_THEME.colors.textPrimary,
+                                fontSize: 12,
+                              }}
+                            >
+                              {entry.actor_name}
+                            </strong>
+
+                            <span>·</span>
+
+                            <span>
+                              {activityRoleLabel(entry.actor_role)}
+                            </span>
+
+                            <span>·</span>
+
+                            <span>
+                              {formatDateTime(entry.created_at)}
+                            </span>
+                          </div>
+
+                          <div
+                            style={{
+                              fontSize: 13,
+                              fontWeight: 900,
+                              color:
+                                entry.action === "rejected" ||
+                                entry.action === "legacy_rejection_reason"
+                                  ? "#991B1B"
+                                  : entry.action === "accepted"
+                                    ? "#166534"
+                                    : MR_THEME.colors.textPrimary,
+                            }}
+                          >
+                            {activityActionLabel(entry.action)}
+                          </div>
+
+                          {entry.from_status &&
+                          entry.to_status &&
+                          entry.from_status !== entry.to_status ? (
+                            <div
+                              style={{
+                                fontSize: 11,
+                                color: MR_THEME.colors.textMuted,
+                              }}
+                            >
+                              {statusLabel(entry.from_status)}
+                              {" → "}
+                              {statusLabel(entry.to_status)}
+                            </div>
+                          ) : null}
+
+                          {entry.message ? (
+                            <div
+                              style={{
+                                whiteSpace: "pre-wrap",
+                                overflowWrap: "anywhere",
+                                fontSize: 13,
+                                lineHeight: 1.5,
+                                color: MR_THEME.colors.textSecondary,
+                              }}
+                            >
+                              {entry.message}
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        border: `1px dashed ${MR_THEME.colors.border}`,
+                        borderRadius: 12,
+                        background: "#F8FAFC",
+                        padding: 12,
+                        color: MR_THEME.colors.textMuted,
+                        fontSize: 13,
+                      }}
+                    >
+                      No review activity has been recorded yet.
+                    </div>
+                  )}
+
+                  <div
                     style={{
-                      padding: 10,
-                      borderRadius: 10,
-                      border: `1px solid ${MR_THEME.colors.border}`,
-                      resize: "vertical",
+                      display: "flex",
+                      gap: 10,
+                      alignItems: "center",
+                      flexWrap: "wrap",
                     }}
-                  />
-                </label>
+                  >
+                    {activity.length > 3 ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowFullHistory((current) => !current)
+                        }
+                        style={{
+                          border: "none",
+                          background: "transparent",
+                          color: MR_THEME.colors.primary,
+                          padding: 0,
+                          fontSize: 12,
+                          fontWeight: 900,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {showFullHistory
+                          ? "Show less"
+                          : `View full history (${activity.length})`}
+                      </button>
+                    ) : null}
+
+                    {canUpdateCustomerRequests && !addingNote ? (
+                      <button
+                        type="button"
+                        disabled={!!savingStatus}
+                        onClick={openNoteEditor}
+                        style={{
+                          border: `1px solid ${MR_THEME.colors.border}`,
+                          borderRadius: 999,
+                          background: "#FFFFFF",
+                          color: MR_THEME.colors.textPrimary,
+                          padding: "8px 12px",
+                          fontSize: 12,
+                          fontWeight: 900,
+                          cursor: savingStatus
+                            ? "not-allowed"
+                            : "pointer",
+                          opacity: savingStatus ? 0.7 : 1,
+                        }}
+                      >
+                        + Add note
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {addingNote ? (
+                    <div
+                      style={{
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        borderRadius: 14,
+                        background: "#FFFFFF",
+                        padding: 14,
+                        display: "grid",
+                        gap: 10,
+                        boxShadow: "0 8px 20px rgba(15, 23, 42, 0.05)",
+                      }}
+                    >
+                      <div>
+                        <div
+                          style={{
+                            fontSize: 14,
+                            fontWeight: 900,
+                            color: MR_THEME.colors.textPrimary,
+                          }}
+                        >
+                          Add follow-up note
+                        </div>
+
+                        <div
+                          style={{
+                            marginTop: 3,
+                            fontSize: 12,
+                            color: MR_THEME.colors.textSecondary,
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          Add context or an update without changing the request status.
+                        </div>
+                      </div>
+
+                      <textarea
+                        autoFocus
+                        value={noteMessage}
+                        disabled={savingNote}
+                        onChange={(event) => {
+                          setNoteMessage(event.target.value);
+
+                          if (noteError) {
+                            setNoteError("");
+                          }
+                        }}
+                        rows={4}
+                        placeholder="Add a follow-up note..."
+                        style={{
+                          width: "100%",
+                          boxSizing: "border-box",
+                          padding: 10,
+                          borderRadius: 10,
+                          border: `1px solid ${
+                            noteError
+                              ? "#DC2626"
+                              : MR_THEME.colors.border
+                          }`,
+                          resize: "vertical",
+                          color: MR_THEME.colors.textPrimary,
+                          background: "#FFFFFF",
+                          fontSize: 13,
+                          lineHeight: 1.5,
+                        }}
+                      />
+
+                      {noteError ? (
+                        <div
+                          role="alert"
+                          style={{
+                            color: "#B91C1C",
+                            fontSize: 12,
+                            fontWeight: 800,
+                          }}
+                        >
+                          {noteError}
+                        </div>
+                      ) : null}
+
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          disabled={
+                            savingNote ||
+                            !noteMessage.trim()
+                          }
+                          onClick={() => void handleAddNote()}
+                          style={{
+                            border: `1px solid ${MR_THEME.colors.primary}`,
+                            borderRadius: 10,
+                            background: MR_THEME.colors.primary,
+                            color: "#FFFFFF",
+                            padding: "9px 14px",
+                            fontWeight: 900,
+                            cursor:
+                              savingNote || !noteMessage.trim()
+                                ? "not-allowed"
+                                : "pointer",
+                            opacity:
+                              savingNote || !noteMessage.trim()
+                                ? 0.65
+                                : 1,
+                          }}
+                        >
+                          {savingNote ? "Saving..." : "Save note"}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={savingNote}
+                          onClick={closeNoteEditor}
+                          style={{
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            borderRadius: 10,
+                            background: "#FFFFFF",
+                            color: MR_THEME.colors.textPrimary,
+                            padding: "9px 14px",
+                            fontWeight: 800,
+                            cursor: savingNote
+                              ? "not-allowed"
+                              : "pointer",
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {pendingAction ? (
+                    <div
+                      style={{
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        borderRadius: 14,
+                        background: "#FFFFFF",
+                        padding: 14,
+                        display: "grid",
+                        gap: 10,
+                        boxShadow: "0 8px 20px rgba(15, 23, 42, 0.05)",
+                      }}
+                    >
+                      <div>
+                        <div
+                          style={{
+                            fontSize: 14,
+                            fontWeight: 900,
+                            color: MR_THEME.colors.textPrimary,
+                          }}
+                        >
+                          {actionEditorTitle(pendingAction)}
+                        </div>
+
+                        <div
+                          style={{
+                            marginTop: 3,
+                            fontSize: 12,
+                            color: MR_THEME.colors.textSecondary,
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          {pendingAction === "needs_more_info"
+                            ? "A note is required so the team knows exactly what information is missing."
+                            : pendingAction === "rejected"
+                              ? "A reason is required before closing the request."
+                              : "You may add an optional note to this decision."}
+                        </div>
+                      </div>
+
+                      <textarea
+                        autoFocus
+                        value={actionMessage}
+                        disabled={!!savingStatus}
+                        onChange={(event) => {
+                          setActionMessage(event.target.value);
+
+                          if (actionError) {
+                            setActionError("");
+                          }
+                        }}
+                        rows={4}
+                        placeholder={actionEditorPlaceholder(pendingAction)}
+                        style={{
+                          width: "100%",
+                          boxSizing: "border-box",
+                          padding: 10,
+                          borderRadius: 10,
+                          border: `1px solid ${
+                            actionError
+                              ? "#DC2626"
+                              : MR_THEME.colors.border
+                          }`,
+                          resize: "vertical",
+                          color: MR_THEME.colors.textPrimary,
+                          background: "#FFFFFF",
+                          fontSize: 13,
+                          lineHeight: 1.5,
+                        }}
+                      />
+
+                      {actionError ? (
+                        <div
+                          role="alert"
+                          style={{
+                            color: "#B91C1C",
+                            fontSize: 12,
+                            fontWeight: 800,
+                          }}
+                        >
+                          {actionError}
+                        </div>
+                      ) : null}
+
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          disabled={
+                            !!savingStatus ||
+                            (
+                              (
+                                pendingAction === "needs_more_info" ||
+                                pendingAction === "rejected"
+                              ) &&
+                              !actionMessage.trim()
+                            )
+                          }
+                          onClick={() =>
+                            void handleStatusUpdate(pendingAction)
+                          }
+                          style={{
+                            border: `1px solid ${
+                              pendingAction === "rejected"
+                                ? "#DC2626"
+                                : MR_THEME.colors.primary
+                            }`,
+                            borderRadius: 10,
+                            background:
+                              pendingAction === "rejected"
+                                ? "#DC2626"
+                                : MR_THEME.colors.primary,
+                            color: "#FFFFFF",
+                            padding: "9px 14px",
+                            fontWeight: 900,
+                            cursor: savingStatus
+                              ? "not-allowed"
+                              : "pointer",
+                            opacity: savingStatus ? 0.7 : 1,
+                          }}
+                        >
+                          {savingStatus === pendingAction
+                            ? "Saving..."
+                            : pendingAction === "needs_more_info"
+                              ? "Save & Request Info"
+                              : pendingAction === "rejected"
+                                ? "Save & Close"
+                                : pendingAction === "accepted"
+                                  ? "Confirm Acceptance"
+                                  : "Save Review"}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={!!savingStatus}
+                          onClick={closeStatusAction}
+                          style={{
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            borderRadius: 10,
+                            background: "#FFFFFF",
+                            color: MR_THEME.colors.textPrimary,
+                            padding: "9px 14px",
+                            fontWeight: 800,
+                            cursor: savingStatus
+                              ? "not-allowed"
+                              : "pointer",
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
 
                 {request.converted_work_order_id ? (
                   <div
@@ -880,16 +1613,16 @@ export default function CustomerRequestDetailPage() {
                         }}
                       >
                         <StatusButton
-                          label="Needs More Info"
-                          disabled={!!savingStatus}
-                          loading={savingStatus === "needs_more_info"}
-                          onClick={() => handleStatusUpdate("needs_more_info")}
-                        />
+                        label="Needs More Info"
+                        disabled={!!savingStatus}
+                        loading={savingStatus === "needs_more_info"}
+                        onClick={() => openStatusAction("needs_more_info")}
+                      />
 
                         <button
                           type="button"
                           disabled={!!savingStatus}
-                          onClick={() => handleStatusUpdate("rejected")}
+                          onClick={() => openStatusAction("rejected")}
                           style={{
                             border: "1px solid #FECACA",
                             borderRadius: 999,
@@ -949,7 +1682,7 @@ export default function CustomerRequestDetailPage() {
                     >
                       <button
                         type="button"
-                        onClick={() => handleStatusUpdate("accepted")}
+                        onClick={() => openStatusAction("accepted")}
                         disabled={!!savingStatus}
                         style={{
                           border: `1px solid ${MR_THEME.colors.primary}`,
@@ -973,9 +1706,10 @@ export default function CustomerRequestDetailPage() {
                         </span>
                       </button>
 
+                      {request.status !== "needs_more_info" ? (
                       <button
                         type="button"
-                        onClick={() => handleStatusUpdate("needs_more_info")}
+                        onClick={() => openStatusAction("needs_more_info")}
                         disabled={!!savingStatus}
                         style={{
                           border: `1px solid ${MR_THEME.colors.border}`,
@@ -998,10 +1732,12 @@ export default function CustomerRequestDetailPage() {
                           Use this when customer details, access, or scope are incomplete.
                         </span>
                       </button>
+                      ) : null}
 
+                      {request.status !== "rejected" ? (
                       <button
                         type="button"
-                        onClick={() => handleStatusUpdate("rejected")}
+                        onClick={() => openStatusAction("rejected")}
                         disabled={!!savingStatus}
                         style={{
                           border: "1px solid #FECACA",
@@ -1024,6 +1760,7 @@ export default function CustomerRequestDetailPage() {
                           Close this request if it will not become work.
                         </span>
                       </button>
+                      ) : null}
                     </div>
 
                     <div
@@ -1033,12 +1770,14 @@ export default function CustomerRequestDetailPage() {
                         flexWrap: "wrap",
                       }}
                     >
-                      <StatusButton
-                        label="Mark Under Review"
-                        disabled={!!savingStatus || request.status === "under_review"}
-                        loading={savingStatus === "under_review"}
-                        onClick={() => handleStatusUpdate("under_review")}
-                      />
+                      {request.status !== "under_review" ? (
+                        <StatusButton
+                          label="Mark Under Review"
+                          disabled={!!savingStatus}
+                          loading={savingStatus === "under_review"}
+                          onClick={() => openStatusAction("under_review")}
+                        />
+                      ) : null}
                     </div>
                   </div>
                 )}
