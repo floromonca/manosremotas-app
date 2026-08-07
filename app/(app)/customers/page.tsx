@@ -7,6 +7,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { useActiveCompany } from "../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../hooks/useAuthState";
 import { MR_THEME } from "../../../lib/theme";
+import CustomerCreateForm from "@/components/customers/CustomerCreateForm";
 
 type Customer = {
     customer_id: string;
@@ -27,6 +28,7 @@ export default function CustomersPage() {
     const [search, setSearch] = useState("");
     const [isCompactDesktop, setIsCompactDesktop] = useState(false);
     const [hoveredCustomerId, setHoveredCustomerId] = useState<string | null>(null);
+    const [showCreateCustomer, setShowCreateCustomer] = useState(false);
     const [cameFromControlCenter] = useState(
         () =>
             typeof window !== "undefined" &&
@@ -111,34 +113,7 @@ export default function CustomersPage() {
         };
     }, []);
 
-    async function handleNewCustomer() {
-        if (!companyId) {
-            alert("No active company selected");
-            return;
-        }
 
-        const name = prompt("Customer name");
-        if (!name || !name.trim()) return;
-
-        const email = prompt("Email (optional)") || null;
-        const phone = prompt("Phone (optional)") || null;
-
-        const { error } = await supabase.from("customers").insert({
-            company_id: companyId,
-            customer_type: "person",
-            name: name.trim(),
-            email: email?.trim() || null,
-            phone: phone?.trim() || null,
-        });
-
-        if (error) {
-            console.error("Error creating customer:", error);
-            alert(error.message || "Error creating customer");
-            return;
-        }
-
-        await loadCustomers();
-    }
 
     if (authLoading || isLoadingCompany) {
         return (
@@ -245,7 +220,7 @@ export default function CustomersPage() {
                             {!isCompactDesktop ? (
                                 <button
                                     type="button"
-                                    onClick={handleNewCustomer}
+                                    onClick={() => setShowCreateCustomer(true)}
                                     style={{
                                         padding: "10px 12px",
                                         borderRadius: MR_THEME.radius.control,
@@ -369,7 +344,7 @@ export default function CustomersPage() {
 
                             <button
                                 type="button"
-                                onClick={handleNewCustomer}
+                                onClick={() => setShowCreateCustomer(true)}
                                 style={{
                                     padding: "9px 12px",
                                     borderRadius: MR_THEME.radius.control,
@@ -384,6 +359,21 @@ export default function CustomersPage() {
                             >
                                 + New Customer
                             </button>
+
+                            {showCreateCustomer && companyId ? (
+                                <CustomerCreateForm
+                                    companyId={companyId}
+                                    existingCustomers={customers}
+                                    onCancel={() => setShowCreateCustomer(false)}
+                                    onCreated={async (createdCustomer) => {
+                                        setShowCreateCustomer(false);
+                                        await loadCustomers();
+                                        router.push(
+                                            `/customers/${createdCustomer.customer_id}`
+                                        );
+                                    }}
+                                />
+                            ) : null}
                         </div>
                     ) : null}
 

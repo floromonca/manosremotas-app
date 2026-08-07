@@ -7,6 +7,7 @@ import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import { MR_THEME } from "../../../../lib/theme";
 import CustomerContactCard from "../components/CustomerContactCard";
 import CustomerLocationsCard from "../components/CustomerLocationsCard";
+import LocationCreateForm from "@/components/customers/LocationCreateForm";
 
 type Customer = {
     customer_id: string;
@@ -54,6 +55,7 @@ export default function CustomerDetailPage() {
 
     const [customer, setCustomer] = useState<Customer | null>(null);
     const [locations, setLocations] = useState<Location[]>([]);
+    const [showCreateLocation, setShowCreateLocation] = useState(false);
     const [loading, setLoading] = useState(false);
     const [recentWorkOrders, setRecentWorkOrders] = useState<any[]>([]);
     const [hoveredRecentWO, setHoveredRecentWO] = useState<string | null>(null);
@@ -167,34 +169,10 @@ export default function CustomerDetailPage() {
         }
     }
 
-    async function handleAddLocation() {
-        if (!companyId) {
-            alert("No active company selected");
-            return;
-        }
-
-        const label = prompt("Location label (Home, Office, etc)");
-        if (!label || !label.trim()) return;
-
-        const address = prompt("Address");
-        if (!address || !address.trim()) return;
-
-        const { error } = await supabase.from("locations").insert({
-            company_id: companyId,
-            customer_id: customerId,
-            location_type: "other",
-            label: label.trim(),
-            address: address.trim(),
-        });
-
-        if (error) {
-            console.error("Error creating location:", error);
-            alert(error.message || "Error creating location");
-            return;
-        }
-
-        await loadLocations();
+    function handleAddLocation() {
+        setShowCreateLocation(true);
     }
+
     async function handleEditLocation(location: Location) {
         if (!companyId || !customerId || !location.location_id) return;
 
@@ -685,6 +663,20 @@ export default function CustomerDetailPage() {
                                     onEditLocation={handleEditLocation}
                                     onDeleteLocation={handleDeleteLocation}
                                 />
+
+                                {showCreateLocation && companyId ? (
+                                    <LocationCreateForm
+                                        companyId={companyId}
+                                        customerId={customer.customer_id}
+                                        customerName={customer.name}
+                                        existingLocations={locations}
+                                        onCancel={() => setShowCreateLocation(false)}
+                                        onCreated={async () => {
+                                            setShowCreateLocation(false);
+                                            await loadLocations();
+                                        }}
+                                    />
+                                ) : null}
                             </div>
                         </div>
                     </div>
