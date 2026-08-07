@@ -20,6 +20,7 @@ type MemberRow = {
     role: string;
     full_name?: string | null;
     created_at?: string;
+    active: boolean;
 };
 
 type InviteRow = {
@@ -64,6 +65,9 @@ export default function TeamPage() {
     const [invites, setInvites] = useState<InviteRow[]>([]);
     const [loading, setLoading] = useState(false);
     const [showAllMembers, setShowAllMembers] = useState(false);
+    const [memberStatusFilter, setMemberStatusFilter] = useState<
+        "active" | "inactive"
+    >("active");
 
     const [inviteEmail, setInviteEmail] = useState("");
     const [inviteRole, setInviteRole] = useState("tech");
@@ -91,9 +95,8 @@ export default function TeamPage() {
         try {
             const { data: memRows, error: memErr } = await supabase
                 .from("company_members")
-                .select("company_id, user_id, role, full_name, created_at")
+                .select("company_id, user_id, role, full_name, created_at, active")
                 .eq("company_id", companyId)
-                .eq("active", true)
                 .order("created_at", { ascending: true });
 
             if (memErr) throw memErr;
@@ -109,8 +112,12 @@ export default function TeamPage() {
 
             setMembers(customerTeamMembers);
 
+            const activeCustomerTeamMembers = customerTeamMembers.filter(
+                (member) => member.active
+            );
+
             const stats = await Promise.all(
-                customerTeamMembers.map(async (member) => {
+                activeCustomerTeamMembers.map(async (member) => {
                     try {
                         const [openShiftRes, todaySummary, weekSummary] = await Promise.all([
                             getOpenShiftForUser(companyId, member.user_id),
@@ -173,13 +180,17 @@ export default function TeamPage() {
     );
 
     const teamOverview = useMemo(() => {
-        const totalMembers = members.length;
-        const onShiftNow = memberStats.filter((m) => m.shift_status === "on_shift").length;
-        const offShiftNow = Math.max(0, totalMembers - onShiftNow);
+        const activeMembers = members.filter((member) => member.active).length;
+        const inactiveMembers = members.filter((member) => !member.active).length;
+        const onShiftNow = memberStats.filter(
+            (m) => m.shift_status === "on_shift"
+        ).length;
+        const offShiftNow = Math.max(0, activeMembers - onShiftNow);
         const pendingInviteCount = pendingInvites.length;
 
         return {
-            totalMembers,
+            activeMembers,
+            inactiveMembers,
             onShiftNow,
             offShiftNow,
             pendingInviteCount,
@@ -188,7 +199,11 @@ export default function TeamPage() {
 
     const normalizedMemberSearch = memberSearch.trim().toLowerCase();
 
-    const filteredMembers = members.filter((m) =>
+    const statusMembers = members.filter((member) =>
+        memberStatusFilter === "active" ? member.active : !member.active
+    );
+
+    const filteredMembers = statusMembers.filter((m) =>
         getMemberDisplayName(m).toLowerCase().includes(normalizedMemberSearch)
     );
 
@@ -429,9 +444,78 @@ export default function TeamPage() {
             <div style={{ display: "grid", gap: 20 }}>
                 <SectionCard
                     title="Members"
-                    description="Active members linked to this company and their current role."
-                    rightMeta={`${members.length} total`}
+                    description="Manage active and inactive company members while preserving historical records."
+                    rightMeta={`${teamOverview.activeMembers} active · ${teamOverview.inactiveMembers} inactive`}
                 >
+                    <div
+                        style={{
+                            display: "flex",
+                            gap: 8,
+                            flexWrap: "wrap",
+                            marginBottom: 14,
+                        }}
+                    >
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setMemberStatusFilter("active");
+                                setShowAllMembers(false);
+                            }}
+                            style={{
+                                minHeight: 36,
+                                padding: "0 14px",
+                                borderRadius: 999,
+                                border:
+                                    memberStatusFilter === "active"
+                                        ? `1px solid ${MR_THEME.colors.primary}`
+                                        : `1px solid ${MR_THEME.colors.borderStrong}`,
+                                background:
+                                    memberStatusFilter === "active"
+                                        ? MR_THEME.colors.primary
+                                        : MR_THEME.colors.cardBg,
+                                color:
+                                    memberStatusFilter === "active"
+                                        ? "#ffffff"
+                                        : MR_THEME.colors.textPrimary,
+                                cursor: "pointer",
+                                fontWeight: 800,
+                                fontSize: 13,
+                            }}
+                        >
+                            Active ({teamOverview.activeMembers})
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setMemberStatusFilter("inactive");
+                                setShowAllMembers(false);
+                            }}
+                            style={{
+                                minHeight: 36,
+                                padding: "0 14px",
+                                borderRadius: 999,
+                                border:
+                                    memberStatusFilter === "inactive"
+                                        ? `1px solid ${MR_THEME.colors.primary}`
+                                        : `1px solid ${MR_THEME.colors.borderStrong}`,
+                                background:
+                                    memberStatusFilter === "inactive"
+                                        ? MR_THEME.colors.primary
+                                        : MR_THEME.colors.cardBg,
+                                color:
+                                    memberStatusFilter === "inactive"
+                                        ? "#ffffff"
+                                        : MR_THEME.colors.textPrimary,
+                                cursor: "pointer",
+                                fontWeight: 800,
+                                fontSize: 13,
+                            }}
+                        >
+                            Inactive ({teamOverview.inactiveMembers})
+                        </button>
+                    </div>
+
                     <div style={{ marginBottom: 12 }}>
                         <Field
                             label="Search members"
@@ -442,20 +526,74 @@ export default function TeamPage() {
                     </div>
 
                     <DataTable
-                        columns={["Name", "Role", "Shift", "Worked today", "Worked week", "Action"]}
-                        emptyMessage={loading ? "Loading members..." : "No members found."}
+                        columns={[
+                            "Name",
+                            "Role",
+                            "Status",
+                            "Shift",
+                            "Worked today",
+                            "Worked week",
+                            "Action",
+                        ]}
+                        emptyMessage={
+                            loading
+                                ? "Loading members..."
+                                : memberStatusFilter === "active"
+                                    ? "No active members found."
+                                    : "No inactive members found."
+                        }
                         rows={visibleMembers.map((m) => {
-                            const stats = memberStats.find((s) => s.user_id === m.user_id);
+                            const stats = memberStats.find(
+                                (s) => s.user_id === m.user_id
+                            );
 
                             return [
                                 getMemberDisplayName(m),
-                                <RoleBadge key={`${m.user_id}-role`} role={m.role} />,
-                                stats?.shift_status === "on_shift" ? "On shift" : "Off shift",
-                                stats?.worked_today_label ?? "00:00:00",
-                                stats?.worked_week_label ?? "00:00:00",
+                                <RoleBadge
+                                    key={`${m.user_id}-role`}
+                                    role={m.role}
+                                />,
+                                <span
+                                    key={`${m.user_id}-status`}
+                                    style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        minHeight: 26,
+                                        padding: "0 9px",
+                                        borderRadius: 999,
+                                        fontSize: 12,
+                                        fontWeight: 800,
+                                        background: m.active
+                                            ? "#ecfdf5"
+                                            : "#f3f4f6",
+                                        color: m.active
+                                            ? "#166534"
+                                            : "#4b5563",
+                                        border: m.active
+                                            ? "1px solid #bbf7d0"
+                                            : "1px solid #d1d5db",
+                                    }}
+                                >
+                                    {m.active ? "Active" : "Inactive"}
+                                </span>,
+                                m.active
+                                    ? stats?.shift_status === "on_shift"
+                                        ? "On shift"
+                                        : "Off shift"
+                                    : "—",
+                                m.active
+                                    ? stats?.worked_today_label ?? "00:00:00"
+                                    : "—",
+                                m.active
+                                    ? stats?.worked_week_label ?? "00:00:00"
+                                    : "—",
                                 <button
                                     key={`${m.user_id}-view`}
-                                    onClick={() => router.push(`/settings/team/${m.user_id}`)}
+                                    onClick={() =>
+                                        router.push(
+                                            `/settings/team/${m.user_id}`
+                                        )
+                                    }
                                     style={{
                                         padding: "6px 10px",
                                         borderRadius: 8,
@@ -517,7 +655,8 @@ export default function TeamPage() {
                         gap: 16,
                     }}
                 >
-                    <StatCard label="Total members" value={teamOverview.totalMembers} />
+                    <StatCard label="Active members" value={teamOverview.activeMembers} />
+                    <StatCard label="Inactive members" value={teamOverview.inactiveMembers} />
                     <StatCard label="On shift now" value={teamOverview.onShiftNow} />
                     <StatCard label="Off shift" value={teamOverview.offShiftNow} />
                     <StatCard label="Pending invites" value={teamOverview.pendingInviteCount} />

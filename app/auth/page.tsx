@@ -61,6 +61,21 @@ export default function AuthPage() {
     if (error) throw error;
   };
 
+  const getCompanyAccessState = async () => {
+    const { data, error } = await supabase.rpc(
+      "get_my_company_access_state"
+    );
+
+    if (error) throw error;
+
+    return (
+      data as {
+        state?: "active" | "inactive" | "none";
+        company_name?: string | null;
+      } | null
+    );
+  };
+
   const bootstrapOwnerCompany = async () => {
     const { data: companyId, error } = await supabase.rpc(
       "bootstrap_owner_company"
@@ -162,6 +177,15 @@ export default function AuthPage() {
           return;
         }
 
+        const access = await getCompanyAccessState();
+
+        if (access?.state === "inactive") {
+          localStorage.removeItem("activeCompanyId");
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          window.location.assign("/control-center");
+          return;
+        }
+
         const companyId = await bootstrapOwnerCompany();
         localStorage.setItem("activeCompanyId", companyId);
 
@@ -197,6 +221,14 @@ export default function AuthPage() {
           return;
         }
 
+        const access = await getCompanyAccessState();
+
+        if (access?.state === "inactive") {
+          localStorage.removeItem("activeCompanyId");
+          window.location.assign("/control-center");
+          return;
+        }
+
         const companyId = await bootstrapOwnerCompany();
         localStorage.setItem("activeCompanyId", companyId);
         window.location.assign("/work-orders");
@@ -226,6 +258,14 @@ export default function AuthPage() {
       if (cidFromInvite) {
         localStorage.setItem("activeCompanyId", cidFromInvite);
         window.location.assign("/work-orders");
+        return;
+      }
+
+      const access = await getCompanyAccessState();
+
+      if (access?.state === "inactive") {
+        localStorage.removeItem("activeCompanyId");
+        window.location.assign("/control-center");
         return;
       }
 

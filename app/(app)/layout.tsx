@@ -15,7 +15,12 @@ export default function AppShellLayout({
 }) {
     const router = useRouter();
     const { user } = useAuthState();
-    const { companyName } = useActiveCompany();
+    const {
+        companyName,
+        accessState,
+        inactiveCompanyName,
+        isLoadingCompany,
+    } = useActiveCompany();
     const [isMobile, setIsMobile] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [platformMode, setPlatformMode] = useState(false);
@@ -77,6 +82,117 @@ export default function AppShellLayout({
         await supabase.auth.signOut();
         router.replace("/auth");
     };
+    if (!isLoadingCompany && user && accessState === "inactive") {
+        return (
+            <div
+                style={{
+                    minHeight: "100vh",
+                    background: MR_THEME.colors.appBg,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: 24,
+                }}
+            >
+                <div
+                    style={{
+                        width: "100%",
+                        maxWidth: 560,
+                        borderRadius: MR_THEME.radius.card,
+                        border: `1px solid ${MR_THEME.colors.border}`,
+                        background: MR_THEME.colors.cardBg,
+                        boxShadow: MR_THEME.shadows.card,
+                        padding: 32,
+                    }}
+                >
+                    <div
+                        style={{
+                            width: 48,
+                            height: 48,
+                            borderRadius: 999,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            background: "#fef2f2",
+                            border: "1px solid #fecaca",
+                            color: "#991b1b",
+                            fontSize: 22,
+                            fontWeight: 900,
+                            marginBottom: 20,
+                        }}
+                    >
+                        !
+                    </div>
+
+                    <h1
+                        style={{
+                            margin: 0,
+                            fontSize: 30,
+                            lineHeight: 1.1,
+                            letterSpacing: "-0.03em",
+                            color: MR_THEME.colors.textPrimary,
+                        }}
+                    >
+                        Company access disabled
+                    </h1>
+
+                    <p
+                        style={{
+                            margin: "14px 0 0",
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 15,
+                            lineHeight: 1.65,
+                        }}
+                    >
+                        Your access
+                        {inactiveCompanyName
+                            ? ` to ${inactiveCompanyName}`
+                            : " to this company"}{" "}
+                        has been deactivated. Contact your company administrator
+                        if you believe this is a mistake.
+                    </p>
+
+                    <div
+                        style={{
+                            marginTop: 22,
+                            padding: 14,
+                            borderRadius: MR_THEME.radius.control,
+                            border: `1px solid ${MR_THEME.colors.border}`,
+                            background: MR_THEME.colors.cardBgSoft,
+                            color: MR_THEME.colors.textSecondary,
+                            fontSize: 13,
+                            lineHeight: 1.55,
+                        }}
+                    >
+                        Signed in as{" "}
+                        <strong style={{ color: MR_THEME.colors.textPrimary }}>
+                            {user.email ?? "your account"}
+                        </strong>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={handleSignOut}
+                        style={{
+                            marginTop: 20,
+                            width: "100%",
+                            minHeight: 44,
+                            borderRadius: MR_THEME.radius.control,
+                            border: `1px solid ${MR_THEME.colors.borderStrong}`,
+                            background: MR_THEME.colors.cardBg,
+                            color: MR_THEME.colors.danger,
+                            cursor: "pointer",
+                            fontWeight: 800,
+                            fontSize: 14,
+                        }}
+                    >
+                        Sign out
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
     const menuItemStyle: React.CSSProperties = {
         width: "100%",
         textAlign: "left",

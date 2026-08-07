@@ -14,6 +14,7 @@ type MemberProfile = {
     full_name: string | null;
     email: string | null;
     role: MemberRole;
+    active: boolean;
 };
 
 type MemberBasicInfoCardProps = {
@@ -26,7 +27,9 @@ type MemberBasicInfoCardProps = {
     fullNameInput: string;
     roleInput: MemberRole;
     savingBasicInfo: boolean;
+    isActive: boolean;
     onDeactivateMember: () => void;
+    onReactivateMember: () => void;
     onStartEdit: () => void;
     onFullNameChange: (value: string) => void;
     onRoleChange: (value: MemberRole) => void;
@@ -46,7 +49,9 @@ export default function MemberBasicInfoCard({
     fullNameInput,
     roleInput,
     savingBasicInfo,
+    isActive,
     onDeactivateMember,
+    onReactivateMember,
     onStartEdit,
     onFullNameChange,
     onRoleChange,
@@ -60,7 +65,15 @@ export default function MemberBasicInfoCard({
             <div style={headerActionsStyle}>
                 {!loading && !isEditingBasicInfo ? (
                     <div style={actionGroupStyle}>
-                        {memberProfile?.role !== "owner" ? (
+                        {!isActive ? (
+                            <button
+                                type="button"
+                                onClick={onReactivateMember}
+                                style={reactivateButtonStyle}
+                            >
+                                Reactivate member
+                            </button>
+                        ) : memberProfile?.role !== "owner" ? (
                             <button
                                 type="button"
                                 onClick={onDeactivateMember}
@@ -168,6 +181,10 @@ export default function MemberBasicInfoCard({
                         label="Role"
                         value={humanRole(memberProfile?.role)}
                     />
+                    <InfoCard
+                        label="Status"
+                        value={isActive ? "Active" : "Inactive"}
+                    />
                     <InfoCard label="Company" value={companyName || "—"} />
                 </div>
             )}
@@ -206,6 +223,20 @@ const actionGroupStyle: CSSProperties = {
     gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
     gap: 10,
     width: "100%",
+};
+
+const reactivateButtonStyle: CSSProperties = {
+    minHeight: 44,
+    width: "100%",
+    padding: "10px 12px",
+    borderRadius: 10,
+    border: "1px solid #bbf7d0",
+    background: "#f0fdf4",
+    color: "#166534",
+    cursor: "pointer",
+    fontWeight: 800,
+    fontSize: 14,
+    textAlign: "center",
 };
 
 const dangerButtonStyle: CSSProperties = {

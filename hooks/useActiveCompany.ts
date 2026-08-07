@@ -19,6 +19,8 @@ type CompanyRow = {
   currency_code: string | null;
 };
 
+type CompanyAccessState = "active" | "inactive" | "none";
+
 export function useActiveCompany() {
   const { user, authLoading } = useAuthState();
 
@@ -28,6 +30,8 @@ export function useActiveCompany() {
   const [companyTimezone, setCompanyTimezone] = useState<string | null>(null);
   const [companyCurrencyCode, setCompanyCurrencyCode] = useState<string>("CAD");
   const [myRole, setMyRole] = useState<Role | null>(null);
+  const [accessState, setAccessState] = useState<CompanyAccessState>("none");
+  const [inactiveCompanyName, setInactiveCompanyName] = useState("");
   const [isLoadingCompany, setIsLoadingCompany] = useState(true);
 
   const [refreshKey, setRefreshKey] = useState(0);
@@ -72,6 +76,8 @@ export function useActiveCompany() {
       setCompanyTimezone(null);
       setCompanyCurrencyCode("CAD");
       setMyRole(null);
+      setAccessState("none");
+      setInactiveCompanyName("");
       setIsLoadingCompany(false);
       return;
     }
@@ -87,7 +93,8 @@ export function useActiveCompany() {
           const { data, error } = await supabase
             .from("company_members")
             .select("company_id, role")
-            .eq("user_id", user.id);
+            .eq("user_id", user.id)
+            .eq("active", true);
 
           console.log("[useActiveCompany] memErr =", error);
           console.log("[useActiveCompany] memberships =", data);
@@ -126,20 +133,53 @@ export function useActiveCompany() {
           list = await fetchMemberships();
         }
 
-        // 3) Si sigue sin memberships → no hay empresa activa
+        // 3) Si sigue sin memberships activas, distinguir entre:
+        //    - membership histórico inactivo
+        //    - usuario realmente nuevo sin memberships
         if (list.length === 0) {
+          const { data: accessData, error: accessErr } = await supabase.rpc(
+            "get_my_company_access_state"
+          );
+
+          if (accessErr) throw accessErr;
+
+          const resolvedState =
+            (accessData as { state?: CompanyAccessState } | null)?.state ?? "none";
+
+          const resolvedInactiveCompanyName =
+            (
+              accessData as {
+                company_name?: string | null;
+              } | null
+            )?.company_name?.trim() ?? "";
+
           if (typeof window !== "undefined") {
             localStorage.removeItem("activeCompanyId");
           }
+
           if (!cancelled) {
             setCompanyId(null);
             setCompanyName("");
+            setCompanyPlan("starter");
             setCompanyTimezone(null);
             setCompanyCurrencyCode("CAD");
             setMyRole(null);
+            setAccessState(resolvedState);
+            setInactiveCompanyName(
+              resolvedState === "inactive"
+                ? resolvedInactiveCompanyName
+                : ""
+            );
           }
+
           return;
         }
+
+        if (!cancelled) {
+          setAccessState("active");
+          setInactiveCompanyName("");
+        }
+
         // 4) Leer stored
         const stored =
           typeof window !== "undefined"
@@ -211,6 +251,8 @@ export function useActiveCompany() {
           setCompanyTimezone(null);
           setCompanyCurrencyCode("CAD");
           setMyRole(null);
+          setAccessState("none");
+          setInactiveCompanyName("");
         }
       } finally {
         if (!cancelled) setIsLoadingCompany(false);
@@ -229,6 +271,8 @@ export function useActiveCompany() {
     companyTimezone,
     companyCurrencyCode,
     myRole,
+    accessState,
+    inactiveCompanyName,
     isLoadingCompany,
     refreshCompany,
   };

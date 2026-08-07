@@ -31,6 +31,7 @@ type MemberProfileRow = {
     full_name: string | null;
     email: string | null;
     role: "owner" | "admin" | "office_staff" | "tech" | "viewer";
+    active: boolean;
 };
 
 
@@ -77,7 +78,7 @@ export default function TeamMemberDetailPage() {
         ] = await Promise.all([
             supabase
                 .from("company_members")
-                .select("full_name, email, role")
+                .select("full_name, email, role, active")
                 .eq("company_id", cid)
                 .eq("user_id", uid)
                 .maybeSingle(),
@@ -191,6 +192,39 @@ export default function TeamMemberDetailPage() {
             setSendingReset(false);
         }
     }, [memberEmail]);
+
+    const reactivateMember = useCallback(async () => {
+        if (!companyId || !memberId) return;
+
+        const confirmed = window.confirm(
+            "Reactivate this member? They will regain access to this company using their existing account and role."
+        );
+
+        if (!confirmed) return;
+
+        setErrorMsg("");
+        setSuccessMsg("");
+
+        try {
+            const { data, error } = await supabase
+                .from("company_members")
+                .update({ active: true })
+                .eq("company_id", companyId)
+                .eq("user_id", memberId)
+                .select("user_id, active");
+
+            if (error) throw error;
+
+            if (!data || data.length === 0) {
+                throw new Error("Member reactivation did not affect any row.");
+            }
+
+            await refreshData(companyId, memberId);
+            setSuccessMsg("Member reactivated successfully.");
+        } catch (e: any) {
+            setErrorMsg(e?.message ?? "Could not reactivate member.");
+        }
+    }, [companyId, memberId, refreshData]);
 
     const deactivateMember = useCallback(async () => {
         if (!companyId || !memberId) return;
@@ -349,7 +383,9 @@ export default function TeamMemberDetailPage() {
                     fullNameInput={fullNameInput}
                     roleInput={roleInput}
                     savingBasicInfo={savingBasicInfo}
+                    isActive={memberProfile?.active ?? true}
                     onDeactivateMember={deactivateMember}
+                    onReactivateMember={reactivateMember}
                     onStartEdit={() => {
                         setSuccessMsg("");
                         setIsEditingBasicInfo(true);
