@@ -56,7 +56,9 @@ export default function ServicesSettingsPage() {
     const [editingItem, setEditingItem] = useState<ServiceCatalogItem | null>(null);
     const [form, setForm] = useState<ServiceFormState>(emptyForm);
     const [showImportModal, setShowImportModal] = useState(false);
-    const [importStep, setImportStep] = useState<"instructions" | "upload">("instructions");
+    const [importStep, setImportStep] = useState<
+        "instructions" | "upload" | "confirm"
+    >("instructions");
     const [selectedCsvFile, setSelectedCsvFile] = useState<File | null>(null);
     const [csvText, setCsvText] = useState<string>("");
     const [csvRows, setCsvRows] = useState<string[][]>([]);
@@ -227,12 +229,6 @@ export default function ServicesSettingsPage() {
             alert("No ready services to import.");
             return;
         }
-
-        const confirmed = window.confirm(
-            `Import ${rowsToImport.length} services? Duplicate rows will be skipped.`
-        );
-
-        if (!confirmed) return;
 
         setSaving(true);
 
@@ -879,7 +875,7 @@ export default function ServicesSettingsPage() {
                                     </button>
                                 </div>
                             </div>
-                        ) : (
+                        ) : importStep === "upload" ? (
                             <div style={{ marginTop: 16 }}>
                                 <p
                                     style={{
@@ -1162,7 +1158,7 @@ export default function ServicesSettingsPage() {
                                 >
                                     <button
                                         type="button"
-                                        onClick={handleImportServices}
+                                        onClick={() => setImportStep("confirm")}
                                         disabled={
                                             saving ||
                                             csvPreviewRows.length === 0 ||
@@ -1189,9 +1185,7 @@ export default function ServicesSettingsPage() {
                                     >
                                         {csvPreviewRows.every((row) => row.status !== "ready")
                                             ? "Nothing to import"
-                                            : saving
-                                                ? "Importing..."
-                                                : "Import services"}
+                                            : "Import services"}
                                     </button>
                                     <button
                                         type="button"
@@ -1212,6 +1206,104 @@ export default function ServicesSettingsPage() {
                                             setCsvErrors([]);
                                             setCsvPreviewRows([]);
                                         }}
+                                        style={secondaryButtonStyle}
+                                    >
+                                        Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <div style={{ marginTop: 16 }}>
+                                <div
+                                    style={{
+                                        padding: 16,
+                                        borderRadius: MR_THEME.radius.control,
+                                        border: `1px solid ${MR_THEME.colors.border}`,
+                                        background: MR_THEME.colors.cardBgSoft,
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            fontSize: 12,
+                                            fontWeight: 900,
+                                            textTransform: "uppercase",
+                                            letterSpacing: 0.8,
+                                            color: MR_THEME.colors.primary,
+                                        }}
+                                    >
+                                        Confirm import
+                                    </div>
+
+                                    <div
+                                        style={{
+                                            marginTop: 8,
+                                            fontSize: 22,
+                                            fontWeight: 900,
+                                            color: MR_THEME.colors.textPrimary,
+                                        }}
+                                    >
+                                        Ready to import {
+                                            csvPreviewRows.filter(
+                                                (row) => row.status === "ready"
+                                            ).length
+                                        } services
+                                    </div>
+
+                                    <p
+                                        style={{
+                                            margin: "10px 0 0",
+                                            color: MR_THEME.colors.textSecondary,
+                                            fontSize: 14,
+                                            lineHeight: 1.55,
+                                        }}
+                                    >
+                                        Only rows marked Ready will be imported.
+                                        Duplicate rows will be skipped.
+                                    </p>
+                                </div>
+
+                                <div
+                                    style={{
+                                        marginTop: 18,
+                                        display: "flex",
+                                        gap: 10,
+                                        flexWrap: "wrap",
+                                    }}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={handleImportServices}
+                                        disabled={saving}
+                                        style={{
+                                            ...primaryButtonStyle,
+                                            opacity: saving ? 0.65 : 1,
+                                            cursor: saving ? "not-allowed" : "pointer",
+                                        }}
+                                    >
+                                        {saving ? "Importing..." : "Confirm Import"}
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setImportStep("upload")}
+                                        disabled={saving}
+                                        style={secondaryButtonStyle}
+                                    >
+                                        Back
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowImportModal(false);
+                                            setImportStep("instructions");
+                                            setSelectedCsvFile(null);
+                                            setCsvText("");
+                                            setCsvRows([]);
+                                            setCsvErrors([]);
+                                            setCsvPreviewRows([]);
+                                        }}
+                                        disabled={saving}
                                         style={secondaryButtonStyle}
                                     >
                                         Cancel
