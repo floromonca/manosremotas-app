@@ -113,6 +113,20 @@ function normalizeNumberInput(value: string, options?: { max?: number }) {
   return normalized;
 }
 
+type EstimateApproverMember = {
+  user_id: string;
+  full_name: string | null;
+  role: string;
+};
+
+function estimateRoleLabel(role: string) {
+  if (role === "owner") return "Owner";
+  if (role === "admin") return "Admin";
+  if (role === "office_staff") return "Office staff";
+  if (role === "viewer") return "Viewer";
+  return role.replaceAll("_", " ");
+}
+
 export default function EstimateDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -130,6 +144,8 @@ export default function EstimateDetailPage() {
   const [estimate, setEstimate] = useState<EstimateRow | null>(null);
   const [customerResponse, setCustomerResponse] =
     useState<EstimateCustomerResponseRow | null>(null);
+  const [approvedByMember, setApprovedByMember] =
+    useState<EstimateApproverMember | null>(null);
   const [loading, setLoading] = useState(false);
   const [savingStatus, setSavingStatus] = useState<EstimateStatus | null>(null);
   const [sendingEstimate, setSendingEstimate] = useState(false);
@@ -224,21 +240,46 @@ export default function EstimateDetailPage() {
       const typedEstimate =
         estimateResult.data as unknown as EstimateRow;
 
-      setEstimate(typedEstimate);
-      setCustomerResponse(
+      const typedCustomerResponse =
         (customerResponseResult.data ||
-          null) as EstimateCustomerResponseRow | null,
-      );
+          null) as EstimateCustomerResponseRow | null;
+
+      setEstimate(typedEstimate);
+      setCustomerResponse(typedCustomerResponse);
       setRejectionReason(typedEstimate.rejection_reason || "");
+
+      if (typedEstimate.approved_by && companyId) {
+        const { data: approver, error: approverError } = await supabase
+          .from("company_members")
+          .select("user_id, full_name, role")
+          .eq("company_id", companyId)
+          .eq("user_id", typedEstimate.approved_by)
+          .maybeSingle();
+
+        if (approverError) {
+          console.warn(
+            "Could not resolve Estimate approver:",
+            approverError,
+          );
+          setApprovedByMember(null);
+        } else {
+          setApprovedByMember(
+            (approver as EstimateApproverMember | null) || null,
+          );
+        }
+      } else {
+        setApprovedByMember(null);
+      }
     } catch (error: any) {
       console.error("Error loading estimate:", error);
       alert(error.message || "Error loading estimate");
       setEstimate(null);
       setCustomerResponse(null);
+      setApprovedByMember(null);
     } finally {
       setLoading(false);
     }
-  }, [estimateId]);
+  }, [estimateId, companyId]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -916,6 +957,96 @@ export default function EstimateDetailPage() {
                   {statusLabel(estimate?.status || "draft")}
                 </div>
               </div>
+
+              {estimate?.status === "approved" ? (
+                <div
+                  style={{
+                    border: "1px solid #86EFAC",
+                    borderRadius: MR_THEME.radius.control,
+                    padding: "10px 12px",
+                    background: "#F0FDF4",
+                    display: "grid",
+                    gap: 4,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "#166534",
+                      fontWeight: 900,
+                    }}
+                  >
+                    Approved by
+                  </div>
+
+                  {customerResponse?.action === "approved" ? (
+                    <>
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textPrimary,
+                          fontWeight: 900,
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {customerResponse.responder_name}
+                      </div>
+
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textSecondary,
+                          fontSize: 12,
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        Customer · {customerResponse.responder_email}
+                      </div>
+
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textMuted,
+                          fontSize: 11,
+                        }}
+                      >
+                        {formatDateTime(customerResponse.responded_at)}
+                        {" · Via Customer Review Portal"}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textPrimary,
+                          fontWeight: 900,
+                        }}
+                      >
+                        {approvedByMember?.full_name ||
+                          "Company team member"}
+                      </div>
+
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textSecondary,
+                          fontSize: 12,
+                        }}
+                      >
+                        {approvedByMember
+                          ? estimateRoleLabel(approvedByMember.role)
+                          : "Internal approval"}
+                      </div>
+
+                      <div
+                        style={{
+                          color: MR_THEME.colors.textMuted,
+                          fontSize: 11,
+                        }}
+                      >
+                        {formatDateTime(estimate.approved_at)}
+                        {" · Via ManosRemotas"}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ) : null}
 
               <div
                 style={{
