@@ -5,6 +5,7 @@ import type { WorkOrderStatus } from "../../../../lib/supabase/workOrders";
 import { supabase } from "../../../../lib/supabaseClient";
 import { MR_THEME } from "../../../../lib/theme";
 import { getOpenShiftForUser } from "@/lib/supabase/shifts";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 type WorkOrderSummary = {
     work_order_id: string;
@@ -80,6 +81,8 @@ export default function WorkOrderSummarySection({
     const hasCheckedIn = latestCheckIn != null && !latestCheckIn.check_out_at;
     const hasCheckedOut = latestCheckIn?.check_out_at != null;
     const [showShiftRequiredModal, setShowShiftRequiredModal] = useState(false);
+    const [showCancelWorkOrderConfirm, setShowCancelWorkOrderConfirm] = useState(false);
+    const [cancellingWorkOrder, setCancellingWorkOrder] = useState(false);
 
     function formatCheckInLabel(value: string | null | undefined) {
         const raw = String(value ?? "").trim();
@@ -664,15 +667,8 @@ export default function WorkOrderSummarySection({
                         {isAdmin && !invoiceIsLocked && wo.status !== "cancelled" ? (
                             <button
                                 type="button"
-                                onClick={async () => {
-                                    const confirmed = window.confirm(
-                                        "Cancel this work order? This will keep the record but remove it from active operation."
-                                    );
-
-                                    if (!confirmed) return;
-
-                                    setShowAssign(false);
-                                    await onChangeStatus("cancelled");
+                                onClick={() => {
+                                    setShowCancelWorkOrderConfirm(true);
                                 }}
                                 style={{
                                     justifySelf: "start",
@@ -808,6 +804,33 @@ export default function WorkOrderSummarySection({
 
             </div>
 
+
+            <ConfirmDialog
+                open={showCancelWorkOrderConfirm}
+                title="Cancel Work Order?"
+                message="This will keep the Work Order record and history, but remove it from active operation."
+                confirmLabel="Cancel Work Order"
+                variant="danger"
+                showIrreversibleWarning={false}
+                busy={cancellingWorkOrder}
+                onCancel={() => {
+                    if (cancellingWorkOrder) return;
+                    setShowCancelWorkOrderConfirm(false);
+                }}
+                onConfirm={async () => {
+                    if (cancellingWorkOrder) return;
+
+                    setCancellingWorkOrder(true);
+
+                    try {
+                        setShowAssign(false);
+                        await onChangeStatus("cancelled");
+                        setShowCancelWorkOrderConfirm(false);
+                    } finally {
+                        setCancellingWorkOrder(false);
+                    }
+                }}
+            />
 
             {invoiceIsLocked ? (
                 <div

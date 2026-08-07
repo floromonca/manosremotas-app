@@ -11,6 +11,7 @@ type ConfirmDialogProps = {
   cancelLabel?: string;
   variant?: "default" | "danger";
   busy?: boolean;
+  showIrreversibleWarning?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -23,6 +24,7 @@ export default function ConfirmDialog({
   cancelLabel = "Cancel",
   variant = "default",
   busy = false,
+  showIrreversibleWarning = true,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -69,7 +71,7 @@ export default function ConfirmDialog({
 
         <p style={styles.message}>{message}</p>
 
-        {destructive ? (
+        {destructive && showIrreversibleWarning ? (
           <div style={styles.warning}>
             This action cannot be undone.
           </div>
