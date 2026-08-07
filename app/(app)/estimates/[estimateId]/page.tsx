@@ -144,6 +144,7 @@ export default function EstimateDetailPage() {
   const [newItemUnit, setNewItemUnit] = useState("each");
   const [newItemUnitPrice, setNewItemUnitPrice] = useState("0");
   const [newItemTaxRate, setNewItemTaxRate] = useState("0");
+  const [defaultTaxRatePercent, setDefaultTaxRatePercent] = useState("0");
   const [newItemNotes, setNewItemNotes] = useState("");
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
@@ -277,6 +278,78 @@ export default function EstimateDetailPage() {
       window.removeEventListener("resize", checkViewport);
     };
   }, []);
+
+  useEffect(() => {
+    if (!companyId) {
+      setDefaultTaxRatePercent("0");
+      return;
+    }
+
+    let cancelled = false;
+    const activeCompanyId = companyId;
+
+    async function loadDefaultTaxRate() {
+      try {
+        const { data: taxProfile, error: taxProfileError } = await supabase
+          .from("tax_profiles")
+          .select("rate")
+          .eq("company_id", activeCompanyId)
+          .eq("is_default", true)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (taxProfileError) throw taxProfileError;
+
+        let percent = 0;
+
+        if (taxProfile) {
+          const rawRate = Number(taxProfile.rate ?? 0);
+
+          if (Number.isFinite(rawRate) && rawRate >= 0) {
+            percent = rawRate <= 1 ? rawRate * 100 : rawRate;
+          }
+        } else {
+          const { data: company, error: companyError } = await supabase
+            .from("companies")
+            .select("tax_rate_default")
+            .eq("company_id", activeCompanyId)
+            .maybeSingle();
+
+          if (companyError) throw companyError;
+
+          const rawRate = Number(company?.tax_rate_default ?? 0);
+
+          if (Number.isFinite(rawRate) && rawRate >= 0) {
+            percent = rawRate <= 1 ? rawRate * 100 : rawRate;
+          }
+        }
+
+        percent = Math.min(Math.max(percent, 0), 100);
+        const formatted = String(Number(percent.toFixed(4)));
+
+        if (!cancelled) {
+          setDefaultTaxRatePercent(formatted);
+
+          if (!editingItemId) {
+            setNewItemTaxRate(formatted);
+          }
+        }
+      } catch (error) {
+        console.error("Error loading default tax rate:", error);
+
+        if (!cancelled) {
+          setDefaultTaxRatePercent("0");
+        }
+      }
+    }
+
+    void loadDefaultTaxRate();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId, editingItemId]);
 
   useEffect(() => {
     if (!companyId) {
@@ -496,7 +569,7 @@ export default function EstimateDetailPage() {
     setNewItemQuantity("1");
     setNewItemUnit("each");
     setNewItemUnitPrice("0");
-    setNewItemTaxRate("0");
+    setNewItemTaxRate(defaultTaxRatePercent);
     setNewItemNotes("");
   }
 
@@ -1591,9 +1664,9 @@ export default function EstimateDetailPage() {
                           setNewItemNotes(item.description);
                         }
 
-                        if (!item.taxable) {
-                          setNewItemTaxRate("0");
-                        }
+                        setNewItemTaxRate(
+                          item.taxable ? defaultTaxRatePercent : "0",
+                        );
 
                         setShowCatalogSuggestions(false);
                       }}
@@ -1685,13 +1758,17 @@ export default function EstimateDetailPage() {
 
             <label style={{ display: "grid", gap: 6 }}>
               <span style={{ fontSize: 13, fontWeight: 800, color: MR_THEME.colors.textPrimary }}>
-                Tax rate
+                Tax rate (%)
               </span>
               <input
                 value={newItemTaxRate}
-                onChange={(event) => setNewItemTaxRate(normalizeNumberInput(event.target.value, { max: 100 }))}
+                onChange={(event) =>
+                  setNewItemTaxRate(
+                    normalizeNumberInput(event.target.value, { max: 100 }),
+                  )
+                }
                 disabled={!canUpdateEstimates || !canEditItems}
-                placeholder="0.13"
+                placeholder="13"
                 style={{
                   border: `1px solid ${MR_THEME.colors.border}`,
                   borderRadius: MR_THEME.radius.control,
