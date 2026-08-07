@@ -7,10 +7,19 @@ import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import { MR_THEME } from "../../../../lib/theme";
 import CustomerContactCard from "../components/CustomerContactCard";
 import CustomerLocationsCard from "../components/CustomerLocationsCard";
-import LocationCreateForm from "@/components/customers/LocationCreateForm";
+import LocationCreateForm, {
+    type LocationType,
+} from "@/components/customers/LocationCreateForm";
+import CustomerEditForm, {
+    type CustomerEditValues,
+} from "@/components/customers/CustomerEditForm";
+import LocationEditForm, {
+    type LocationEditValues,
+} from "@/components/customers/LocationEditForm";
 
 type Customer = {
     customer_id: string;
+    customer_type: "person" | "company";
     name: string;
     email: string | null;
     phone: string | null;
@@ -19,6 +28,7 @@ type Customer = {
 
 type Location = {
     location_id: string;
+    location_type: LocationType;
     label: string | null;
     address: string | null;
     created_at: string | null;
@@ -56,6 +66,12 @@ export default function CustomerDetailPage() {
     const [customer, setCustomer] = useState<Customer | null>(null);
     const [locations, setLocations] = useState<Location[]>([]);
     const [showCreateLocation, setShowCreateLocation] = useState(false);
+    const [showEditCustomer, setShowEditCustomer] = useState(false);
+    const [editingLocation, setEditingLocation] = useState<Location | null>(null);
+    const [savingCustomerEdit, setSavingCustomerEdit] = useState(false);
+    const [savingLocationEdit, setSavingLocationEdit] = useState(false);
+    const [customerEditError, setCustomerEditError] = useState("");
+    const [locationEditError, setLocationEditError] = useState("");
     const [loading, setLoading] = useState(false);
     const [recentWorkOrders, setRecentWorkOrders] = useState<any[]>([]);
     const [hoveredRecentWO, setHoveredRecentWO] = useState<string | null>(null);
@@ -114,7 +130,7 @@ export default function CustomerDetailPage() {
 
         const { data, error } = await supabase
             .from("customers")
-            .select("customer_id, name, email, phone, billing_address")
+            .select("customer_id, customer_type, name, email, phone, billing_address")
             .eq("company_id", companyId)
             .eq("customer_id", customerId)
             .single();
@@ -155,7 +171,7 @@ export default function CustomerDetailPage() {
 
         const { data, error } = await supabase
             .from("locations")
-            .select("location_id, label, address, created_at")
+            .select("location_id, location_type, label, address, created_at")
             .eq("company_id", companyId)
             .eq("customer_id", customerId)
             .order("created_at", { ascending: true });
@@ -173,53 +189,61 @@ export default function CustomerDetailPage() {
         setShowCreateLocation(true);
     }
 
-    async function handleEditLocation(location: Location) {
-        if (!companyId || !customerId || !location.location_id) return;
+    function handleEditLocation(location: Location) {
+        setLocationEditError("");
+        setEditingLocation(location);
+    }
 
-        const nextLabel = window.prompt(
-            "Location label",
-            location.label ?? ""
-        );
-
-        if (nextLabel === null) return;
-
-        const nextAddress = window.prompt(
-            "Location address",
-            location.address ?? ""
-        );
-
-        if (nextAddress === null) return;
-
-        const cleanLabel = nextLabel.trim();
-        const cleanAddress = nextAddress.trim();
-
-        if (!cleanLabel) {
-            alert("Location label is required.");
+    async function handleSaveLocationEdit(values: LocationEditValues) {
+        if (
+            !companyId ||
+            !customerId ||
+            !editingLocation?.location_id
+        ) {
             return;
         }
 
-        if (!cleanAddress) {
-            alert("Location address is required.");
+        const duplicateLocation = locations.find(
+            (location) =>
+                location.location_id !== editingLocation.location_id &&
+                (location.address || "").trim().toLowerCase() ===
+                    values.address.trim().toLowerCase()
+        );
+
+        if (duplicateLocation) {
+            setLocationEditError(
+                "A location with this exact address already exists for this customer."
+            );
             return;
         }
 
-        const { error } = await supabase
-            .from("locations")
-            .update({
-                label: cleanLabel,
-                address: cleanAddress,
-            })
-            .eq("company_id", companyId)
-            .eq("customer_id", customerId)
-            .eq("location_id", location.location_id);
+        setSavingLocationEdit(true);
+        setLocationEditError("");
 
-        if (error) {
+        try {
+            const { error } = await supabase
+                .from("locations")
+                .update({
+                    location_type: values.location_type,
+                    label: values.label,
+                    address: values.address,
+                })
+                .eq("company_id", companyId)
+                .eq("customer_id", customerId)
+                .eq("location_id", editingLocation.location_id);
+
+            if (error) throw error;
+
+            setEditingLocation(null);
+            await loadLocations();
+        } catch (error: any) {
             console.error("Error updating location:", error);
-            alert(error.message || "Error updating location");
-            return;
+            setLocationEditError(
+                error?.message || "Error updating location"
+            );
+        } finally {
+            setSavingLocationEdit(false);
         }
-
-        await loadLocations();
     }
 
     async function handleDeleteLocation(location: Location) {
@@ -246,70 +270,77 @@ export default function CustomerDetailPage() {
 
         await loadLocations();
     }
-    async function handleEditCustomer() {
+    function handleEditCustomer() {
+        if (!customer) return;
+
+        setCustomerEditError("");
+        setShowEditCustomer(true);
+    }
+
+    async function handleSaveCustomerEdit(values: CustomerEditValues) {
         if (!companyId || !customer) {
-            alert("No customer selected");
+            setCustomerEditError("No customer selected.");
             return;
         }
 
-        const name = prompt("Customer name", customer.name ?? "");
-        if (!name || !name.trim()) return;
+        setSavingCustomerEdit(true);
+        setCustomerEditError("");
 
-        const email = prompt("Email", customer.email ?? "") ?? "";
-        const phone = prompt("Phone", customer.phone ?? "") ?? "";
-        const billingAddress = prompt("Billing address", customer.billing_address ?? "") ?? "";
-
-        const cleanName = name.trim();
-        const cleanEmail = email.trim() || null;
-        const cleanPhone = phone.trim() || null;
-        const cleanBillingAddress = billingAddress.trim() || null;
         const updatedAt = new Date().toISOString();
 
-        const { error } = await supabase
-            .from("customers")
-            .update({
-                name: cleanName,
-                email: cleanEmail,
-                phone: cleanPhone,
-                billing_address: cleanBillingAddress,
-            })
-            .eq("company_id", companyId)
-            .eq("customer_id", customer.customer_id);
+        try {
+            const { error } = await supabase
+                .from("customers")
+                .update({
+                    customer_type: values.customer_type,
+                    name: values.name,
+                    email: values.email,
+                    phone: values.phone,
+                    billing_address: values.billing_address,
+                })
+                .eq("company_id", companyId)
+                .eq("customer_id", customer.customer_id);
 
-        if (error) {
-            console.error("Error updating customer:", error);
-            alert(error.message || "Error updating customer");
-            return;
-        }
+            if (error) throw error;
 
-        const { error: estimateSyncError } = await supabase
-            .from("estimates")
-            .update({
-                customer_name: cleanName,
-                customer_email: cleanEmail,
-                customer_phone: cleanPhone,
-                updated_at: updatedAt,
-            })
-            .eq("company_id", companyId)
-            .eq("customer_id", customer.customer_id)
-            .in("status", ["draft", "sent"]);
+            const { error: estimateSyncError } = await supabase
+                .from("estimates")
+                .update({
+                    customer_name: values.name,
+                    customer_email: values.email,
+                    customer_phone: values.phone,
+                    updated_at: updatedAt,
+                })
+                .eq("company_id", companyId)
+                .eq("customer_id", customer.customer_id)
+                .in("status", ["draft", "sent"]);
 
-        if (estimateSyncError) {
-            console.error(
-                "Customer updated but Estimate synchronization failed:",
-                estimateSyncError
-            );
+            if (estimateSyncError) {
+                console.error(
+                    "Customer updated but Estimate synchronization failed:",
+                    estimateSyncError
+                );
 
-            alert(
-                "Customer updated, but linked Draft and Sent Estimates could not be synchronized."
-            );
+                setCustomerEditError(
+                    "Customer updated, but linked Draft and Sent Estimates could not be synchronized."
+                );
 
+                await loadCustomer();
+                return;
+            }
+
+            setShowEditCustomer(false);
             await loadCustomer();
-            return;
+        } catch (error: any) {
+            console.error("Error updating customer:", error);
+            setCustomerEditError(
+                error?.message || "Error updating customer"
+            );
+        } finally {
+            setSavingCustomerEdit(false);
         }
-
-        await loadCustomer();
     }
+
     async function handlePreviewWorkOrders() {
         if (!companyId || !customerId) {
             alert("Missing company or customer.");
@@ -642,6 +673,38 @@ export default function CustomerDetailPage() {
                                     Edit Customer
                                 </button>
                             </div>
+
+                            {showEditCustomer ? (
+                                <CustomerEditForm
+                                    customer={customer}
+                                    saving={savingCustomerEdit}
+                                    errorMessage={customerEditError}
+                                    onCancel={() => {
+                                        if (savingCustomerEdit) return;
+                                        setCustomerEditError("");
+                                        setShowEditCustomer(false);
+                                    }}
+                                    onSave={handleSaveCustomerEdit}
+                                />
+                            ) : null}
+
+                            {editingLocation ? (
+                                <LocationEditForm
+                                    location={{
+                                        location_type: editingLocation.location_type,
+                                        label: editingLocation.label,
+                                        address: editingLocation.address || "",
+                                    }}
+                                    saving={savingLocationEdit}
+                                    errorMessage={locationEditError}
+                                    onCancel={() => {
+                                        if (savingLocationEdit) return;
+                                        setLocationEditError("");
+                                        setEditingLocation(null);
+                                    }}
+                                    onSave={handleSaveLocationEdit}
+                                />
+                            ) : null}
 
                             <div
                                 style={{

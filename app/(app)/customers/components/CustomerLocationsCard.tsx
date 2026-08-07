@@ -1,7 +1,9 @@
 import { MR_THEME } from "../../../../lib/theme";
+import type { LocationType } from "@/components/customers/LocationCreateForm";
 
 type Location = {
     location_id: string;
+    location_type: LocationType;
     label: string | null;
     address: string | null;
     created_at: string | null;
