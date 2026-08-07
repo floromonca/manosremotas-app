@@ -15,6 +15,7 @@ import MemberHeader from "./components/MemberHeader";
 import MemberBasicInfoCard from "./components/MemberBasicInfoCard";
 import MemberWorkSummaryCard from "./components/MemberWorkSummaryCard";
 import MemberAttendanceCard from "./components/MemberAttendanceCard";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 import {
     getLastShiftForUser,
@@ -66,6 +67,10 @@ export default function TeamMemberDetailPage() {
     const [todaySummary, setTodaySummary] = useState<ShiftSummary | null>(null);
     const [weekSummary, setWeekSummary] = useState<ShiftSummary | null>(null);
     const [sendingReset, setSendingReset] = useState(false);
+    const [pendingMemberAction, setPendingMemberAction] = useState<
+        "reactivate" | "deactivate" | null
+    >(null);
+    const [memberActionBusy, setMemberActionBusy] = useState(false);
 
 
     const refreshData = useCallback(async (cid: string, uid: string) => {
@@ -194,13 +199,7 @@ export default function TeamMemberDetailPage() {
     }, [memberEmail]);
 
     const reactivateMember = useCallback(async () => {
-        if (!companyId || !memberId) return;
-
-        const confirmed = window.confirm(
-            "Reactivate this member? They will regain access to this company using their existing account and role."
-        );
-
-        if (!confirmed) return;
+        if (!companyId || !memberId) return false;
 
         setErrorMsg("");
         setSuccessMsg("");
@@ -221,19 +220,15 @@ export default function TeamMemberDetailPage() {
 
             await refreshData(companyId, memberId);
             setSuccessMsg("Member reactivated successfully.");
+            return true;
         } catch (e: any) {
             setErrorMsg(e?.message ?? "Could not reactivate member.");
+            return false;
         }
     }, [companyId, memberId, refreshData]);
 
     const deactivateMember = useCallback(async () => {
-        if (!companyId || !memberId) return;
-
-        const confirmed = window.confirm(
-            "Deactivate this member? They will be removed from active team views, but historical records will be kept."
-        );
-
-        if (!confirmed) return;
+        if (!companyId || !memberId) return false;
 
         setErrorMsg("");
         setSuccessMsg("");
@@ -253,7 +248,7 @@ export default function TeamMemberDetailPage() {
                 setErrorMsg(
                     "Cannot deactivate a member with an open shift. Ask them to check out first."
                 );
-                return;
+                return false;
             }
 
             const { error } = await supabase
@@ -266,8 +261,10 @@ export default function TeamMemberDetailPage() {
 
             setSuccessMsg("Member deactivated successfully.");
             router.push("/settings/team");
+            return true;
         } catch (e: any) {
             setErrorMsg(e?.message ?? "Could not deactivate member.");
+            return false;
         }
     }, [companyId, memberId, router]);
 
@@ -384,8 +381,12 @@ export default function TeamMemberDetailPage() {
                     roleInput={roleInput}
                     savingBasicInfo={savingBasicInfo}
                     isActive={memberProfile?.active ?? true}
-                    onDeactivateMember={deactivateMember}
-                    onReactivateMember={reactivateMember}
+                    onDeactivateMember={() =>
+                        setPendingMemberAction("deactivate")
+                    }
+                    onReactivateMember={() =>
+                        setPendingMemberAction("reactivate")
+                    }
                     onStartEdit={() => {
                         setSuccessMsg("");
                         setIsEditingBasicInfo(true);
@@ -424,6 +425,54 @@ export default function TeamMemberDetailPage() {
                     shiftsWeekCount={weekSummary?.shiftCount ?? 0}
                 />
             </div>
+
+            <ConfirmDialog
+                open={pendingMemberAction !== null}
+                title={
+                    pendingMemberAction === "deactivate"
+                        ? "Deactivate Member?"
+                        : "Reactivate Member?"
+                }
+                message={
+                    pendingMemberAction === "deactivate"
+                        ? "They will lose access to this company and disappear from active team views. Historical records will be kept."
+                        : "They will regain access to this company using their existing account and role."
+                }
+                confirmLabel={
+                    pendingMemberAction === "deactivate"
+                        ? "Deactivate Member"
+                        : "Reactivate Member"
+                }
+                variant={
+                    pendingMemberAction === "deactivate"
+                        ? "danger"
+                        : "default"
+                }
+                showIrreversibleWarning={false}
+                busy={memberActionBusy}
+                onCancel={() => {
+                    if (memberActionBusy) return;
+                    setPendingMemberAction(null);
+                }}
+                onConfirm={async () => {
+                    if (!pendingMemberAction || memberActionBusy) return;
+
+                    setMemberActionBusy(true);
+
+                    try {
+                        const succeeded =
+                            pendingMemberAction === "deactivate"
+                                ? await deactivateMember()
+                                : await reactivateMember();
+
+                        if (succeeded) {
+                            setPendingMemberAction(null);
+                        }
+                    } finally {
+                        setMemberActionBusy(false);
+                    }
+                }}
+            />
         </div>
     );
 }
