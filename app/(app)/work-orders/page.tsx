@@ -283,7 +283,8 @@ function WorkOrdersPageInner() {
             const { data: membersData, error: membersError } = await supabase
                 .from("company_members")
                 .select("user_id, role, full_name")
-                .eq("company_id", cid);
+                .eq("company_id", cid)
+                .eq("active", true);
 
             console.log("refreshMembers membersData", { cid, membersData, membersError });
 
@@ -440,6 +441,7 @@ function WorkOrdersPageInner() {
                 .select("role")
                 .eq("company_id", cid)
                 .eq("user_id", uid)
+                .eq("active", true)
                 .maybeSingle();
 
             if (error) throw error;

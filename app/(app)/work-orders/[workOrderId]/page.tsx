@@ -381,6 +381,7 @@ export default function WorkOrderDetailPage() {
                 .select("role")
                 .eq("company_id", activeCompanyId)
                 .eq("user_id", myUserId)
+                .eq("active", true)
                 .maybeSingle();
 
             if (error) {
@@ -400,6 +401,7 @@ export default function WorkOrderDetailPage() {
             .from("company_members")
             .select("user_id, full_name, role")
             .eq("company_id", activeCompanyId)
+            .eq("active", true)
             .in("role", ["tech", "admin", "owner"]);
 
         if (error) {
