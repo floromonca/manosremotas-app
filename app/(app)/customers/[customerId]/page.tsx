@@ -16,6 +16,7 @@ import CustomerEditForm, {
 import LocationEditForm, {
     type LocationEditValues,
 } from "@/components/customers/LocationEditForm";
+import LocationDeleteDialog from "@/components/customers/LocationDeleteDialog";
 
 type Customer = {
     customer_id: string;
@@ -72,6 +73,9 @@ export default function CustomerDetailPage() {
     const [savingLocationEdit, setSavingLocationEdit] = useState(false);
     const [customerEditError, setCustomerEditError] = useState("");
     const [locationEditError, setLocationEditError] = useState("");
+    const [deletingLocation, setDeletingLocation] = useState<Location | null>(null);
+    const [deletingLocationBusy, setDeletingLocationBusy] = useState(false);
+    const [deleteLocationError, setDeleteLocationError] = useState("");
     const [loading, setLoading] = useState(false);
     const [recentWorkOrders, setRecentWorkOrders] = useState<any[]>([]);
     const [hoveredRecentWO, setHoveredRecentWO] = useState<string | null>(null);
@@ -246,30 +250,45 @@ export default function CustomerDetailPage() {
         }
     }
 
-    async function handleDeleteLocation(location: Location) {
-        if (!companyId || !customerId || !location.location_id) return;
+    function handleDeleteLocation(location: Location) {
+        setDeleteLocationError("");
+        setDeletingLocation(location);
+    }
 
-        const confirmed = window.confirm(
-            `Delete this location?\n\n${location.label || "Location"}\n${location.address || ""}`
-        );
-
-        if (!confirmed) return;
-
-        const { error } = await supabase
-            .from("locations")
-            .delete()
-            .eq("company_id", companyId)
-            .eq("customer_id", customerId)
-            .eq("location_id", location.location_id);
-
-        if (error) {
-            console.error("Error deleting location:", error);
-            alert(error.message || "Error deleting location");
+    async function handleConfirmDeleteLocation() {
+        if (
+            !companyId ||
+            !customerId ||
+            !deletingLocation?.location_id
+        ) {
             return;
         }
 
-        await loadLocations();
+        setDeletingLocationBusy(true);
+        setDeleteLocationError("");
+
+        try {
+            const { error } = await supabase
+                .from("locations")
+                .delete()
+                .eq("company_id", companyId)
+                .eq("customer_id", customerId)
+                .eq("location_id", deletingLocation.location_id);
+
+            if (error) throw error;
+
+            setDeletingLocation(null);
+            await loadLocations();
+        } catch (error: any) {
+            console.error("Error deleting location:", error);
+            setDeleteLocationError(
+                error?.message || "Error deleting location"
+            );
+        } finally {
+            setDeletingLocationBusy(false);
+        }
     }
+
     function handleEditCustomer() {
         if (!customer) return;
 
@@ -703,6 +722,21 @@ export default function CustomerDetailPage() {
                                         setEditingLocation(null);
                                     }}
                                     onSave={handleSaveLocationEdit}
+                                />
+                            ) : null}
+
+                            {deletingLocation ? (
+                                <LocationDeleteDialog
+                                    label={deletingLocation.label}
+                                    address={deletingLocation.address}
+                                    deleting={deletingLocationBusy}
+                                    errorMessage={deleteLocationError}
+                                    onCancel={() => {
+                                        if (deletingLocationBusy) return;
+                                        setDeleteLocationError("");
+                                        setDeletingLocation(null);
+                                    }}
+                                    onConfirm={handleConfirmDeleteLocation}
                                 />
                             ) : null}
 
