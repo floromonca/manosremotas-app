@@ -24,6 +24,8 @@ import WorkOrdersAdminActions from "./components/WorkOrdersAdminActions";
 import { useSearchParams } from "next/navigation";
 
 import WorkOrdersList from "./components/WorkOrdersList";
+import CustomerCreateForm from "@/components/customers/CustomerCreateForm";
+import LocationCreateForm from "@/components/customers/LocationCreateForm";
 
 import {
     allowedStatusesForRole,
@@ -215,10 +217,8 @@ function WorkOrdersPageInner() {
 
     const [newCustomerId, setNewCustomerId] = useState<string>("");
     const [showCreateCustomer, setShowCreateCustomer] = useState(false);
-    const [newCustomerName, setNewCustomerName] = useState("");
     const [newLocationId, setNewLocationId] = useState<string>("");
     const [showCreateLocation, setShowCreateLocation] = useState(false);
-    const [newLocationName, setNewLocationName] = useState("");
 
     const filteredLocations = useMemo<LocationRow[]>(() => {
         if (!newCustomerId) return [];
@@ -2014,6 +2014,7 @@ function WorkOrdersPageInner() {
                                                 const nextCustomerId = e.target.value;
                                                 setNewCustomerId(nextCustomerId);
                                                 setNewLocationId("");
+                                                setShowCreateLocation(false);
                                             }}
                                             style={{
                                                 width: "100%",
@@ -2036,74 +2037,24 @@ function WorkOrdersPageInner() {
                                             ))}
                                         </select>
 
-                                        {showCreateCustomer && (
-                                            <div
-                                                style={{
-                                                    marginTop: 8,
-                                                    padding: 10,
-                                                    border: "1px solid #e2e8f0",
-                                                    borderRadius: 12,
-                                                    background: "#f8fafc",
-                                                    display: "grid",
-                                                    gap: 8,
+                                        {showCreateCustomer && companyId ? (
+                                            <CustomerCreateForm
+                                                companyId={companyId}
+                                                existingCustomers={customers}
+                                                onCancel={() => setShowCreateCustomer(false)}
+                                                onCreated={(createdCustomer) => {
+                                                    setCustomers((current) =>
+                                                        [...current, createdCustomer].sort((a, b) =>
+                                                            a.name.localeCompare(b.name)
+                                                        )
+                                                    );
+                                                    setNewCustomerId(createdCustomer.customer_id);
+                                                    setNewLocationId("");
+                                                    setShowCreateCustomer(false);
+                                                    setShowCreateLocation(false);
                                                 }}
-                                            >
-                                                <input
-                                                    placeholder="Customer name"
-                                                    value={newCustomerName}
-                                                    onChange={(e) => setNewCustomerName(e.target.value)}
-                                                    style={{
-                                                        width: "100%",
-                                                        boxSizing: "border-box",
-                                                        padding: "10px 12px",
-                                                        border: "1px solid #cbd5e1",
-                                                        borderRadius: 10,
-                                                        fontSize: 14,
-                                                        color: "#0f172a",
-                                                        background: "#ffffff",
-                                                    }}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={async () => {
-                                                        if (!companyId) return;
-                                                        if (!newCustomerName.trim()) return;
-
-                                                        const { data, error } = await supabase
-                                                            .from("customers")
-                                                            .insert({
-                                                                company_id: companyId,
-                                                                name: newCustomerName.trim(),
-                                                            })
-                                                            .select()
-                                                            .single();
-
-                                                        if (error) {
-                                                            alert(error.message);
-                                                            return;
-                                                        }
-
-                                                        setCustomers((prev) => [...prev, data]);
-                                                        setNewCustomerId(data.customer_id);
-                                                        setNewCustomerName("");
-                                                        setShowCreateCustomer(false);
-                                                    }}
-                                                    style={{
-                                                        width: "100%",
-                                                        padding: "10px 12px",
-                                                        borderRadius: 10,
-                                                        border: "1px solid #0f172a",
-                                                        background: "#0f172a",
-                                                        color: "white",
-                                                        fontSize: 13,
-                                                        cursor: "pointer",
-                                                        fontWeight: 800,
-                                                    }}
-                                                >
-                                                    Save customer
-                                                </button>
-                                            </div>
-                                        )}
+                                            />
+                                        ) : null}
                                     </label>
 
                                     <label style={{ display: "grid", gap: 6 }}>
@@ -2170,79 +2121,35 @@ function WorkOrdersPageInner() {
                                             ))}
                                         </select>
 
-                                        {showCreateLocation && newCustomerId && (
-                                            <div
-                                                style={{
-                                                    marginTop: 8,
-                                                    padding: 10,
-                                                    border: "1px solid #e2e8f0",
-                                                    borderRadius: 12,
-                                                    background: "#f8fafc",
-                                                    display: "grid",
-                                                    gap: 8,
+                                        {showCreateLocation && newCustomerId && companyId ? (
+                                            <LocationCreateForm
+                                                companyId={companyId}
+                                                customerId={newCustomerId}
+                                                customerName={
+                                                    customers.find(
+                                                        (customer) =>
+                                                            customer.customer_id === newCustomerId
+                                                    )?.name
+                                                }
+                                                existingLocations={filteredLocations}
+                                                onCancel={() => setShowCreateLocation(false)}
+                                                onCreated={(createdLocation) => {
+                                                    setLocations((current) => [
+                                                        ...current,
+                                                        {
+                                                            location_id: createdLocation.location_id,
+                                                            customer_id:
+                                                                createdLocation.customer_id ||
+                                                                newCustomerId,
+                                                            label: createdLocation.label,
+                                                            address: createdLocation.address,
+                                                        },
+                                                    ]);
+                                                    setNewLocationId(createdLocation.location_id);
+                                                    setShowCreateLocation(false);
                                                 }}
-                                            >
-                                                <input
-                                                    placeholder="Service address"
-                                                    value={newLocationName}
-                                                    onChange={(e) => setNewLocationName(e.target.value)}
-                                                    style={{
-                                                        width: "100%",
-                                                        minHeight: 48,
-                                                        padding: "12px 16px",
-                                                        borderRadius: 12,
-                                                        border: "1px solid #0f172a",
-                                                        background: "#0f172a",
-                                                        color: "#ffffff",
-                                                        cursor: "pointer",
-                                                        fontWeight: 800,
-                                                        fontSize: 15,
-                                                        lineHeight: 1.2,
-                                                    }}
-                                                />
-
-                                                <button
-                                                    type="button"
-                                                    onClick={async () => {
-                                                        if (!newLocationName.trim()) return;
-
-                                                        const { data, error } = await supabase
-                                                            .from("locations")
-                                                            .insert({
-                                                                company_id: companyId,
-                                                                customer_id: newCustomerId,
-                                                                address: newLocationName.trim(),
-                                                                label: null,
-                                                            })
-                                                            .select()
-                                                            .single();
-
-                                                        if (error) {
-                                                            alert(error.message);
-                                                            return;
-                                                        }
-
-                                                        setLocations((prev) => [...prev, data]);
-                                                        setNewLocationId(data.location_id);
-                                                        setNewLocationName("");
-                                                        setShowCreateLocation(false);
-                                                    }}
-                                                    style={{
-                                                        width: "100%",
-                                                        padding: "10px 12px",
-                                                        borderRadius: 10,
-                                                        border: "1px solid #0f172a",
-                                                        background: "#0f172a",
-                                                        color: "white",
-                                                        fontSize: 13,
-                                                        cursor: "pointer",
-                                                        fontWeight: 800,
-                                                    }}
-                                                >
-                                                    Save location
-                                                </button>
-                                            </div>
-                                        )}
+                                            />
+                                        ) : null}
                                     </label>
 
                                     <button
