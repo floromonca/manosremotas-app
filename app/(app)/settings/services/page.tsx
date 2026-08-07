@@ -5,6 +5,7 @@ import { MR_THEME } from "@/lib/theme";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import { hasPlanFeature } from "@/lib/features/entitlements";
 import LockedFeatureCard from "@/app/components/LockedFeatureCard";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import {
     createServiceCatalogItem,
     fetchServiceCatalogItems,
@@ -61,6 +62,9 @@ export default function ServicesSettingsPage() {
     const [csvRows, setCsvRows] = useState<string[][]>([]);
     const [csvErrors, setCsvErrors] = useState<string[]>([]);
     const [csvPreviewRows, setCsvPreviewRows] = useState<CsvPreviewRow[]>([]);
+    const [pendingServiceStatusItem, setPendingServiceStatusItem] =
+        useState<ServiceCatalogItem | null>(null);
+    const [serviceStatusBusy, setServiceStatusBusy] = useState(false);
     const canAccessServices =
         hasPlanFeature(
             companyPlan,
@@ -264,16 +268,17 @@ export default function ServicesSettingsPage() {
             setSaving(false);
         }
     }
-    async function handleToggleActive(item: ServiceCatalogItem) {
+    function handleToggleActive(item: ServiceCatalogItem) {
+        setPendingServiceStatusItem(item);
+    }
+
+    async function handleConfirmToggleActive() {
+        if (!pendingServiceStatusItem || serviceStatusBusy) return;
+
+        const item = pendingServiceStatusItem;
         const nextActive = !item.active;
 
-        const confirmed = window.confirm(
-            nextActive
-                ? `Reactivate "${item.name}"?`
-                : `Deactivate "${item.name}"? It will no longer appear as an active catalog option.`
-        );
-
-        if (!confirmed) return;
+        setServiceStatusBusy(true);
 
         try {
             await updateServiceCatalogItem(item.service_catalog_item_id, {
@@ -285,12 +290,16 @@ export default function ServicesSettingsPage() {
                 active: nextActive,
             });
 
+            setPendingServiceStatusItem(null);
             await loadItems();
         } catch (e: any) {
             console.error("Error updating service status:", e);
             alert(e?.message || "Could not update service status.");
+        } finally {
+            setServiceStatusBusy(false);
         }
     }
+
     if (!canAccessServices) {
         return (
             <main
@@ -719,6 +728,41 @@ export default function ServicesSettingsPage() {
                     )}
                 </div>
             </section>
+            <ConfirmDialog
+                open={Boolean(pendingServiceStatusItem)}
+                title={
+                    pendingServiceStatusItem?.active
+                        ? "Deactivate Service?"
+                        : "Reactivate Service?"
+                }
+                message={
+                    pendingServiceStatusItem?.active
+                        ? `"${pendingServiceStatusItem.name}" will no longer appear as an active catalog option. Existing historical records will be kept.`
+                        : pendingServiceStatusItem
+                            ? `"${pendingServiceStatusItem.name}" will become available again as an active catalog option.`
+                            : ""
+                }
+                confirmLabel={
+                    pendingServiceStatusItem?.active
+                        ? "Deactivate Service"
+                        : "Reactivate Service"
+                }
+                variant={
+                    pendingServiceStatusItem?.active
+                        ? "danger"
+                        : "default"
+                }
+                showIrreversibleWarning={false}
+                busy={serviceStatusBusy}
+                onCancel={() => {
+                    if (serviceStatusBusy) return;
+                    setPendingServiceStatusItem(null);
+                }}
+                onConfirm={() => {
+                    void handleConfirmToggleActive();
+                }}
+            />
+
             {showImportModal ? (
                 <div
                     role="dialog"
