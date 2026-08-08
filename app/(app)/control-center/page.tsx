@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabaseClient";
+import { MR_THEME } from "../../../lib/theme";
 import {
     fetchAttentionLists,
     fetchControlCenterKpis,
@@ -38,6 +39,7 @@ export default function ControlCenterPage() {
 
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState("");
+    const [successMsg, setSuccessMsg] = useState("");
     const [revenueMonth, setRevenueMonth] = useState(0);
     const [missingRates, setMissingRates] = useState<MissingRateAlert[]>([]);
     const [loadingAlerts, setLoadingAlerts] = useState(true);
@@ -169,6 +171,8 @@ export default function ControlCenterPage() {
         async (shiftId: string, technicianName: string, elapsedLabel: string) => {
             if (!companyId) return;
 
+            setErrorMsg("");
+            setSuccessMsg("");
             setTeamStatusLoading(true);
 
             try {
@@ -188,7 +192,8 @@ export default function ControlCenterPage() {
                         shiftId,
                         companyId,
                     });
-                    alert("No shift was closed. This may be blocked by permissions or the shift is no longer open.");
+                    setSuccessMsg("");
+                    setErrorMsg("No shift was closed. This may be blocked by permissions or the shift is no longer open.");
                     return;
                 }
 
@@ -209,7 +214,8 @@ export default function ControlCenterPage() {
                 setPendingTeamShiftClose(null);
             } catch (e: any) {
                 console.error("Close team shift error:", e);
-                alert(e?.message || "Could not close shift.");
+                setSuccessMsg("");
+                setErrorMsg(e?.message || "Could not close shift.");
             } finally {
                 setTeamStatusLoading(false);
             }
@@ -218,6 +224,7 @@ export default function ControlCenterPage() {
     );
     const createCompanyBootstrap = async () => {
         setErrorMsg("");
+        setSuccessMsg("");
 
         try {
             const { data, error } = await supabase.rpc(
@@ -236,12 +243,13 @@ export default function ControlCenterPage() {
 
             await refreshAll(newCompanyId);
 
-            alert(`Company creada ✅ ${newCompanyId}`);
+            setErrorMsg("");
+            setSuccessMsg(`Company created successfully. ${newCompanyId}`);
         } catch (e: any) {
             console.log("❌ RPC create_company_for_current_user error:", e);
             const msg = e?.message ?? String(e);
-            alert("Error creando company: " + msg);
-            setErrorMsg(msg);
+            setSuccessMsg("");
+            setErrorMsg("Error creating company: " + msg);
         }
     };
     const handleCheckIn = useCallback(async () => {
@@ -395,6 +403,40 @@ export default function ControlCenterPage() {
                     onOpenWorkOrders={() => go(fromControlCenter("/work-orders"))}
                     onOpenInvoices={() => go(fromControlCenter("/invoices"))}
                 />
+
+                {errorMsg ? (
+                    <div
+                        role="alert"
+                        style={{
+                            padding: "12px 14px",
+                            border: `1px solid ${MR_THEME.colors.danger}`,
+                            borderRadius: MR_THEME.radius.control,
+                            background: "#fff1f2",
+                            color: MR_THEME.colors.danger,
+                            fontSize: 14,
+                            fontWeight: 750,
+                        }}
+                    >
+                        {errorMsg}
+                    </div>
+                ) : null}
+
+                {successMsg ? (
+                    <div
+                        role="status"
+                        style={{
+                            padding: "12px 14px",
+                            border: `1px solid ${MR_THEME.colors.success}`,
+                            borderRadius: MR_THEME.radius.control,
+                            background: "#ecfdf5",
+                            color: MR_THEME.colors.success,
+                            fontSize: 14,
+                            fontWeight: 750,
+                        }}
+                    >
+                        {successMsg}
+                    </div>
+                ) : null}
 
                 <ControlCenterKpisSection
                     compactDesktop={isCompactDesktop}
