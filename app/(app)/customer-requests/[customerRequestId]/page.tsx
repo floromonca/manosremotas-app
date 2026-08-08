@@ -15,6 +15,7 @@ import {
   type CustomerRequestStatus,
 } from "../../../../lib/supabase/customerRequests";
 import { insertEstimate } from "../../../../lib/supabase/estimates";
+import PageFeedback from "@/components/ui/PageFeedback";
 
 const CUSTOMER_REQUEST_ACCESS_ROLES = ["owner", "admin", "office_staff", "viewer"];
 const CUSTOMER_REQUEST_WRITE_ROLES = ["owner", "admin", "office_staff"];
@@ -134,6 +135,7 @@ export default function CustomerRequestDetailPage() {
   const [savingStatus, setSavingStatus] = useState<CustomerRequestStatus | null>(null);
   const [creatingWorkOrder, setCreatingWorkOrder] = useState(false);
   const [creatingEstimate, setCreatingEstimate] = useState(false);
+  const [pageError, setPageError] = useState("");
   const [convertedWorkOrderNumber, setConvertedWorkOrderNumber] = useState<string | null>(null);
   const [linkedEstimate, setLinkedEstimate] = useState<LinkedEstimateSummary | null>(null);
   const [activity, setActivity] = useState<CustomerRequestActivity[]>([]);
@@ -192,6 +194,7 @@ export default function CustomerRequestDetailPage() {
     if (!customerRequestId) return;
 
     setLoading(true);
+    setPageError("");
 
     try {
       const { data, error } = await fetchCustomerRequestById(customerRequestId);
@@ -237,7 +240,7 @@ export default function CustomerRequestDetailPage() {
       }
     } catch (error: any) {
       console.error("Error loading customer request:", error);
-      alert(error.message || "Error loading customer request");
+      setPageError(error.message || "Error loading customer request");
       setRequest(null);
       setActivity([]);
       setLinkedEstimate(null);
@@ -488,6 +491,7 @@ export default function CustomerRequestDetailPage() {
 
   async function handleCreateWorkOrderFromRequest() {
     if (!request) return;
+    setPageError("");
 
     if (request.converted_work_order_id) {
       router.push(
@@ -499,7 +503,7 @@ export default function CustomerRequestDetailPage() {
     }
 
     if (request.status !== "accepted") {
-      alert("Accept the customer request before creating a Work Order.");
+      setPageError("Accept the customer request before creating a Work Order.");
       return;
     }
 
@@ -547,10 +551,7 @@ export default function CustomerRequestDetailPage() {
         "Error creating Work Order from customer request:",
         error,
       );
-      alert(
-        error.message ||
-          "Error creating Work Order from customer request",
-      );
+      setPageError(error.message || "Error creating Work Order from customer request");
     } finally {
       setCreatingWorkOrder(false);
     }
@@ -558,16 +559,17 @@ export default function CustomerRequestDetailPage() {
 
   async function handleCreateEstimateFromRequest() {
     if (!request) return;
+    setPageError("");
 
     const activeCompanyId = request.company_id || companyId;
 
     if (!activeCompanyId) {
-      alert("No active company selected.");
+      setPageError("No active company selected.");
       return;
     }
 
     if (request.status !== "accepted") {
-      alert("Accept the customer request before creating an Estimate / Quote.");
+      setPageError("Accept the customer request before creating an Estimate / Quote.");
       return;
     }
 
@@ -625,7 +627,7 @@ export default function CustomerRequestDetailPage() {
       router.push(`/estimates/${encodeURIComponent(estimateId)}`);
     } catch (error: any) {
       console.error("Error creating Estimate from customer request:", error);
-      alert(error.message || "Error creating Estimate from customer request");
+      setPageError(error.message || "Error creating Estimate from customer request");
     } finally {
       setCreatingEstimate(false);
     }
@@ -663,6 +665,7 @@ export default function CustomerRequestDetailPage() {
           gap: 16,
         }}
       >
+            <PageFeedback type="error" message={pageError} />
         <section
           style={{
             border: `1px solid ${MR_THEME.colors.border}`,

@@ -9,6 +9,7 @@ import { MR_THEME } from "../../../lib/theme";
 import { supabase } from "../../../lib/supabaseClient";
 import CustomerCreateForm from "@/components/customers/CustomerCreateForm";
 import LocationCreateForm from "@/components/customers/LocationCreateForm";
+import PageFeedback from "@/components/ui/PageFeedback";
 import {
   fetchCustomerRequests,
   insertCustomerRequest,
@@ -79,6 +80,7 @@ export default function CustomerRequestsPage() {
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pageError, setPageError] = useState("");
 
   const [showNewRequest, setShowNewRequest] = useState(false);
   const [newCustomerId, setNewCustomerId] = useState("");
@@ -248,6 +250,7 @@ export default function CustomerRequestsPage() {
     if (!companyId) return;
 
     setLoading(true);
+    setPageError("");
 
     try {
       const { data, error } = await fetchCustomerRequests(companyId);
@@ -257,7 +260,7 @@ export default function CustomerRequestsPage() {
       setRequests((data || []) as unknown as CustomerRequestRow[]);
     } catch (error: any) {
       console.error("Error loading customer requests:", error);
-      alert(error.message || "Error loading customer requests");
+      setPageError(error.message || "Error loading customer requests");
       setRequests([]);
     } finally {
       setLoading(false);
@@ -283,7 +286,7 @@ export default function CustomerRequestsPage() {
 
     if (customerError) {
       console.error("Error loading customers:", customerError);
-      alert(customerError.message);
+      setPageError(customerError.message);
       setCustomers([]);
     } else {
       setCustomers((customerRows || []) as CustomerRow[]);
@@ -346,13 +349,14 @@ export default function CustomerRequestsPage() {
   }
 
   async function handleCreateRequest() {
+    setPageError("");
     if (!companyId) {
-      alert("No active company selected");
+      setPageError("No active company selected");
       return;
     }
 
     if (!newTitle.trim()) {
-      alert("Request title is required");
+      setPageError("Request title is required");
       return;
     }
 
@@ -390,7 +394,7 @@ export default function CustomerRequestsPage() {
       await loadCustomerRequests();
     } catch (error: any) {
       console.error("Error creating customer request:", error);
-      alert(error.message || "Error creating customer request");
+      setPageError(error.message || "Error creating customer request");
     } finally {
       setSaving(false);
     }
@@ -426,6 +430,7 @@ export default function CustomerRequestsPage() {
           gap: 16,
         }}
       >
+            <PageFeedback type="error" message={pageError} />
         <section
           style={{
             border: `1px solid ${MR_THEME.colors.border}`,
