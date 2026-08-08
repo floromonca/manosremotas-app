@@ -172,7 +172,7 @@ export default function TeamMemberDetailPage() {
 
     const sendResetPassword = useCallback(async () => {
         if (!memberEmail || memberEmail === "—") {
-            alert("No email available for this member.");
+            setErrorMsg("No email available for this member.");
             return;
         }
 
@@ -192,7 +192,7 @@ export default function TeamMemberDetailPage() {
 
             setSuccessMsg("Password reset email sent.");
         } catch (err: any) {
-            alert(err.message || "Failed to send reset email.");
+            setErrorMsg(err.message || "Failed to send reset email.");
         } finally {
             setSendingReset(false);
         }
