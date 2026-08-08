@@ -9,6 +9,7 @@ import { useActiveCompany } from "@/hooks/useActiveCompany";
 import { hasPlanFeature } from "@/lib/features/entitlements";
 import { MR_THEME } from "@/lib/theme";
 import LockedFeatureCard from "@/app/components/LockedFeatureCard";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 
 type WorkOrderRow = {
@@ -80,6 +81,7 @@ export default function EditWorkReportPage() {
     const [report, setReport] = useState<WorkOrderReportRow | null>(null);
     const [draft, setDraft] = useState<ReportDraft>(emptyDraft);
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+    const [showDiscardChangesConfirm, setShowDiscardChangesConfirm] = useState(false);
 
     const isAdmin = myRole === "owner" || myRole === "admin";
     const canUseWorkReport = hasPlanFeature(companyPlan, "work_report");
@@ -361,11 +363,8 @@ export default function EditWorkReportPage() {
     }
     function goBackToWorkOrder() {
         if (hasUnsavedChanges) {
-            const confirmed = window.confirm(
-                "You have unsaved changes. If you leave now, your changes will be lost. Do you want to leave without saving?"
-            );
-
-            if (!confirmed) return;
+            setShowDiscardChangesConfirm(true);
+            return;
         }
 
         router.push(backHref);
@@ -827,6 +826,20 @@ export default function EditWorkReportPage() {
                         </div>
                     </section>
                 ) : null}
+
+                <ConfirmDialog
+                    open={showDiscardChangesConfirm}
+                    title="Leave Without Saving?"
+                    message="You have unsaved changes. If you leave now, your changes will be lost."
+                    confirmLabel="Leave Without Saving"
+                    variant="danger"
+                    showIrreversibleWarning={false}
+                    onCancel={() => setShowDiscardChangesConfirm(false)}
+                    onConfirm={() => {
+                        setShowDiscardChangesConfirm(false);
+                        router.push(backHref);
+                    }}
+                />
             </div>
         </main>
     );
