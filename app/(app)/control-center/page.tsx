@@ -3,7 +3,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabaseClient";
-import { MR_THEME } from "../../../lib/theme";
 import {
     fetchAttentionLists,
     fetchControlCenterKpis,
@@ -24,6 +23,7 @@ import OperationalShiftCard from "./components/OperationalShiftCard";
 import TeamStatusTodayCard from "./components/TeamStatusTodayCard";
 import QuickActionsCard from "./components/QuickActionsCard";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import PageFeedback from "@/components/ui/PageFeedback";
 
 type MissingRateAlert = {
     user_id: string;
@@ -404,41 +404,10 @@ export default function ControlCenterPage() {
                     onOpenInvoices={() => go(fromControlCenter("/invoices"))}
                 />
 
-                {errorMsg ? (
-                    <div
-                        role="alert"
-                        style={{
-                            padding: "12px 14px",
-                            border: `1px solid ${MR_THEME.colors.danger}`,
-                            borderRadius: MR_THEME.radius.control,
-                            background: "#fff1f2",
-                            color: MR_THEME.colors.danger,
-                            fontSize: 14,
-                            fontWeight: 750,
-                        }}
-                    >
-                        {errorMsg}
-                    </div>
-                ) : null}
+            <PageFeedback type="error" message={errorMsg} />
+            <PageFeedback type="success" message={successMsg} />
 
-                {successMsg ? (
-                    <div
-                        role="status"
-                        style={{
-                            padding: "12px 14px",
-                            border: `1px solid ${MR_THEME.colors.success}`,
-                            borderRadius: MR_THEME.radius.control,
-                            background: "#ecfdf5",
-                            color: MR_THEME.colors.success,
-                            fontSize: 14,
-                            fontWeight: 750,
-                        }}
-                    >
-                        {successMsg}
-                    </div>
-                ) : null}
-
-                <ControlCenterKpisSection
+            <ControlCenterKpisSection
                     compactDesktop={isCompactDesktop}
                     loading={loading}
                     kpis={kpis}

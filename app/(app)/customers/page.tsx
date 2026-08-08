@@ -8,6 +8,7 @@ import { useActiveCompany } from "../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../hooks/useAuthState";
 import { MR_THEME } from "../../../lib/theme";
 import CustomerCreateForm from "@/components/customers/CustomerCreateForm";
+import PageFeedback from "@/components/ui/PageFeedback";
 
 type Customer = {
     customer_id: string;
@@ -399,23 +400,8 @@ export default function CustomersPage() {
                     ) : null}
                 </section>
 
-                {pageError ? (
-                    <div
-                        role="alert"
-                        style={{
-                            padding: "12px 14px",
-                            border: `1px solid ${MR_THEME.colors.danger}`,
-                            borderRadius: MR_THEME.radius.control,
-                            background: "#fff1f2",
-                            color: MR_THEME.colors.danger,
-                            fontSize: 14,
-                            fontWeight: 750,
-                        }}
-                    >
-                        {pageError}
-                    </div>
-                ) : null}
-                {customers.length > 0 && !isCompactDesktop ? (
+            <PageFeedback type="error" message={pageError} />
+            {customers.length > 0 && !isCompactDesktop ? (
                     <section
                         style={{
                             border: `1px solid ${MR_THEME.colors.border}`,
