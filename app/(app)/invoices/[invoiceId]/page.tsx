@@ -12,6 +12,7 @@ import InvoiceDetailsCard from "./components/InvoiceDetailsCard";
 import AddInvoiceItemForm from "./components/AddInvoiceItemForm";
 import InvoiceItemRow from "./components/InvoiceItemRow";
 import InvoiceItemsSection from "./components/InvoiceItemsSection";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../../hooks/useAuthState";
 import { canManageInvoices } from "../../../../lib/security/roles";
@@ -216,6 +217,8 @@ export default function InvoicePage() {
     const [unitPrice, setUnitPrice] = useState<number>(0);
     const [taxable, setTaxable] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [pendingInvoiceItemDeleteId, setPendingInvoiceItemDeleteId] = useState<string | null>(null);
+    const [deletingInvoiceItem, setDeletingInvoiceItem] = useState(false);
 
     const [showPaymentModal, setShowPaymentModal] = useState(false);
     const [paymentAmount, setPaymentAmount] = useState<number>(0);
@@ -729,23 +732,33 @@ export default function InvoicePage() {
 
     const handleDeleteInvoiceItem = useCallback(
         async (invoiceItemId: string) => {
-            const ok = confirm("¿Eliminar este item?");
-            if (!ok) return;
+            setPendingInvoiceItemDeleteId(invoiceItemId);
+        },
+        []
+    );
 
+    const confirmDeleteInvoiceItem = useCallback(async () => {
+        if (!pendingInvoiceItemDeleteId || deletingInvoiceItem) return;
+
+        setDeletingInvoiceItem(true);
+
+        try {
             const { error } = await supabase
                 .from("invoice_items")
                 .delete()
-                .eq("invoice_item_id", invoiceItemId);
+                .eq("invoice_item_id", pendingInvoiceItemDeleteId);
 
             if (error) {
-                alert("Error eliminando item: " + error.message);
+                alert("Error deleting item: " + error.message);
                 return;
             }
 
+            setPendingInvoiceItemDeleteId(null);
             await loadAll();
-        },
-        [loadAll]
-    );
+        } finally {
+            setDeletingInvoiceItem(false);
+        }
+    }, [pendingInvoiceItemDeleteId, deletingInvoiceItem, loadAll]);
 
     return (
         <div
@@ -1012,6 +1025,22 @@ export default function InvoicePage() {
         }
     }
 `}</style>
+
+                <ConfirmDialog
+                    open={pendingInvoiceItemDeleteId !== null}
+                    title="Delete Invoice Item?"
+                    message="This manual invoice item will be permanently removed from the invoice."
+                    confirmLabel="Delete Item"
+                    variant="danger"
+                    busy={deletingInvoiceItem}
+                    onCancel={() => {
+                        if (deletingInvoiceItem) return;
+                        setPendingInvoiceItemDeleteId(null);
+                    }}
+                    onConfirm={() => {
+                        void confirmDeleteInvoiceItem();
+                    }}
+                />
 
                 <RecordPaymentModal
 
