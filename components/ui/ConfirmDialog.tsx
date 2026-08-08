@@ -119,6 +119,8 @@ const styles: Record<string, CSSProperties> = {
   modal: {
     width: "100%",
     maxWidth: 520,
+    maxHeight: "calc(100vh - 40px)",
+    overflowY: "auto",
     boxSizing: "border-box",
     padding: 24,
     borderRadius: MR_THEME.radius.card,
@@ -174,6 +176,7 @@ const styles: Record<string, CSSProperties> = {
   },
   footer: {
     display: "flex",
+    flexWrap: "wrap",
     justifyContent: "flex-end",
     gap: 10,
     marginTop: 22,
