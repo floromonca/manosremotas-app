@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MR_THEME } from "../../../../lib/theme";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import {
   createChildWorkOrderFromParent,
   fetchChildWorkOrderLinks,
@@ -53,6 +54,7 @@ export default function WorkOrderChildWorkOrderCard({
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState("");
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showCreateConfirm, setShowCreateConfirm] = useState(false);
 
   const selectedCompany = useMemo(() => {
     return (
@@ -108,12 +110,6 @@ export default function WorkOrderChildWorkOrderCard({
       return;
     }
 
-    const confirmed = window.confirm(
-      "Create a child Work Order for this connected company? Scope will be copied, but pricing and commercial values will not be copied."
-    );
-
-    if (!confirmed) return;
-
     setCreating(true);
     setMessage("");
 
@@ -129,6 +125,7 @@ export default function WorkOrderChildWorkOrderCard({
 
       await loadData();
       setSelectedRelationshipId("");
+      setShowCreateConfirm(false);
       setMessage(
         `Child Work Order ${result.childWorkOrder.work_order_number ?? ""} was created. The connected company can manage it from its own workspace.`
       );
@@ -296,7 +293,7 @@ export default function WorkOrderChildWorkOrderCard({
 
         <button
           type="button"
-          onClick={() => void handleCreateChildWorkOrder()}
+          onClick={() => setShowCreateConfirm(true)}
           disabled={loading || creating || !selectedRelationshipId}
           style={{
             border: "none",
@@ -397,6 +394,27 @@ export default function WorkOrderChildWorkOrderCard({
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={showCreateConfirm}
+        title="Create Child Work Order?"
+        message={
+          selectedCompany
+            ? `Create a child Work Order for ${selectedCompany.child_company_name}? Scope will be copied, but pricing and commercial values will not be copied.`
+            : ""
+        }
+        confirmLabel="Create Child Work Order"
+        busy={creating}
+        showIrreversibleWarning={false}
+        onCancel={() => {
+          if (creating) return;
+          setShowCreateConfirm(false);
+        }}
+        onConfirm={() => {
+          if (creating || !selectedCompany) return;
+          void handleCreateChildWorkOrder();
+        }}
+      />
     </section>
   );
 }
