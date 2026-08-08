@@ -21,6 +21,12 @@ type ServiceFormState = {
     taxable: boolean;
     active: boolean;
 };
+
+type ServiceFormErrors = {
+    name?: string;
+    uom?: string;
+    unit_price?: string;
+};
 type CsvPreviewStatus = "ready" | "duplicate" | "conflict" | "error";
 
 type CsvPreviewRow = {
@@ -52,9 +58,12 @@ export default function ServicesSettingsPage() {
     const [items, setItems] = useState<ServiceCatalogItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [pageError, setPageError] = useState("");
+    const [pageSuccess, setPageSuccess] = useState("");
     const [search, setSearch] = useState("");
     const [editingItem, setEditingItem] = useState<ServiceCatalogItem | null>(null);
     const [form, setForm] = useState<ServiceFormState>(emptyForm);
+    const [formErrors, setFormErrors] = useState<ServiceFormErrors>({});
     const [showImportModal, setShowImportModal] = useState(false);
     const [importStep, setImportStep] = useState<
         "instructions" | "upload" | "confirm"
@@ -63,6 +72,7 @@ export default function ServicesSettingsPage() {
     const [csvText, setCsvText] = useState<string>("");
     const [csvRows, setCsvRows] = useState<string[][]>([]);
     const [csvErrors, setCsvErrors] = useState<string[]>([]);
+    const [importError, setImportError] = useState("");
     const [csvPreviewRows, setCsvPreviewRows] = useState<CsvPreviewRow[]>([]);
     const [pendingServiceStatusItem, setPendingServiceStatusItem] =
         useState<ServiceCatalogItem | null>(null);
@@ -81,13 +91,14 @@ export default function ServicesSettingsPage() {
         }
 
         setLoading(true);
+        setPageError("");
 
         try {
             const data = await fetchServiceCatalogItems(companyId);
             setItems(data);
         } catch (e: any) {
             console.error("Error loading services:", e);
-            alert(e?.message || "Could not load services.");
+            setPageError(e?.message || "Could not load services.");
             setItems([]);
         } finally {
             setLoading(false);
@@ -115,10 +126,12 @@ export default function ServicesSettingsPage() {
     function startCreate() {
         setEditingItem(null);
         setForm(emptyForm);
+        setFormErrors({});
     }
 
     function startEdit(item: ServiceCatalogItem) {
         setEditingItem(item);
+        setFormErrors({});
         setForm({
             name: item.name,
             description: item.description || "",
@@ -151,31 +164,38 @@ export default function ServicesSettingsPage() {
 
     async function handleSave() {
         if (!companyId) {
-            alert("No active company selected.");
+            setPageSuccess("");
+            setPageError("No active company selected.");
             return;
         }
 
         const name = form.name.trim();
         const uom = form.uom.trim();
-
-        if (!name) {
-            alert("Service name is required.");
-            return;
-        }
-
-        if (!uom) {
-            alert("Unit is required.");
-            return;
-        }
-
         const price =
             form.unit_price.trim() === "" ? null : Number(form.unit_price.trim());
 
+        const nextErrors: ServiceFormErrors = {};
+
+        if (!name) {
+            nextErrors.name = "Service name is required.";
+        }
+
+        if (!uom) {
+            nextErrors.uom = "Unit is required.";
+        }
+
         if (price !== null && (Number.isNaN(price) || price < 0)) {
-            alert("Price must be empty or a valid non-negative number.");
+            nextErrors.unit_price =
+                "Price must be empty or a valid non-negative number.";
+        }
+
+        if (Object.keys(nextErrors).length > 0) {
+            setFormErrors(nextErrors);
             return;
         }
 
+        setFormErrors({});
+        setPageSuccess("");
         setSaving(true);
 
         try {
@@ -200,17 +220,20 @@ export default function ServicesSettingsPage() {
 
             setEditingItem(null);
             setForm(emptyForm);
+            setFormErrors({});
             await loadItems();
         } catch (e: any) {
             console.error("Error saving service:", e);
-            alert(e?.message || "Could not save service.");
+            setPageSuccess("");
+            setPageError(e?.message || "Could not save service.");
         } finally {
             setSaving(false);
         }
     }
     async function handleImportServices() {
         if (!companyId) {
-            alert("No active company selected.");
+            setPageSuccess("");
+            setPageError("No active company selected.");
             return;
         }
 
@@ -219,17 +242,18 @@ export default function ServicesSettingsPage() {
         );
 
         if (blockingRows.length > 0) {
-            alert("Please fix conflicts or errors before importing.");
+            setImportError("Please fix conflicts or errors before importing.");
             return;
         }
 
         const rowsToImport = csvPreviewRows.filter((row) => row.status === "ready");
 
         if (rowsToImport.length === 0) {
-            alert("No ready services to import.");
+            setImportError("No ready services to import.");
             return;
         }
 
+        setPageSuccess("");
         setSaving(true);
 
         try {
@@ -246,7 +270,10 @@ export default function ServicesSettingsPage() {
                 )
             );
 
-            alert(`${rowsToImport.length} services imported successfully.`);
+            setPageError("");
+            setPageSuccess(
+                `${rowsToImport.length} ${rowsToImport.length === 1 ? "service" : "services"} imported successfully.`
+            );
 
             setShowImportModal(false);
             setImportStep("instructions");
@@ -259,7 +286,7 @@ export default function ServicesSettingsPage() {
             await loadItems();
         } catch (e: any) {
             console.error("Error importing services:", e);
-            alert(e?.message || "Could not import services.");
+            setImportError(e?.message || "Could not import services.");
         } finally {
             setSaving(false);
         }
@@ -274,6 +301,7 @@ export default function ServicesSettingsPage() {
         const item = pendingServiceStatusItem;
         const nextActive = !item.active;
 
+        setPageSuccess("");
         setServiceStatusBusy(true);
 
         try {
@@ -290,7 +318,8 @@ export default function ServicesSettingsPage() {
             await loadItems();
         } catch (e: any) {
             console.error("Error updating service status:", e);
-            alert(e?.message || "Could not update service status.");
+            setPageSuccess("");
+            setPageError(e?.message || "Could not update service status.");
         } finally {
             setServiceStatusBusy(false);
         }
@@ -369,6 +398,7 @@ export default function ServicesSettingsPage() {
                                 setCsvRows([]);
                                 setCsvErrors([]);
                                 setCsvPreviewRows([]);
+                                setImportError("");
                                 setImportStep("instructions");
                                 setShowImportModal(true);
                             }}
@@ -380,40 +410,87 @@ export default function ServicesSettingsPage() {
                 </div>
             </section>
 
+            {pageError ? (
+                <div
+                    role="alert"
+                    style={{
+                        padding: "12px 14px",
+                        border: `1px solid ${MR_THEME.colors.danger}`,
+                        borderRadius: MR_THEME.radius.control,
+                        background: "#fff1f2",
+                        color: MR_THEME.colors.danger,
+                        fontSize: 14,
+                        fontWeight: 750,
+                    }}
+                >
+                    {pageError}
+                </div>
+            ) : null}
+
+            {pageSuccess ? (
+                <div
+                    role="status"
+                    style={{
+                        padding: "12px 14px",
+                        border: `1px solid ${MR_THEME.colors.success}`,
+                        borderRadius: MR_THEME.radius.control,
+                        background: "#ecfdf5",
+                        color: MR_THEME.colors.success,
+                        fontSize: 14,
+                        fontWeight: 750,
+                    }}
+                >
+                    {pageSuccess}
+                </div>
+            ) : null}
+
+
             <section style={cardStyle}>
                 <div style={{ display: "grid", gap: 14 }}>
                     <div className="formGrid">
-                        <Field label="Service Name">
+                        <Field label="Service Name" error={formErrors.name}>
                             <input
                                 value={form.name}
-                                onChange={(e) =>
-                                    setForm((current) => ({ ...current, name: e.target.value }))
-                                }
+                                onChange={(e) => {
+                                    setForm((current) => ({ ...current, name: e.target.value }));
+                                    setFormErrors((current) => ({
+                                        ...current,
+                                        name: undefined,
+                                    }));
+                                }}
                                 placeholder="Demo Carpet"
                                 style={inputStyle}
                             />
                         </Field>
 
-                        <Field label="Unit">
+                        <Field label="Unit" error={formErrors.uom}>
                             <input
                                 value={form.uom}
-                                onChange={(e) =>
-                                    setForm((current) => ({ ...current, uom: e.target.value }))
-                                }
+                                onChange={(e) => {
+                                    setForm((current) => ({ ...current, uom: e.target.value }));
+                                    setFormErrors((current) => ({
+                                        ...current,
+                                        uom: undefined,
+                                    }));
+                                }}
                                 placeholder="each, hour, sqft"
                                 style={inputStyle}
                             />
                         </Field>
 
-                        <Field label="Price optional">
+                        <Field label="Price optional" error={formErrors.unit_price}>
                             <input
                                 value={form.unit_price}
-                                onChange={(e) =>
+                                onChange={(e) => {
                                     setForm((current) => ({
                                         ...current,
                                         unit_price: e.target.value,
-                                    }))
-                                }
+                                    }));
+                                    setFormErrors((current) => ({
+                                        ...current,
+                                        unit_price: undefined,
+                                    }));
+                                }}
                                 type="number"
                                 min="0"
                                 step="0.01"
@@ -501,6 +578,7 @@ export default function ServicesSettingsPage() {
                                 onClick={() => {
                                     setEditingItem(null);
                                     setForm(emptyForm);
+                                    setFormErrors({});
                                 }}
                                 style={secondaryButtonStyle}
                             >
@@ -1262,6 +1340,24 @@ export default function ServicesSettingsPage() {
                                     </p>
                                 </div>
 
+                                {importError ? (
+                                    <div
+                                        role="alert"
+                                        style={{
+                                            marginTop: 14,
+                                            padding: "12px 14px",
+                                            border: `1px solid ${MR_THEME.colors.danger}`,
+                                            borderRadius: MR_THEME.radius.control,
+                                            background: "#fff1f2",
+                                            color: MR_THEME.colors.danger,
+                                            fontSize: 14,
+                                            fontWeight: 750,
+                                        }}
+                                    >
+                                        {importError}
+                                    </div>
+                                ) : null}
+
                                 <div
                                     style={{
                                         marginTop: 18,
@@ -1285,7 +1381,10 @@ export default function ServicesSettingsPage() {
 
                                     <button
                                         type="button"
-                                        onClick={() => setImportStep("upload")}
+                                        onClick={() => {
+                                            setImportError("");
+                                            setImportStep("upload");
+                                        }}
                                         disabled={saving}
                                         style={secondaryButtonStyle}
                                     >
@@ -1302,6 +1401,7 @@ export default function ServicesSettingsPage() {
                                             setCsvRows([]);
                                             setCsvErrors([]);
                                             setCsvPreviewRows([]);
+                                            setImportError("");
                                         }}
                                         disabled={saving}
                                         style={secondaryButtonStyle}
@@ -1335,7 +1435,7 @@ export default function ServicesSettingsPage() {
                     display: grid;
                     grid-template-columns: minmax(220px, 1.4fr) repeat(4, minmax(120px, 0.7fr));
                     gap: 12px;
-                    align-items: end;
+                    align-items: start;
                 }
 
                 .mobileCards {
@@ -1373,11 +1473,32 @@ export default function ServicesSettingsPage() {
     );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+    label,
+    children,
+    error,
+}: {
+    label: string;
+    children: React.ReactNode;
+    error?: string;
+}) {
     return (
         <label style={{ display: "grid", gap: 6 }}>
             <span style={labelStyle}>{label}</span>
             {children}
+            {error ? (
+                <span
+                    role="alert"
+                    style={{
+                        color: MR_THEME.colors.danger,
+                        fontSize: 12,
+                        fontWeight: 750,
+                        lineHeight: 1.4,
+                    }}
+                >
+                    {error}
+                </span>
+            ) : null}
         </label>
     );
 }
