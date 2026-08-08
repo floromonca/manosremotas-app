@@ -7,6 +7,7 @@ import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../../hooks/useAuthState";
 import { MR_THEME } from "../../../../lib/theme";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import PageFeedback from "@/components/ui/PageFeedback";
 import {
   convertEstimateToWorkOrder,
   fetchEstimateById,
@@ -160,6 +161,8 @@ export default function EstimateDetailPage() {
   const [approvedByMember, setApprovedByMember] =
     useState<EstimateApproverMember | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pageError, setPageError] = useState("");
+  const [pageSuccess, setPageSuccess] = useState("");
   const [savingStatus, setSavingStatus] = useState<EstimateStatus | null>(null);
   const [sendingEstimate, setSendingEstimate] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
@@ -235,6 +238,8 @@ export default function EstimateDetailPage() {
     if (!estimateId) return;
 
     setLoading(true);
+    setPageError("");
+    setPageSuccess("");
 
     try {
       const [
@@ -288,7 +293,8 @@ export default function EstimateDetailPage() {
       }
     } catch (error: any) {
       console.error("Error loading estimate:", error);
-      alert(error.message || "Error loading estimate");
+      setPageSuccess("");
+      setPageError(error.message || "Error loading estimate");
       setEstimate(null);
       setCustomerResponse(null);
       setApprovedByMember(null);
@@ -514,7 +520,8 @@ export default function EstimateDetailPage() {
       }, 1000);
     } catch (error: any) {
       console.error("Error downloading Estimate PDF:", error);
-      alert(error.message || "Error downloading Estimate PDF");
+      setPageSuccess("");
+      setPageError(error.message || "Error downloading Estimate PDF");
     } finally {
       setDownloadingPdf(false);
     }
@@ -524,9 +531,8 @@ export default function EstimateDetailPage() {
     if (!estimate) return;
 
     if (!canEmailEstimate) {
-      alert(
-        "Only Draft, Sent, or Changes Requested Estimates can be emailed.",
-      );
+      setPageSuccess("");
+      setPageError("Only Draft, Sent, or Changes Requested Estimates can be emailed.");
       return;
     }
 
@@ -564,10 +570,12 @@ export default function EstimateDetailPage() {
 
       await loadEstimate();
 
-      alert(result.message || "Estimate sent successfully");
+      setPageError("");
+      setPageSuccess(result.message || "Estimate sent successfully");
     } catch (error: any) {
       console.error("Error sending Estimate:", error);
-      alert(error.message || "Error sending Estimate");
+      setPageSuccess("");
+      setPageError(error.message || "Error sending Estimate");
     } finally {
       setSendingEstimate(false);
     }
@@ -577,7 +585,8 @@ export default function EstimateDetailPage() {
     if (!estimate) return;
 
     if (status === "sent" && estimate.status !== "draft") {
-      alert("Only draft estimates can be marked as sent.");
+      setPageSuccess("");
+      setPageError("Only draft estimates can be marked as sent.");
       return;
     }
 
@@ -585,12 +594,14 @@ export default function EstimateDetailPage() {
       (status === "approved" || status === "rejected") &&
       estimate.status !== "sent"
     ) {
-      alert("Only sent estimates can be approved or rejected.");
+      setPageSuccess("");
+      setPageError("Only sent estimates can be approved or rejected.");
       return;
     }
 
     if (status === "rejected" && !rejectionReason.trim()) {
-      alert("Add a rejection reason before rejecting the estimate.");
+      setPageSuccess("");
+      setPageError("Add a rejection reason before rejecting the estimate.");
       return;
     }
 
@@ -613,7 +624,8 @@ export default function EstimateDetailPage() {
       setEstimate(data as unknown as EstimateRow);
     } catch (error: any) {
       console.error("Error updating estimate status:", error);
-      alert(error.message || "Error updating estimate status");
+      setPageSuccess("");
+      setPageError(error.message || "Error updating estimate status");
     } finally {
       setSavingStatus(null);
     }
@@ -688,7 +700,8 @@ export default function EstimateDetailPage() {
       await loadEstimate();
     } catch (error: any) {
       console.error("Error deleting estimate item:", error);
-      alert(error.message || "Error deleting estimate item");
+      setPageSuccess("");
+      setPageError(error.message || "Error deleting estimate item");
     } finally {
       setDeletingItemId(null);
     }
@@ -701,14 +714,14 @@ export default function EstimateDetailPage() {
       estimate.status !== "draft" &&
       estimate.status !== "changes_requested"
     ) {
-      alert(
-        "Items can only be edited while the Estimate is in Draft or Changes Requested status.",
-      );
+      setPageSuccess("");
+      setPageError("Items can only be edited while the Estimate is in Draft or Changes Requested status.");
       return;
     }
 
     if (!newItemDescription.trim()) {
-      alert("Item description is required");
+      setPageSuccess("");
+      setPageError("Item description is required");
       return;
     }
 
@@ -748,7 +761,8 @@ export default function EstimateDetailPage() {
       await loadEstimate();
     } catch (error: any) {
       console.error("Error saving estimate item:", error);
-      alert(error.message || "Error saving estimate item");
+      setPageSuccess("");
+      setPageError(error.message || "Error saving estimate item");
     } finally {
       setSavingItem(false);
     }
@@ -767,7 +781,8 @@ export default function EstimateDetailPage() {
     }
 
     if (estimate.status !== "approved") {
-      alert("Only approved estimates can be converted to Work Orders.");
+      setPageSuccess("");
+      setPageError("Only approved estimates can be converted to Work Orders.");
       return;
     }
 
@@ -811,10 +826,8 @@ export default function EstimateDetailPage() {
         "Error creating Work Order from estimate:",
         error,
       );
-      alert(
-        error.message ||
-          "Error creating Work Order from estimate",
-      );
+      setPageSuccess("");
+      setPageError(error.message || "Error creating Work Order from estimate");
     } finally {
       setCreatingWorkOrder(false);
     }
@@ -878,6 +891,8 @@ export default function EstimateDetailPage() {
           gap: 16,
         }}
       >
+        <PageFeedback type="error" message={pageError} />
+        <PageFeedback type="success" message={pageSuccess} />
         <section
           style={{
             background: MR_THEME.colors.cardBg,

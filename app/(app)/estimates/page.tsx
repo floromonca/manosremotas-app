@@ -9,6 +9,7 @@ import { MR_THEME } from "../../../lib/theme";
 import { supabase } from "../../../lib/supabaseClient";
 import CustomerCreateForm from "@/components/customers/CustomerCreateForm";
 import LocationCreateForm from "@/components/customers/LocationCreateForm";
+import PageFeedback from "@/components/ui/PageFeedback";
 import {
   fetchEstimates,
   insertEstimate,
@@ -190,6 +191,7 @@ export default function EstimatesPage() {
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pageError, setPageError] = useState("");
 
   const [showNewEstimate, setShowNewEstimate] = useState(false);
 
@@ -299,6 +301,7 @@ export default function EstimatesPage() {
     if (!companyId) return;
 
     setLoading(true);
+    setPageError("");
 
     try {
       const { data, error } = await fetchEstimates(companyId);
@@ -308,7 +311,7 @@ export default function EstimatesPage() {
       setEstimates((data || []) as unknown as EstimateRow[]);
     } catch (error: any) {
       console.error("Error loading estimates:", error);
-      alert(error.message || "Error loading estimates");
+      setPageError(error.message || "Error loading estimates");
       setEstimates([]);
     } finally {
       setLoading(false);
@@ -334,7 +337,7 @@ export default function EstimatesPage() {
 
     if (customerError) {
       console.error("Error loading customers:", customerError);
-      alert(customerError.message);
+      setPageError(customerError.message);
       setCustomers([]);
     } else {
       setCustomers((customerRows || []) as CustomerRow[]);
@@ -408,13 +411,14 @@ export default function EstimatesPage() {
   }
 
   async function handleCreateEstimate() {
+    setPageError("");
     if (!companyId) {
-      alert("No active company selected");
+      setPageError("No active company selected");
       return;
     }
 
     if (!newTitle.trim()) {
-      alert("Estimate title is required");
+      setPageError("Estimate title is required");
       return;
     }
 
@@ -447,7 +451,7 @@ export default function EstimatesPage() {
       await loadEstimates();
     } catch (error: any) {
       console.error("Error creating estimate:", error);
-      alert(error.message || "Error creating estimate");
+      setPageError(error.message || "Error creating estimate");
     } finally {
       setSaving(false);
     }
@@ -483,6 +487,7 @@ export default function EstimatesPage() {
           gap: 16,
         }}
       >
+        <PageFeedback type="error" message={pageError} />
         <section
           style={{
             background: MR_THEME.colors.cardBg,
