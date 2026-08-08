@@ -31,6 +31,7 @@ import WorkOrderCheckInsSection from "../components/WorkOrderCheckInsSection";
 import WorkOrderCheckInBar from "../components/WorkOrderCheckInBar";
 import { useWorkOrderPhotos } from "../hooks/useWorkOrderPhotos";
 import LockedFeatureCard from "@/app/components/LockedFeatureCard";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import {
     getPlanPhotoLimit,
     hasPlanFeature,
@@ -348,6 +349,7 @@ export default function WorkOrderDetailPage() {
     const [showForm, setShowForm] = useState(false);
     const [savingItem, setSavingItem] = useState(false);
     const [syncingInvoice, setSyncingInvoice] = useState(false);
+    const [showZeroPriceInvoiceConfirm, setShowZeroPriceInvoiceConfirm] = useState(false);
     const [savingCustomer, setSavingCustomer] = useState(false);
     const [customerForm, setCustomerForm] = useState({
         customer_name: "",
@@ -546,7 +548,7 @@ export default function WorkOrderDetailPage() {
         }
     }, [workOrderId, loadInvoiceStatus]);
 
-    const onSyncInvoice = useCallback(async () => {
+    const onSyncInvoice = useCallback(async (allowZeroPriceItems = false) => {
         if (!workOrderId) return;
         if (syncingInvoice) return;
 
@@ -570,12 +572,9 @@ export default function WorkOrderDetailPage() {
 
         const hasZeroPriceItems = items.some((it) => Number(it.unit_price ?? 0) === 0);
 
-        if (hasZeroPriceItems) {
-            const confirmed = window.confirm(
-                "This work order contains one or more items with a unit price of $0. Are you sure you want to generate the invoice?"
-            );
-
-            if (!confirmed) return;
+        if (hasZeroPriceItems && !allowZeroPriceItems) {
+            setShowZeroPriceInvoiceConfirm(true);
+            return;
         }
 
         if (hasInvoice && !invoiceIsDraft) {
@@ -1392,7 +1391,9 @@ export default function WorkOrderDetailPage() {
                             router.push(`/invoices/${wo.invoice_id}?fromWorkOrder=${workOrderId}`);
                         }
                     }}
-                    onSyncInvoice={onSyncInvoice}
+                    onSyncInvoice={() => {
+                        void onSyncInvoice();
+                    }}
                     onBack={() => router.push("/work-orders")}
                     showForm={showForm}
                     onToggleForm={() => setShowForm((s) => !s)}
@@ -1927,6 +1928,24 @@ export default function WorkOrderDetailPage() {
                     </div>
                 ) : null
                 }
+
+                <ConfirmDialog
+                    open={showZeroPriceInvoiceConfirm}
+                    title="Generate Invoice with $0 Items?"
+                    message="This Work Order contains one or more items with a unit price of $0. Those items will be included in the invoice at $0. Do you want to continue?"
+                    confirmLabel="Generate Invoice"
+                    busy={syncingInvoice}
+                    showIrreversibleWarning={false}
+                    onCancel={() => {
+                        if (syncingInvoice) return;
+                        setShowZeroPriceInvoiceConfirm(false);
+                    }}
+                    onConfirm={() => {
+                        if (syncingInvoice) return;
+                        setShowZeroPriceInvoiceConfirm(false);
+                        void onSyncInvoice(true);
+                    }}
+                />
 
                 <PhotoPreviewModal
                     selectedPhoto={selectedPhoto}
