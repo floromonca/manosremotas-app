@@ -22,6 +22,7 @@ import AttentionTodayCard from "./components/AttentionTodayCard";
 import OperationalShiftCard from "./components/OperationalShiftCard";
 import TeamStatusTodayCard from "./components/TeamStatusTodayCard";
 import QuickActionsCard from "./components/QuickActionsCard";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 type MissingRateAlert = {
     user_id: string;
@@ -62,6 +63,11 @@ export default function ControlCenterPage() {
     const [shiftLoading, setShiftLoading] = useState(false);
     const [shiftBusy, setShiftBusy] = useState(false);
     const [shiftMsg, setShiftMsg] = useState("");
+    const [pendingTeamShiftClose, setPendingTeamShiftClose] = useState<{
+        shiftId: string;
+        technicianName: string;
+        elapsedLabel: string;
+    } | null>(null);
 
 
     useEffect(() => {
@@ -163,12 +169,6 @@ export default function ControlCenterPage() {
         async (shiftId: string, technicianName: string, elapsedLabel: string) => {
             if (!companyId) return;
 
-            const confirmed = window.confirm(
-                `This shift for ${technicianName} has been open for ${elapsedLabel}. Close it now?`
-            );
-
-            if (!confirmed) return;
-
             setTeamStatusLoading(true);
 
             try {
@@ -206,6 +206,7 @@ export default function ControlCenterPage() {
                             : t
                     )
                 );
+                setPendingTeamShiftClose(null);
             } catch (e: any) {
                 console.error("Close team shift error:", e);
                 alert(e?.message || "Could not close shift.");
@@ -419,7 +420,13 @@ export default function ControlCenterPage() {
                     <TeamStatusTodayCard
                         rows={teamStatus}
                         loading={teamStatusLoading}
-                        onCloseShift={handleCloseTeamShift}
+                        onCloseShift={async (shiftId, technicianName, elapsedLabel) => {
+                            setPendingTeamShiftClose({
+                                shiftId,
+                                technicianName,
+                                elapsedLabel,
+                            });
+                        }}
                     />
 
                     <AttentionTodayCard
@@ -454,6 +461,33 @@ export default function ControlCenterPage() {
                     ManosRemotas gives you a live view of work orders, team activity,
                     and invoicing in one place.
                 </div>
+
+                <ConfirmDialog
+                    open={pendingTeamShiftClose !== null}
+                    title="Close Team Shift?"
+                    message={
+                        pendingTeamShiftClose
+                            ? `This shift for ${pendingTeamShiftClose.technicianName} has been open for ${pendingTeamShiftClose.elapsedLabel}. Close it now?`
+                            : ""
+                    }
+                    confirmLabel="Close Shift"
+                    busy={teamStatusLoading}
+                    showIrreversibleWarning={false}
+                    onCancel={() => {
+                        if (teamStatusLoading) return;
+                        setPendingTeamShiftClose(null);
+                    }}
+                    onConfirm={() => {
+                        if (!pendingTeamShiftClose || teamStatusLoading) return;
+
+                        void handleCloseTeamShift(
+                            pendingTeamShiftClose.shiftId,
+                            pendingTeamShiftClose.technicianName,
+                            pendingTeamShiftClose.elapsedLabel
+                        );
+                    }}
+                />
+
                 <style jsx>{`
     .controlCenterBottomGrid {
         display: grid;
