@@ -25,6 +25,7 @@ export default function CustomersPage() {
 
     const [customers, setCustomers] = useState<Customer[]>([]);
     const [loading, setLoading] = useState(false);
+    const [pageError, setPageError] = useState("");
     const [search, setSearch] = useState("");
     const [isCompactDesktop, setIsCompactDesktop] = useState(false);
     const [hoveredCustomerId, setHoveredCustomerId] = useState<string | null>(null);
@@ -57,6 +58,7 @@ export default function CustomersPage() {
         if (!companyId) return;
 
         setLoading(true);
+        setPageError("");
 
         const { data, error } = await supabase
             .from("customers")
@@ -66,7 +68,7 @@ export default function CustomersPage() {
 
         if (error) {
             console.error("Error loading customers:", error);
-            alert(error.message);
+            setPageError(error.message);
             setCustomers([]);
         } else {
             setCustomers(data || []);
@@ -396,6 +398,23 @@ export default function CustomersPage() {
                         </button>
                     ) : null}
                 </section>
+
+                {pageError ? (
+                    <div
+                        role="alert"
+                        style={{
+                            padding: "12px 14px",
+                            border: `1px solid ${MR_THEME.colors.danger}`,
+                            borderRadius: MR_THEME.radius.control,
+                            background: "#fff1f2",
+                            color: MR_THEME.colors.danger,
+                            fontSize: 14,
+                            fontWeight: 750,
+                        }}
+                    >
+                        {pageError}
+                    </div>
+                ) : null}
                 {customers.length > 0 && !isCompactDesktop ? (
                     <section
                         style={{
