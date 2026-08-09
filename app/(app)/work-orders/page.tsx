@@ -1148,6 +1148,20 @@ function WorkOrdersPageInner() {
         });
     const handleAssignTech = useCallback(
         async (woId: string, techId: string) => {
+            if (!isAdminOrOwner) {
+                setErrorMessage("Only an owner or admin can assign technicians.");
+                return;
+            }
+
+            const technicianExists = techMembers.some(
+                (member) => member.user_id === techId
+            );
+
+            if (!technicianExists) {
+                setErrorMessage("Select an active technician from this company.");
+                return;
+            }
+
             const { error } = await setWorkOrderAssignee(woId, techId);
 
             if (error) {
@@ -1163,7 +1177,14 @@ function WorkOrdersPageInner() {
                 await loadAuditTimeline(woId);
             }
         },
-        [companyId, auditOpenFor, loadAuditTimeline, loadOrders]
+        [
+            isAdminOrOwner,
+            techMembers,
+            companyId,
+            auditOpenFor,
+            loadAuditTimeline,
+            loadOrders,
+        ]
     );
     const handleChangeStatus = useCallback(
         async (woId: string, next: WorkOrderStatus) => {

@@ -234,7 +234,7 @@ export default function WorkOrderDetailPage() {
     const woRef = useRef<WorkOrder | null>(null);
     const [assignedTechName, setAssignedTechName] = useState<string | null>(null);
     const [techMembers, setTechMembers] = useState<
-        { user_id: string; full_name: string | null }[]
+        { user_id: string; full_name: string | null; role: string }[]
     >([]);
 
     useEffect(() => {
@@ -1121,6 +1121,20 @@ export default function WorkOrderDetailPage() {
         async (techId: string) => {
             if (!wo?.work_order_id) return;
 
+            if (!isAdmin) {
+                setErr("Only an owner or admin can assign technicians.");
+                return;
+            }
+
+            const technicianExists = techMembers.some(
+                (member) => member.user_id === techId && member.role === "tech"
+            );
+
+            if (!technicianExists) {
+                setErr("Select an active technician from this company.");
+                return;
+            }
+
             const { error } = await supabase
                 .from("work_orders")
                 .update({ assigned_to: techId })
@@ -1133,7 +1147,7 @@ export default function WorkOrderDetailPage() {
 
             await loadWorkOrder();
         },
-        [wo?.work_order_id, loadWorkOrder]
+        [wo?.work_order_id, isAdmin, techMembers, loadWorkOrder]
     );
     const saveCustomerInfo = useCallback(async () => {
         if (!workOrderId) return;
