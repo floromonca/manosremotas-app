@@ -32,6 +32,7 @@ import WorkOrderCheckInBar from "../components/WorkOrderCheckInBar";
 import { useWorkOrderPhotos } from "../hooks/useWorkOrderPhotos";
 import LockedFeatureCard from "@/app/components/LockedFeatureCard";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import PageFeedback from "@/components/ui/PageFeedback";
 import {
     getPlanPhotoLimit,
     hasPlanFeature,
@@ -346,6 +347,7 @@ export default function WorkOrderDetailPage() {
     const [invoiceStatus, setInvoiceStatus] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [err, setErr] = useState("");
+    const [pageSuccess, setPageSuccess] = useState("");
     const [showForm, setShowForm] = useState(false);
     const [savingItem, setSavingItem] = useState(false);
     const [syncingInvoice, setSyncingInvoice] = useState(false);
@@ -553,7 +555,7 @@ export default function WorkOrderDetailPage() {
         if (syncingInvoice) return;
 
         if (anyPendingPricing) {
-            alert("There are items in pending pricing. Approve them before syncing the invoice.");
+            setErr("There are items in pending pricing. Approve them before syncing the invoice.");
             return;
         }
 
@@ -566,7 +568,7 @@ export default function WorkOrderDetailPage() {
         }, 0);
 
         if (billableTotal <= 0) {
-            alert("This work order has no billable amount yet. Add approved items or priced extras before generating an invoice.");
+            setErr("This work order has no billable amount yet. Add approved items or priced extras before generating an invoice.");
             return;
         }
 
@@ -578,7 +580,7 @@ export default function WorkOrderDetailPage() {
         }
 
         if (hasInvoice && !invoiceIsDraft) {
-            alert(`The linked invoice is in ${prettyInvoiceStatus(invoiceStatus)} status and can no longer be synced.`);
+            setErr(`The linked invoice is in ${prettyInvoiceStatus(invoiceStatus)} status and can no longer be synced.`);
             return;
         }
 
@@ -589,7 +591,7 @@ export default function WorkOrderDetailPage() {
             router.push(`/invoices/${invoiceId}`);
         } catch (e: unknown) {
             console.log("❌ Sync Invoice failed:", e instanceof Error ? e.message : e);
-            alert(`Sync Invoice failed: ${e instanceof Error ? e.message : e}`);
+            setErr(`Sync Invoice failed: ${e instanceof Error ? e.message : e}`);
         } finally {
             setSyncingInvoice(false);
         }
@@ -790,7 +792,7 @@ export default function WorkOrderDetailPage() {
         if (!workOrderId || !wo?.company_id) return;
 
         if (myRole !== "tech") {
-            alert("Only the assigned technician can update the site report.");
+            setErr("Only the assigned technician can update the site report.");
             return;
         }
 
@@ -806,7 +808,7 @@ export default function WorkOrderDetailPage() {
                 .eq("company_id", wo.company_id);
 
             if (error) {
-                alert("Could not save site report: " + error.message);
+                setErr("Could not save site report: " + error.message);
                 return;
             }
 
@@ -847,7 +849,7 @@ export default function WorkOrderDetailPage() {
                 await loadInvoiceStatus(woRef.current.invoice_id);
             }
         } catch (e: unknown) {
-            alert(`No se pudieron recargar items: ${e instanceof Error ? e.message : e}`);
+            setErr(`Could not reload items: ${e instanceof Error ? e.message : e}`);
         }
     }, [workOrderId, loadItemsForWorkOrder, loadInvoiceStatus]);
 
@@ -858,7 +860,7 @@ export default function WorkOrderDetailPage() {
                     itemExecutionBlockedReason ??
                     "You do not have permission to update completed quantities.";
 
-                window.alert(message);
+                setErr(message);
                 return;
             }
 
@@ -873,9 +875,7 @@ export default function WorkOrderDetailPage() {
                 const n = newQtyDone === null ? 0 : Number(newQtyDone);
 
                 if (Number.isFinite(n) && plan !== null && n > plan) {
-                    alert(
-                        `Este item es Planned (Plan=${plan}). Si hiciste más, crea un Extra para el excedente.`
-                    );
+                    setErr(`This is a Planned item (Plan=${plan}). If you completed more, create an Extra item for the excess.`);
                     return;
                 }
             }
@@ -886,7 +886,7 @@ export default function WorkOrderDetailPage() {
                 .eq("item_id", itemId);
 
             if (error) {
-                alert(`No se pudo guardar qty_done: ${error.message}`);
+                setErr(`Could not save completed quantity: ${error.message}`);
                 return;
             }
 
@@ -971,7 +971,7 @@ export default function WorkOrderDetailPage() {
                     .eq("item_id", itemId);
 
                 if (error) {
-                    alert(`No se pudo pricear: ${error.message}`);
+                    setErr(`Could not update pricing: ${error.message}`);
                     return;
                 }
 
@@ -997,19 +997,19 @@ export default function WorkOrderDetailPage() {
             }
         ) => {
             if (invoiceIsLocked) {
-                alert("This work order is already invoiced and billing items are read-only.");
+                setErr("This work order is already invoiced and billing items are read-only.");
                 return;
             }
 
             if (!isAdmin) {
-                alert("Only admin users can edit work order items.");
+                setErr("Only admin users can edit work order items.");
                 return;
             }
 
             const description = String(payload.description ?? "").trim();
 
             if (!description) {
-                alert("Item description is required.");
+                setErr("Item description is required.");
                 return;
             }
 
@@ -1019,7 +1019,7 @@ export default function WorkOrderDetailPage() {
                     : Number(payload.qty_planned);
 
             if (qtyPlanned !== null && (!Number.isFinite(qtyPlanned) || qtyPlanned <= 0)) {
-                alert("Planned quantity must be greater than 0.");
+                setErr("Planned quantity must be greater than 0.");
                 return;
             }
 
@@ -1029,7 +1029,7 @@ export default function WorkOrderDetailPage() {
                     : Number(payload.unit_price);
 
             if (!Number.isFinite(unitPrice) || unitPrice < 0) {
-                alert("Unit price must be 0 or greater.");
+                setErr("Unit price must be 0 or greater.");
                 return;
             }
 
@@ -1052,7 +1052,7 @@ export default function WorkOrderDetailPage() {
                 .eq("item_id", itemId);
 
             if (error) {
-                alert(`Could not update item: ${error.message}`);
+                setErr(`Could not update item: ${error.message}`);
                 return;
             }
 
@@ -1074,10 +1074,10 @@ export default function WorkOrderDetailPage() {
             });
 
             if (!canChange) {
-                alert(
+                setErr(
                     isAdmin
-                        ? "No tienes permiso para cambiar esta Work Order."
-                        : "Para cambiar status necesitas que la orden esté asignada a ti y cumplir las reglas operativas."
+                        ? "You do not have permission to change this Work Order."
+                        : "To change status, the Work Order must be assigned to you and operational requirements must be met.",
                 );
                 return;
             }
@@ -1085,7 +1085,7 @@ export default function WorkOrderDetailPage() {
             const { error } = await setWorkOrderStatus(wo.work_order_id, next);
 
             if (error) {
-                alert(`No se pudo cambiar status: ${error.message}`);
+                setErr(`Could not change Work Order status: ${error.message}`);
                 return;
             }
 
@@ -1103,7 +1103,7 @@ export default function WorkOrderDetailPage() {
                 .eq("work_order_id", wo.work_order_id);
 
             if (error) {
-                alert(`No se pudo asignar técnico: ${error.message}`);
+                setErr(`Could not assign technician: ${error.message}`);
                 return;
             }
 
@@ -1129,12 +1129,13 @@ export default function WorkOrderDetailPage() {
                 .eq("work_order_id", workOrderId);
 
             if (error) {
-                alert("No se pudo guardar customer info: " + error.message);
+                setErr("Could not save customer information: " + error.message);
                 return;
             }
 
             await loadWorkOrder();
-            alert("Customer info updated.");
+            setErr("");
+            setPageSuccess("Customer information updated.");
         } finally {
             setSavingCustomer(false);
         }
@@ -1176,7 +1177,6 @@ export default function WorkOrderDetailPage() {
         if (!isAdmin && !canOperate) {
             const message = "Start your shift in My Day before adding an extra item.";
             setErr(message);
-            window.alert(message);
             return;
         }
 
@@ -1266,7 +1266,6 @@ export default function WorkOrderDetailPage() {
                       "The extra item could not be added. Please try again.";
 
             setErr(message);
-            window.alert(message);
         } finally {
             setSavingItem(false);
         }
@@ -1314,7 +1313,6 @@ export default function WorkOrderDetailPage() {
                     "You do not have permission to upload photos.";
 
                 setPhotoError(message);
-                window.alert(message);
                 return;
             }
 
@@ -1342,7 +1340,6 @@ export default function WorkOrderDetailPage() {
                     "You do not have permission to delete photos.";
 
                 setPhotoError(message);
-                window.alert(message);
                 return;
             }
 
@@ -1496,6 +1493,7 @@ export default function WorkOrderDetailPage() {
                     </div>
                 ) : null}
 
+                <PageFeedback type="success" message={pageSuccess} />
                 {wo ? (
                     <div
                         style={{
