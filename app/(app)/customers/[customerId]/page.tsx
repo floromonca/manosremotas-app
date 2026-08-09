@@ -17,6 +17,7 @@ import LocationEditForm, {
     type LocationEditValues,
 } from "@/components/customers/LocationEditForm";
 import LocationDeleteDialog from "@/components/customers/LocationDeleteDialog";
+import PageFeedback from "@/components/ui/PageFeedback";
 
 type Customer = {
     customer_id: string;
@@ -77,6 +78,7 @@ export default function CustomerDetailPage() {
     const [deletingLocationBusy, setDeletingLocationBusy] = useState(false);
     const [deleteLocationError, setDeleteLocationError] = useState("");
     const [loading, setLoading] = useState(false);
+    const [pageError, setPageError] = useState("");
     const [recentWorkOrders, setRecentWorkOrders] = useState<any[]>([]);
     const [hoveredRecentWO, setHoveredRecentWO] = useState<string | null>(null);
 
@@ -131,6 +133,7 @@ export default function CustomerDetailPage() {
         }
 
         setLoading(true);
+        setPageError("");
 
         const { data, error } = await supabase
             .from("customers")
@@ -141,7 +144,7 @@ export default function CustomerDetailPage() {
 
         if (error) {
             console.error(error);
-            alert(error.message);
+            setPageError(error.message);
             setCustomer(null);
             setRecentWorkOrders([]);
         } else {
@@ -182,7 +185,7 @@ export default function CustomerDetailPage() {
 
         if (error) {
             console.error(error);
-            alert(error.message);
+            setPageError(error.message);
             setLocations([]);
         } else {
             setLocations(data || []);
@@ -361,18 +364,19 @@ export default function CustomerDetailPage() {
     }
 
     async function handlePreviewWorkOrders() {
+        setPageError("");
         if (!companyId || !customerId) {
-            alert("Missing company or customer.");
+            setPageError("Missing company or customer.");
             return;
         }
 
         if (!periodStart || !periodEnd) {
-            alert("Please select start and end dates.");
+            setPageError("Please select start and end dates.");
             return;
         }
 
         if (periodEnd < periodStart) {
-            alert("End date cannot be before start date.");
+            setPageError("End date cannot be before start date.");
             return;
         }
 
@@ -397,7 +401,7 @@ export default function CustomerDetailPage() {
             setHasPreviewedPeriod(true);
         } catch (error: any) {
             console.error("Error previewing work orders:", error);
-            alert(error?.message || "Error loading eligible work orders");
+            setPageError(error?.message || "Error loading eligible work orders");
             setEligibleWOs([]);
             setSelectedWOs([]);
             setHasPreviewedPeriod(false);
@@ -407,18 +411,19 @@ export default function CustomerDetailPage() {
     }
 
     async function handleGeneratePeriodInvoice() {
+        setPageError("");
         if (!companyId || !customerId) {
-            alert("Missing company or customer.");
+            setPageError("Missing company or customer.");
             return;
         }
 
         if (!periodStart || !periodEnd) {
-            alert("Please select start and end dates.");
+            setPageError("Please select start and end dates.");
             return;
         }
 
         if (selectedWOs.length === 0) {
-            alert("Select at least one work order.");
+            setPageError("Select at least one work order.");
             return;
         }
 
@@ -438,7 +443,7 @@ export default function CustomerDetailPage() {
 
             if (error) {
                 console.error("RPC error object", error);
-                alert(
+                setPageError(
                     error.message ||
                     error.details ||
                     error.hint ||
@@ -454,16 +459,14 @@ export default function CustomerDetailPage() {
                     : data?.invoice_id ?? data?.id ?? null;
 
             if (!invoiceId) {
-                alert(
-                    `Invoice was created or returned unexpectedly. Raw data: ${JSON.stringify(data)}`
-                );
+                setPageError(`Invoice was created or returned unexpectedly. Raw data: ${JSON.stringify(data)}`);
                 return;
             }
 
             router.push(`/invoices/${invoiceId}`);
         } catch (error: any) {
             console.error("Error generating selected period invoice:", error);
-            alert(
+            setPageError(
                 error?.message ||
                 error?.details ||
                 error?.hint ||
@@ -511,6 +514,7 @@ export default function CustomerDetailPage() {
                 minHeight: "100%",
             }}
         >
+            <PageFeedback type="error" message={pageError} />
             <div style={{ maxWidth: 1180, margin: "0 auto" }}>
                 <div style={{ marginBottom: 18 }}>
                     <button
