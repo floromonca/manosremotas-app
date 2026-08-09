@@ -788,11 +788,25 @@ export default function WorkOrderDetailPage() {
         if (!addr) return null;
         return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
     }, [wo?.service_address]);
+
+    const canManageSiteReport =
+        myRole === "tech" &&
+        canOperate &&
+        wo?.assigned_to === myUserId;
     const saveSiteReport = useCallback(async () => {
         if (!workOrderId || !wo?.company_id) return;
 
-        if (myRole !== "tech") {
-            setErr("Only the assigned technician can update the site report.");
+        if (!canManageSiteReport) {
+            const message =
+                myRole !== "tech"
+                    ? "Only the assigned technician can update the site report."
+                    : wo?.assigned_to !== myUserId
+                      ? "This work order must be assigned to you before you can update the site report."
+                      : !canOperate
+                        ? "Start your shift in My Day before updating the site report."
+                        : "You do not have permission to update the site report.";
+
+            setErr(message);
             return;
         }
 
@@ -817,7 +831,17 @@ export default function WorkOrderDetailPage() {
         } finally {
             setSavingSiteReport(false);
         }
-    }, [workOrderId, wo?.company_id, myRole, siteReportDraft, loadWorkOrder]);
+    }, [
+        workOrderId,
+        wo?.company_id,
+        wo?.assigned_to,
+        myRole,
+        myUserId,
+        canOperate,
+        canManageSiteReport,
+        siteReportDraft,
+        loadWorkOrder,
+    ]);
     const canManageItemExecution =
         isAdmin ||
         (
@@ -1174,8 +1198,11 @@ export default function WorkOrderDetailPage() {
             return;
         }
 
-        if (!isAdmin && !canOperate) {
-            const message = "Start your shift in My Day before adding an extra item.";
+        if (!canManageItemExecution) {
+            const message =
+                itemExecutionBlockedReason ??
+                "You do not have permission to add an extra item.";
+
             setErr(message);
             return;
         }
@@ -1257,8 +1284,9 @@ export default function WorkOrderDetailPage() {
 
             const message =
                 error?.code === "42501"
-                    ? !isAdmin && !canOperate
-                        ? "Start your shift in My Day before adding an extra item."
+                    ? !canManageItemExecution
+                        ? itemExecutionBlockedReason ??
+                          "You do not have permission to add an extra item."
                         : "You do not have permission to add this item."
                     : error?.message ||
                       error?.details ||
@@ -1276,6 +1304,8 @@ export default function WorkOrderDetailPage() {
         wo,
         isAdmin,
         canOperate,
+        canManageItemExecution,
+        itemExecutionBlockedReason,
         workOrderId,
         refreshItemsOnly,
         syncDraftInvoiceIfNeeded,
@@ -1902,16 +1932,7 @@ export default function WorkOrderDetailPage() {
                                 draft={siteReportDraft}
                                 saving={savingSiteReport}
                                 isTech={myRole === "tech"}
-                                canEdit={
-                                    myRole === "tech" &&
-                                    canChangeWorkOrderStatus({
-                                        userId: myUserId,
-                                        isAdminOrOwner: isAdmin,
-                                        role: myRole,
-                                        canOperate,
-                                        assignedTo: wo.assigned_to,
-                                    })
-                                }
+                                canEdit={canManageSiteReport}
                                 lastSavedAt={siteReportSavedAt}
                                 onChangeDraft={setSiteReportDraft}
                                 onSave={saveSiteReport}
