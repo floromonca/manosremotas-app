@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MR_THEME } from "@/lib/theme";
+import PageFeedback from "@/components/ui/PageFeedback";
 
 type CustomerForm = {
     customer_name: string;
@@ -25,6 +26,7 @@ export default function WorkOrderCustomerSection({
     const router = useRouter();
     const isTech = !isAdmin;
     const [showCustomerDetails, setShowCustomerDetails] = useState(false);
+    const [actionError, setActionError] = useState("");
 
     const inputStyle: React.CSSProperties = {
         padding: isTech ? "9px 10px" : "12px 14px",
@@ -73,6 +75,7 @@ export default function WorkOrderCustomerSection({
                     : MR_THEME.shadows.cardSoft,
             }}
         >
+            <PageFeedback type="error" message={actionError} />
             <div
                 style={{
                     display: "flex",
@@ -178,10 +181,11 @@ export default function WorkOrderCustomerSection({
                                 type="button"
                                 onClick={() => {
                                     if (!customerId) {
-                                        alert("This work order is not linked to a customer record.");
+                                        setActionError("This work order is not linked to a customer record.");
                                         return;
                                     }
 
+                                    setActionError("");
                                     router.push(`/customers/${customerId}`);
                                 }}
                                 style={{

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { MR_THEME } from "@/lib/theme";
+import PageFeedback from "@/components/ui/PageFeedback";
 
 type WorkOrderItem = {
     item_id: string;
@@ -101,6 +102,7 @@ export default function WorkOrderItemsTable({
     const [savingEditItemId, setSavingEditItemId] = React.useState<string | null>(null);
     const [localQtyDone, setLocalQtyDone] = useState<Record<string, string>>({});
     const [isMobile, setIsMobile] = React.useState(false);
+    const [actionError, setActionError] = React.useState("");
     React.useEffect(() => {
         const checkMobile = () => {
             setIsMobile(window.innerWidth < 768);
@@ -113,15 +115,16 @@ export default function WorkOrderItemsTable({
     }, []);
     function startEditItem(item: WorkOrderItem) {
         if (invoiceIsLocked) {
-            alert("This work order is already invoiced and billing items are read-only.");
+            setActionError("This work order is already invoiced and billing items are read-only.");
             return;
         }
 
         if (!isAdmin) {
-            alert("Only admin users can edit work order items.");
+            setActionError("Only admin users can edit work order items.");
             return;
         }
 
+        setActionError("");
         setEditingItemId(item.item_id);
         setEditDraft({
             description: item.description ?? "",
@@ -149,7 +152,7 @@ export default function WorkOrderItemsTable({
         const description = editDraft.description.trim();
 
         if (!description) {
-            alert("Item description is required.");
+            setActionError("Item description is required.");
             return;
         }
 
@@ -157,7 +160,7 @@ export default function WorkOrderItemsTable({
             editDraft.qty_planned.trim() === "" ? null : Number(editDraft.qty_planned);
 
         if (qtyPlanned !== null && (!Number.isFinite(qtyPlanned) || qtyPlanned <= 0)) {
-            alert("Planned quantity must be greater than 0.");
+            setActionError("Planned quantity must be greater than 0.");
             return;
         }
 
@@ -165,7 +168,7 @@ export default function WorkOrderItemsTable({
             editDraft.unit_price.trim() === "" ? 0 : Number(editDraft.unit_price);
 
         if (!Number.isFinite(unitPrice) || unitPrice < 0) {
-            alert("Unit price must be 0 or greater.");
+            setActionError("Unit price must be 0 or greater.");
             return;
         }
 
@@ -1115,16 +1118,17 @@ export default function WorkOrderItemsTable({
                                         }
                                         onClick={() => {
                                             if (invoiceIsLocked) {
-                                                alert("This work order is already invoiced.");
+                                                setActionError("This work order is already invoiced.");
                                                 return;
                                             }
 
                                             const v = Number(priceDraft[it.item_id] ?? 0);
                                             if (!Number.isFinite(v) || v <= 0) {
-                                                alert("Enter a valid price before setting it.");
+                                                setActionError("Enter a valid price before setting it.");
                                                 return;
                                             }
 
+                                            setActionError("");
                                             priceItem(it.item_id);
                                         }}
                                         style={{
@@ -1160,6 +1164,7 @@ export default function WorkOrderItemsTable({
                 background: "#ffffff",
             }}
         >
+            <PageFeedback type="error" message={actionError} />
             {invoiceIsLocked ? (
                 <div
                     style={{
@@ -1402,14 +1407,15 @@ export default function WorkOrderItemsTable({
                                                         }
                                                         onClick={() => {
                                                             if (invoiceIsLocked) {
-                                                                alert("This work order is already invoiced and billing items are read-only.");
+                                                                setActionError("This work order is already invoiced and billing items are read-only.");
                                                                 return;
                                                             }
                                                             const v = Number(priceDraft[it.item_id] ?? 0);
                                                             if (!Number.isFinite(v) || v <= 0) {
-                                                                alert("Debes colocar un precio mayor a 0 antes de Set $");
+                                                                setActionError("Enter a price greater than 0 before setting it.");
                                                                 return;
                                                             }
+                                                            setActionError("");
                                                             priceItem(it.item_id);
                                                         }}
                                                         style={{

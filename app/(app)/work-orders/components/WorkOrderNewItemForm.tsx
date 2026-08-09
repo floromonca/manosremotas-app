@@ -530,7 +530,6 @@ export default function WorkOrderNewItemForm({
                     disabled={savingItem || roleLoading || !myRole || invoiceIsLocked}
                     onClick={() => {
                         if (invoiceIsLocked) {
-                            alert("This work order is already invoiced and billing items are read-only.");
                             return;
                         }
 

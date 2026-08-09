@@ -3,6 +3,7 @@
 import { useMemo, useState, type CSSProperties, type ComponentType } from "react";
 import { MR_THEME } from "../../../../lib/theme";
 import type { WorkOrderRole } from "../../../../lib/work-orders/policies";
+import PageFeedback from "@/components/ui/PageFeedback";
 
 type AuditItem = {
     changed_at: string | null;
@@ -199,6 +200,7 @@ export default function WorkOrderCard({
     );
 
     const [showAssignPicker, setShowAssignPicker] = useState(false);
+    const [actionError, setActionError] = useState("");
 
     const statusStyle = statusStyles(wo.status);
     const statusAccent = statusAccentColor(wo.status);
@@ -217,6 +219,7 @@ export default function WorkOrderCard({
                 gap: 11,
             }}
         >
+            <PageFeedback type="error" message={actionError} />
             <div
                 style={{
                     display: "flex",
@@ -424,9 +427,10 @@ export default function WorkOrderCard({
                                         const techId = e.target.value;
                                         if (!techId) return;
                                         if (!companyId) {
-                                            alert("No active company");
+                                            setActionError("No active company selected.");
                                             return;
                                         }
+                                        setActionError("");
                                         await onAssignTech(wo.work_order_id, techId);
                                         setShowAssignPicker(false);
                                     }}
