@@ -26,6 +26,7 @@ import { useSearchParams } from "next/navigation";
 import WorkOrdersList from "./components/WorkOrdersList";
 import CustomerCreateForm from "@/components/customers/CustomerCreateForm";
 import LocationCreateForm from "@/components/customers/LocationCreateForm";
+import PageFeedback from "@/components/ui/PageFeedback";
 
 import {
     allowedStatusesForRole,
@@ -1028,7 +1029,7 @@ function WorkOrdersPageInner() {
                                 const invoiceId = await createInvoiceFromWorkOrder(woId);
                                 router.push(`/invoices/${invoiceId}`);
                             } catch (e: any) {
-                                alert("Error creando factura: " + (e?.message ?? e));
+                                setErrorMessage("Error creating invoice: " + (e?.message ?? e));
                             }
                         }}
                             AuditPanel={WorkOrderAuditPanel}
@@ -1049,7 +1050,7 @@ function WorkOrdersPageInner() {
                 .order("changed_at", { ascending: false });
 
             if (error) {
-                alert("Error audit: " + error.message);
+                setErrorMessage("Error loading audit: " + error.message);
                 return;
             }
 
@@ -1150,7 +1151,7 @@ function WorkOrdersPageInner() {
             const { error } = await setWorkOrderAssignee(woId, techId);
 
             if (error) {
-                alert("No se pudo asignar: " + error.message);
+                setErrorMessage("Could not assign Work Order: " + error.message);
                 return;
             }
 
@@ -1169,7 +1170,7 @@ function WorkOrdersPageInner() {
             const { error } = await setWorkOrderStatus(woId, next);
 
             if (error) {
-                alert("No se pudo cambiar status: " + error.message);
+                setErrorMessage("Could not change Work Order status: " + error.message);
                 return;
             }
 
@@ -1240,7 +1241,7 @@ function WorkOrdersPageInner() {
                             const invoiceId = await createInvoiceFromWorkOrder(woId);
                             router.push(`/invoices/${invoiceId}`);
                         } catch (e: any) {
-                            alert("Error creando factura: " + (e?.message ?? e));
+                            setErrorMessage("Error creating invoice: " + (e?.message ?? e));
                         }
                     }}
                     AuditPanel={WorkOrderAuditPanel}
@@ -1522,6 +1523,7 @@ function WorkOrdersPageInner() {
     return (
         <CompanyGuard>
             <div style={{ paddingBottom: 40, maxWidth: 1180, margin: "0 auto" }}>
+                <PageFeedback type="error" message={errorMessage} />
                 {/* ✅ Header: cambia según si hay sesión */}
 
 
@@ -1576,11 +1578,9 @@ function WorkOrdersPageInner() {
                             <button
                                 onClick={async () => {
                                     try {
-                                        alert(
-                                            "Aquí va el bootstrap: crear company + company_members y set activeCompanyId.",
-                                        );
+                                        setErrorMessage("Company creation is not available from this screen yet.");
                                     } catch (e: any) {
-                                        alert(e?.message ?? "Error creando empresa");
+                                        setErrorMessage(e?.message ?? "Error creating company");
                                     }
                                 }}
                                 style={{
@@ -2160,22 +2160,22 @@ function WorkOrdersPageInner() {
 
                                             try {
                                                 if (!companyId) {
-                                                    alert("No hay empresa activa");
+                                                    setErrorMessage("No active company selected.");
                                                     return;
                                                 }
 
                                                 if (!newJobType.trim()) {
-                                                    alert("El Job type es obligatorio");
+                                                    setErrorMessage("Job type is required.");
                                                     return;
                                                 }
 
                                                 if (!newCustomerId) {
-                                                    alert("Debe seleccionar un customer");
+                                                    setErrorMessage("Select a customer.");
                                                     return;
                                                 }
 
                                                 if (!newLocationId) {
-                                                    alert("Debe seleccionar una location");
+                                                    setErrorMessage("Select a location.");
                                                     return;
                                                 }
 
@@ -2198,7 +2198,7 @@ function WorkOrdersPageInner() {
                                                 });
 
                                                 if (error) {
-                                                    alert("Error creando orden: " + error.message);
+                                                    setErrorMessage("Error creating Work Order: " + error.message);
                                                     return;
                                                 }
 
@@ -2212,7 +2212,7 @@ function WorkOrdersPageInner() {
 
                                                 await loadOrders(companyId);
                                             } catch (e: any) {
-                                                alert("Error inesperado: " + (e?.message ?? e));
+                                                setErrorMessage("Unexpected error: " + (e?.message ?? e));
                                             } finally {
                                                 setCreatingWO(false);
                                             }
@@ -2355,21 +2355,6 @@ function WorkOrdersPageInner() {
                         ) : null}
 
 
-                        {errorMessage ? (
-                            <div
-
-                                style={{
-                                    background: "#fff5f5",
-                                    border: "1px solid #f3caca",
-                                    color: "#a40000",
-                                    padding: 12,
-                                    borderRadius: 10,
-                                    marginBottom: 14,
-                                }}
-                            >
-                                <b>Error:</b> {errorMessage}
-                            </div>
-                        ) : null}
 
                         {loadingWO ? (
                             <div style={{ opacity: 0.7 }}>Loading work orders...</div>
