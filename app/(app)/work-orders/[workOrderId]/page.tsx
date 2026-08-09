@@ -1592,9 +1592,11 @@ export default function WorkOrderDetailPage() {
                                     assignedTo: wo.assigned_to,
                                 })}
                                 statusChangeReason={
-                                    isAdmin
+                                    myRole !== "tech"
                                         ? null
-                                        : !canOperate
+                                        : wo.assigned_to !== myUserId
+                                          ? "not_assigned"
+                                          : !canOperate
                                             ? "no_shift"
                                             : null
                                 }

@@ -34,7 +34,7 @@ type Props = {
     onCheckInRecorded: () => Promise<void>;
     allowedStatuses: WorkOrderStatus[];
     canChangeStatus: boolean;
-    statusChangeReason: "no_shift" | null;
+    statusChangeReason: "no_shift" | "not_assigned" | null;
     assignedTechName: string | null;
     techMembers: { user_id: string; full_name: string | null }[];
 
@@ -662,6 +662,23 @@ export default function WorkOrderSummarySection({
                             >
                                 Start your shift in My Day to change this status.
                             </button>
+                        ) : statusChangeReason === "not_assigned" ? (
+                            <div
+                                style={{
+                                    width: "100%",
+                                    padding: "10px 12px",
+                                    borderRadius: MR_THEME.radius.control,
+                                    border: `1px solid ${MR_THEME.colors.border}`,
+                                    background: MR_THEME.colors.cardBgSoft,
+                                    color: MR_THEME.colors.textSecondary,
+                                    fontSize: 13,
+                                    fontWeight: 700,
+                                    lineHeight: 1.45,
+                                    boxSizing: "border-box",
+                                }}
+                            >
+                                This Work Order must be assigned to you before you can change its status.
+                            </div>
                         ) : null}
 
                         {isAdmin && !invoiceIsLocked && wo.status !== "cancelled" ? (
