@@ -307,7 +307,7 @@ export async function fetchPartnerCompanyTechnicians(partnerCompanyId: string) {
     .select("user_id, full_name, role")
     .eq("company_id", partnerCompanyId)
     .eq("active", true)
-    .in("role", ["tech", "admin", "owner"])
+    .eq("role", "tech")
     .order("full_name", { ascending: true });
 }
 

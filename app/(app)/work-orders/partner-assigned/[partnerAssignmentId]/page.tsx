@@ -264,6 +264,21 @@ function PartnerAssignedWorkOrderDetailInner() {
   const saveTechnicalReportDraftForPhotos = useCallback(async () => {
     if (!partnerAssignmentId) return null;
 
+    const isAdminOrOwner =
+      myRole === "owner" || myRole === "admin";
+    const isAssignedTechnician =
+      !!user?.id &&
+      !!row?.assigned_technician_id &&
+      row.assigned_technician_id === user.id;
+    const hasEditableStatus =
+      !!row && ["in_progress", "completed"].includes(row.assignment_status);
+
+    if (!hasEditableStatus || (!isAdminOrOwner && !isAssignedTechnician)) {
+      throw new Error(
+        "You do not have permission to add photo evidence for this partner assignment."
+      );
+    }
+
     const savedReport = await upsertPartnerTechnicalServiceReport({
       partnerAssignmentId,
       serviceType: technicalReportForm.serviceType || null,
@@ -311,7 +326,14 @@ function PartnerAssignedWorkOrderDetailInner() {
     setMessage("Technical report draft created automatically for photo evidence.");
 
     return savedReport.partner_technical_service_report_id;
-  }, [partnerAssignmentId, technicalReportDraftKey, technicalReportForm]);
+  }, [
+    myRole,
+    partnerAssignmentId,
+    row,
+    technicalReportDraftKey,
+    technicalReportForm,
+    user?.id,
+  ]);
 
   const {
     photos: technicalReportPhotos,
@@ -510,9 +532,27 @@ function PartnerAssignedWorkOrderDetailInner() {
     }
   }, [updateBody, updateDraftKey, updateType]);
 
+  const canManagePartnerWorkflow =
+    myRole === "owner" || myRole === "admin";
+
+  const canManageTechnicianAssignment = canManagePartnerWorkflow;
+
+  const isCurrentAssignedTechnician =
+    !!user?.id &&
+    !!row?.assigned_technician_id &&
+    row.assigned_technician_id === user.id;
+
+  const canExecutePartnerWork =
+    canManagePartnerWorkflow || isCurrentAssignedTechnician;
+
   const handleRespond = useCallback(
     async (response: "accepted" | "cancelled") => {
       if (!partnerAssignmentId) return;
+
+      if (!canManagePartnerWorkflow) {
+        setMessage("Only your company owner or admin can accept or decline partner work.");
+        return;
+      }
 
       setActing(true);
       setMessage("");
@@ -541,12 +581,19 @@ function PartnerAssignedWorkOrderDetailInner() {
         setActing(false);
       }
     },
-    [loadRow, partnerAssignmentId]
+    [canManagePartnerWorkflow, loadRow, partnerAssignmentId]
   );
 
   const handleAdvance = useCallback(
     async (nextStatus: "in_progress" | "completed") => {
       if (!partnerAssignmentId) return;
+
+      if (!canExecutePartnerWork) {
+        setMessage(
+          "This partner work must be assigned to you before you can start or complete it."
+        );
+        return;
+      }
 
       setActing(true);
       setMessage("");
@@ -575,11 +622,27 @@ function PartnerAssignedWorkOrderDetailInner() {
         setActing(false);
       }
     },
-    [loadRow, partnerAssignmentId]
+    [canExecutePartnerWork, loadRow, partnerAssignmentId]
   );
 
   const handleAssignTechnician = useCallback(async () => {
     if (!partnerAssignmentId || !selectedTechnicianId) return;
+
+    if (!canManageTechnicianAssignment) {
+      setMessage("Only your company owner or admin can assign technicians.");
+      return;
+    }
+
+    const technicianExists = technicians.some(
+      (technician) =>
+        technician.user_id === selectedTechnicianId &&
+        technician.role === "tech"
+    );
+
+    if (!technicianExists) {
+      setMessage("Select an active technician from your company.");
+      return;
+    }
 
     setAssigningTechnician(true);
     setMessage("");
@@ -602,10 +665,21 @@ function PartnerAssignedWorkOrderDetailInner() {
     } finally {
       setAssigningTechnician(false);
     }
-  }, [loadRow, partnerAssignmentId, selectedTechnicianId]);
+  }, [
+    canManageTechnicianAssignment,
+    loadRow,
+    partnerAssignmentId,
+    selectedTechnicianId,
+    technicians,
+  ]);
 
   const handleClearTechnician = useCallback(async () => {
     if (!partnerAssignmentId) return;
+
+    if (!canManageTechnicianAssignment) {
+      setMessage("Only your company owner or admin can clear technician assignments.");
+      return;
+    }
 
     setAssigningTechnician(true);
     setMessage("");
@@ -628,7 +702,7 @@ function PartnerAssignedWorkOrderDetailInner() {
     } finally {
       setAssigningTechnician(false);
     }
-  }, [loadRow, partnerAssignmentId]);
+  }, [canManageTechnicianAssignment, loadRow, partnerAssignmentId]);
 
   const handleCreateUpdate = useCallback(async () => {
     if (!partnerAssignmentId) return;
@@ -663,12 +737,6 @@ function PartnerAssignedWorkOrderDetailInner() {
       setSavingUpdate(false);
     }
   }, [loadRow, partnerAssignmentId, updateBody, updateDraftKey, updateType]);
-
-  const canManageTechnicianAssignment =
-    myRole === "owner" || myRole === "admin";
-
-  const isCurrentAssignedTechnician =
-    !!user?.id && !!row?.assigned_technician_id && row.assigned_technician_id === user.id;
 
   const requiresWorkStartBeforeReporting =
     row?.assignment_status === "accepted";
@@ -769,6 +837,13 @@ function PartnerAssignedWorkOrderDetailInner() {
   const handleSaveTechnicalReport = useCallback(async () => {
     if (!partnerAssignmentId) return;
 
+    if (!canEditTechnicalReport) {
+      setMessage(
+        "You do not have permission to edit this technical report for the current assignment."
+      );
+      return;
+    }
+
     setSavingTechnicalReport(true);
     setMessage("");
 
@@ -825,6 +900,7 @@ function PartnerAssignedWorkOrderDetailInner() {
       setSavingTechnicalReport(false);
     }
   }, [
+    canEditTechnicalReport,
     partnerAssignmentId,
     refreshTechnicalReportPhotos,
     technicalReportDraftKey,
@@ -2179,7 +2255,7 @@ function PartnerAssignedWorkOrderDetailInner() {
           </div>
 
           <div style={{ padding: 18 }}>
-            {row.assignment_status === "pending" ? (
+            {row.assignment_status === "pending" && canManagePartnerWorkflow ? (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button
                   type="button"
@@ -2221,7 +2297,7 @@ function PartnerAssignedWorkOrderDetailInner() {
               </div>
             ) : null}
 
-            {row.assignment_status === "accepted" ? (
+            {row.assignment_status === "accepted" && canExecutePartnerWork ? (
               <button
                 type="button"
                 onClick={() => handleAdvance("in_progress")}
@@ -2242,7 +2318,7 @@ function PartnerAssignedWorkOrderDetailInner() {
               </button>
             ) : null}
 
-            {row.assignment_status === "in_progress" ? (
+            {row.assignment_status === "in_progress" && canExecutePartnerWork ? (
               <button
                 type="button"
                 onClick={() => handleAdvance("completed")}

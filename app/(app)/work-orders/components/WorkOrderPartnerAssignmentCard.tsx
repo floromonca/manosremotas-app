@@ -294,6 +294,11 @@ export default function WorkOrderPartnerAssignmentCard({
     }, [loadData]);
 
     const handleCreateAssignment = useCallback(async () => {
+        if (!isAdmin) {
+            setMessage("Only an owner or admin can assign Work Orders to partners.");
+            return;
+        }
+
         if (!selectedPartner) {
             setMessage("Select a partner company first.");
             return;
@@ -325,6 +330,7 @@ export default function WorkOrderPartnerAssignmentCard({
             setSaving(false);
         }
     }, [
+        isAdmin,
         selectedPartner,
         providerCompanyId,
         workOrderId,
@@ -335,6 +341,11 @@ export default function WorkOrderPartnerAssignmentCard({
 
     const handleApproveAssignment = useCallback(
         async (partnerAssignmentId: string) => {
+            if (!isAdmin) {
+                setMessage("Only an owner or admin can approve partner work.");
+                return;
+            }
+
             setApprovingId(partnerAssignmentId);
             setMessage("");
 
@@ -356,7 +367,7 @@ export default function WorkOrderPartnerAssignmentCard({
                 setApprovingId(null);
             }
         },
-        [loadData]
+        [isAdmin, loadData]
     );
 
     if (!isAdmin) return null;
