@@ -13,6 +13,7 @@ import AddInvoiceItemForm from "./components/AddInvoiceItemForm";
 import InvoiceItemRow from "./components/InvoiceItemRow";
 import InvoiceItemsSection from "./components/InvoiceItemsSection";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import PageFeedback from "@/components/ui/PageFeedback";
 import { useActiveCompany } from "../../../../hooks/useActiveCompany";
 import { useAuthState } from "../../../../hooks/useAuthState";
 import { canManageInvoices } from "../../../../lib/security/roles";
@@ -208,6 +209,7 @@ export default function InvoicePage() {
     const [payments, setPayments] = useState<InvoicePaymentRow[]>([]);
     const [loading, setLoading] = useState(false);
     const [err, setErr] = useState("");
+    const [pageSuccess, setPageSuccess] = useState("");
 
     const [billingEmail, setBillingEmail] = useState("");
     const [savingBillingEmail, setSavingBillingEmail] = useState(false);
@@ -525,12 +527,14 @@ export default function InvoicePage() {
 
         const status = normalizeStatus(inv?.status);
         if (status !== "draft") {
-            alert("Esta invoice no está en draft. No se pueden agregar items.");
+            setPageSuccess("");
+            setErr("This invoice is not in Draft. Items cannot be added.");
             return;
         }
 
         if (!desc.trim()) {
-            alert("Descripción requerida");
+            setPageSuccess("");
+            setErr("Description is required.");
             return;
         }
 
@@ -562,7 +566,8 @@ export default function InvoicePage() {
 
             await loadAll();
         } catch (e: any) {
-            alert("No se pudo agregar item: " + (e?.message ?? e));
+            setPageSuccess("");
+            setErr("Could not add item: " + (e?.message ?? e));
         } finally {
             setSaving(false);
         }
@@ -572,14 +577,16 @@ export default function InvoicePage() {
         if (!invoiceId) return;
 
         if (!inv?.invoice_id) {
-            alert("Invoice no disponible");
+            setPageSuccess("");
+            setErr("Invoice is not available.");
             return;
         }
 
         const status = normalizeStatus(inv.status);
 
         if (!["draft", "sent", "partial", "partially_paid"].includes(status)) {
-            alert("Esta invoice no se puede enviar.");
+            setPageSuccess("");
+            setErr("This invoice cannot be sent in its current status.");
             return;
         }
 
@@ -601,25 +608,29 @@ export default function InvoicePage() {
                 throw new Error(payload?.error || payload?.message || "No se pudo enviar la invoice");
             }
 
-            alert("Invoice email sent");
+            setErr("");
+            setPageSuccess("Invoice email sent.");
             await loadAll();
             router.refresh();
         } catch (e: any) {
-            alert(e?.message ?? "Error enviando invoice");
+            setPageSuccess("");
+            setErr(e?.message ?? "Error sending invoice");
         } finally {
             setSendingInvoice(false);
         }
     }, [invoiceId, inv, loadAll, router]);
     const saveBillingEmail = useCallback(async () => {
         if (!inv?.invoice_id) {
-            alert("Invoice no disponible");
+            setPageSuccess("");
+            setErr("Invoice is not available.");
             return;
         }
 
         const nextEmail = billingEmail.trim();
 
         if (!nextEmail) {
-            alert("Billing email is required");
+            setPageSuccess("");
+            setErr("Billing email is required.");
             return;
         }
 
@@ -634,13 +645,15 @@ export default function InvoicePage() {
                 .eq("invoice_id", inv.invoice_id);
 
             if (error) {
-                alert("No se pudo guardar billing email: " + error.message);
+                setPageSuccess("");
+                setErr("Could not save billing email: " + error.message);
                 return;
             }
 
             await loadAll();
             router.refresh();
-            alert("Billing email updated");
+            setErr("");
+            setPageSuccess("Billing email updated.");
         } finally {
             setSavingBillingEmail(false);
         }
@@ -653,22 +666,26 @@ export default function InvoicePage() {
         const amount = Number(paymentAmount);
 
         if (!Number.isFinite(amount) || amount <= 0) {
-            alert("Invalid payment amount");
+            setPageSuccess("");
+            setErr("Invalid payment amount.");
             return;
         }
 
         if (!paymentDate) {
-            alert("Payment date is required");
+            setPageSuccess("");
+            setErr("Payment date is required.");
             return;
         }
 
         if (currentBalance <= 0) {
-            alert("This invoice is already fully paid.");
+            setPageSuccess("");
+            setErr("This invoice is already fully paid.");
             return;
         }
 
         if (amount > currentBalance) {
-            alert(`Payment cannot exceed current balance (${money(currentBalance, inv.currency_code)}).`);
+            setPageSuccess("");
+            setErr(`Payment cannot exceed current balance (${money(currentBalance, inv.currency_code)}).`);
             return;
         }
 
@@ -684,7 +701,8 @@ export default function InvoicePage() {
             });
 
             if (error) {
-                alert("Error saving payment: " + error.message);
+                setPageSuccess("");
+                setErr("Error saving payment: " + error.message);
                 return;
             }
 
@@ -721,7 +739,8 @@ export default function InvoicePage() {
                 .eq("invoice_item_id", invoiceItemId);
 
             if (error) {
-                alert("Error actualizando item: " + error.message);
+                setPageSuccess("");
+                setErr("Error updating item: " + error.message);
                 return;
             }
 
@@ -749,7 +768,8 @@ export default function InvoicePage() {
                 .eq("invoice_item_id", pendingInvoiceItemDeleteId);
 
             if (error) {
-                alert("Error deleting item: " + error.message);
+                setPageSuccess("");
+                setErr("Error deleting item: " + error.message);
                 return;
             }
 
@@ -947,6 +967,7 @@ export default function InvoicePage() {
                         </div>
                     ) : null}
 
+                    <PageFeedback type="success" message={pageSuccess} />
                     {inv ? (
                         <InvoiceDetailsCard
                             inv={inv}
